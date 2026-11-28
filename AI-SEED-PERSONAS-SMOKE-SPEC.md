@@ -1,6 +1,6 @@
 # Generador de perfiles sintéticos y smoke de IA
 
-**Estado:** Draft; generador, matriz loopback, DB demo y launcher DevBar verificados. El 27-11 hubo 11 respuestas reales en un WebAPI aislado. Por instrucción expresa del usuario, la matriz completa se probó después contra el WebAPI ya levantado en `localhost:3001`, vía DevBar: 7 modos, 25 respuestas válidas y ningún fallo. El modo headless inicial produjo un challenge; al usar temporalmente headed con Xvfb, pasaron las rutas. Los casos live de fallo/timeout/cancelación y los contratos pendientes siguen abiertos.
+**Estado:** Draft; generador, matriz loopback, DB demo y launcher DevBar verificados. El 27-11 hubo 11 respuestas reales en un WebAPI aislado. Por instrucción expresa del usuario, la matriz completa se probó después contra el WebAPI ya levantado en `localhost:3001`, vía DevBar: 7 modos, 25 respuestas válidas y ningún fallo. El modo headless inicial produjo un challenge; al usar temporalmente headed con Xvfb, pasaron las rutas. El 28-11 se amplía el seed para configurar los cuatro hogares demo con el WebAPI local de Docker y un bearer de duración ilimitada, sin incorporarlo al código. Los casos live de fallo/timeout/cancelación y los contratos pendientes siguen abiertos.
 **Rama/PR:** `feat/calendar-recipe-cooking` / #72 Draft. Sin merge ni publicación de datos.
 
 ## Objetivo
@@ -123,3 +123,23 @@ La matriz real debe comprobar respuesta/estado terminal, schema útil, persisten
 E2E aislado de perfiles pasó y comprueba la traducción `profile.cooking.none`; se omiten proyectos móviles para no duplicar escrituras, pero se capturan PC/móvil. El fallo parcial inyectado tras el primer registro aborta y limpia su entorno. La cobertura loopback de 11 `AiJobKind` sigue pasando. `pnpm demo:regenerate` completó 9 peticiones reales al WebAPI aislado y se añadieron dos smokes enfocados; el WebAPI normal de DevBar permaneció intacto. La primera ejecución dejó config temporal, ya borrada por API; el nuevo teardown se verificó en E2E aislado. Mantener pendientes la cobertura live de fallos/timeout/cancelación y el mapeo exhaustivo; resultados y limitaciones en `AI-SEED-PERSONAS-SMOKE-RESULTS.md`.
 
 Actualización 2026-11-28: `demo:seed` ahora ancla el fixture al día de Madrid y deja 21 días/42 comidas enlazadas al catálogo en `solo-beginner`; la semilla persiste sin generaciones IA y se reubica por día sin reset. La acción DevBar pasó E2E PC/móvil y su repetición no escribió cambios. La app demo sigue iniciada por DevBar para revisión.
+
+### Configuración WebAPI en todos los hogares demo (nuevo alcance, 2026-11-28)
+
+**Fuentes vigentes revisadas:** `createAiConfigSchema` solo admite proveedores `openai` y `custom`; `POST /api/ai/configs` persiste la clave y la excluye de respuestas; `GET/PUT /api/ai/function-providers` configura las asignaciones por función. El WebAPI implementa `/v1/models` y `/admin/api/tokens`; el contrato ya probado crea tokens permanentes con `expiresAt: null`. Los cuatro hogares se generan en `scripts/ai-persona-seeds.mjs`.
+
+**Decisiones:**
+
+- `demo:seed` configurará los cuatro hogares sintéticos (`solo-one`, `solo-two`, `couple`, `family`) con un proveedor OpenAI-compatible cuyo destino es `http://127.0.0.1:3001/v1`; detrás del WebAPI local, el proveedor de inferencia sigue siendo la sesión ChatGPT de WebAPI. En HogarIA el enum correcto es `openai`, no `chatgpt`.
+- Antes de escribir config, validar identidad/readiness/sesión ChatGPT y catálogo del WebAPI local. Elegir el modelo desde `/v1/models` con el selector vigente del smoke, sin proveedor alternativo ni fallback.
+- Crear un bearer de WebAPI sin caducidad con nombre reservado del seed y `expiresAt: null`. Reutilizarlo mientras las cuatro configs estén completas. Guardar su token-id no secreto en un artefacto local ignorado de `.tmp/ai-persona-demo`; el bearer vive en memoria durante la ejecución y queda persistido solo en `ai_configs.api_key` de la SQLite demo local, porque el servidor necesita esa credencial. Nunca incluirlo en fixtures, source, respuestas, logs, capturas, trazas ni CI.
+- El seed aplica/actualiza la config por la API de HogarIA y asigna a ella todas las funciones IA de cada hogar. No toca hogares no demo ni la DB normal. Si hay una provisión parcial, rotar únicamente el token propiedad del seed identificado por su metadata, reparar las cuatro configs y asignaciones; no borrar tokens ajenos. Si no se puede demostrar propiedad/estado, fallar cerrado.
+- `demo:db:reset` sigue limitado a la SQLite demo. El próximo seed puede rotar el bearer propio tras ver que las configs desaparecieron; no se cambian controles ni datos del WebAPI salvo la creación/verificación y eventual revocación del token reservado del seed. El modo demo no inicia llamadas de generación automáticamente.
+
+**Criterios de aceptación:**
+
+- [ ] Tests reproducibles cubren preflight, selector de modelo, creación con `expiresAt: null`, propiedad/metadata del token, repetición idempotente, reparación de fallo parcial y rechazo seguro de metadata/token no atribuibles; ninguna salida/log/artefacto contiene el bearer.
+- [ ] Una prueba de API/UI aislada verifica que los cuatro hogares reciben una config activa apuntando al WebAPI y todas las funciones quedan asignadas a ella; la API nunca devuelve `apiKey`.
+- [ ] `demo:seed` actualiza el SQLite demo únicamente por API, falla sin modificar la DB si WebAPI no está listo y conserva los perfiles/planificación ya sembrados; `pnpm demo` no genera prompts al arrancar.
+- [ ] Ejecución real del seed desde la acción DevBar contra el WebAPI Docker ya levantado: token único no expirante verificado por metadata, cuatro hogares configurados y cero llamadas de inferencia. No ejecutar acciones fuera de DevBar ni escribir en DB normal.
+- [ ] Checklist, evidencia reproducible y Draft PR actualizados; permanece Draft y no se mergea.
