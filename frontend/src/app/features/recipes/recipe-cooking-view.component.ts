@@ -6,14 +6,20 @@ import {
   OnChanges,
   Output,
   SimpleChanges,
-  signal
+  signal,
+  inject
 } from '@angular/core';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import { FormsModule } from '@angular/forms';
+import { ConfirmService } from '../../core/services/confirm.service';
+import { I18nService } from '../../core/services/i18n.service';
+import { ToastService } from '../../core/services/toast.service';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { Recipe } from '../../shared/models/recipe.model';
 import { RecipeInstructionStep } from '../../shared/models/recipe-instructions';
 import { TimerComponent, type TimerState } from '../../shared/components/ui/timer/timer.component';
+import type { TranslationKey } from '../../core/i18n';
 import { scaleRecipeQuantity } from './recipe-detail.util';
 import { RecipeStepPhotoComponent } from './recipe-step-photo.component';
 import { RecipeStepVideoPlayerComponent } from './recipe-step-video-player.component';
@@ -30,11 +36,20 @@ interface ActiveRecipeTimer {
   currentTime: number;
 }
 
+interface ManualCookingTimer {
+  id: number;
+  name: string;
+  durationSeconds: number;
+}
+
+type CookingMobilePanel = 'steps' | 'timers';
+
 @Component({
   selector: 'app-recipe-cooking-view',
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     TranslatePipe,
     ButtonComponent,
     IconComponent,
@@ -43,17 +58,13 @@ interface ActiveRecipeTimer {
     RecipeStepVideoPlayerComponent
   ],
   template: `
-    <section class="recipe-cooking" data-test="recipe-cooking-view">
-      <header class="recipe-cooking__header">
-        <div class="recipe-cooking__heading">
-          <p class="recipe-cooking__eyebrow">{{ 'recipes.cooking.title' | t }}</p>
-          <h1 id="recipe-cooking-title" tabindex="-1" data-test="recipe-cooking-title">
-            {{ recipe.name }}
-          </h1>
-          <p class="recipe-cooking__time">
-            <span>{{ 'recipes.total_time' | t }}</span>
-            {{ 'recipes.min' | t: { n: recipe.totalTime } }}
-          </p>
+    <section
+      class="recipe-cooking"
+      [class.recipe-cooking--timers]="mobilePanel() === 'timers'"
+      data-test="recipe-cooking-view"
+    >
+      <div class="recipe-cooking__sticky" data-test="cooking-sticky-header">
+        <div class="recipe-cooking__sticky-progress">
           <p
             class="recipe-cooking__step-progress"
             data-test="cooking-step-progress"
@@ -79,6 +90,29 @@ interface ActiveRecipeTimer {
           >
             <span [style.width.%]="stepProgressPercent()"></span>
           </div>
+        </div>
+        <app-button
+          variant="ghost"
+          size="icon"
+          [touchTarget]="true"
+          data-test="cooking-exit"
+          (onClick)="exit.emit()"
+        >
+          <app-icon name="close" [size]="18" [label]="null" />
+          <span class="recipe-cooking__visually-hidden">{{ 'recipes.cooking.exit' | t }}</span>
+        </app-button>
+      </div>
+
+      <header class="recipe-cooking__header">
+        <div class="recipe-cooking__heading">
+          <p class="recipe-cooking__eyebrow">{{ 'recipes.cooking.title' | t }}</p>
+          <h1 id="recipe-cooking-title" tabindex="-1" data-test="recipe-cooking-title">
+            {{ recipe.name }}
+          </h1>
+          <p class="recipe-cooking__time">
+            <span>{{ 'recipes.total_time' | t }}</span>
+            {{ 'recipes.min' | t: { n: recipe.totalTime } }}
+          </p>
           <p
             class="recipe-cooking__visually-hidden"
             data-test="cooking-completion-status"
@@ -132,11 +166,6 @@ interface ActiveRecipeTimer {
             </app-button>
           </div>
         </div>
-
-        <app-button variant="ghost" (onClick)="exit.emit()">
-          <app-icon name="close" [size]="16" [label]="null" />
-          {{ 'recipes.cooking.exit' | t }}
-        </app-button>
       </header>
 
       <p
@@ -149,6 +178,41 @@ interface ActiveRecipeTimer {
         <strong>{{ 'recipes.batch_cooking_warning_heading' | t }}:</strong>
         {{ recipe.guidance?.batchCookingWarning }}
       </p>
+
+      <nav
+        class="recipe-cooking__mobile-tabs"
+        role="tablist"
+        [attr.aria-label]="'recipes.cooking.mobile_tabs' | t"
+        data-test="cooking-mobile-tabs"
+        (keydown)="onMobileTabKeydown($event)"
+      >
+        <button
+          id="recipe-cooking-tab-steps"
+          type="button"
+          role="tab"
+          [class.recipe-cooking__mobile-tab--active]="mobilePanel() === 'steps'"
+          [attr.aria-selected]="mobilePanel() === 'steps'"
+          [attr.tabindex]="mobilePanel() === 'steps' ? 0 : -1"
+          aria-controls="recipe-cooking-panel-steps"
+          data-test="cooking-tab-steps"
+          (click)="selectMobilePanel('steps')"
+        >
+          {{ 'recipes.cooking.tab_steps' | t }}
+        </button>
+        <button
+          id="recipe-cooking-tab-timers"
+          type="button"
+          role="tab"
+          [class.recipe-cooking__mobile-tab--active]="mobilePanel() === 'timers'"
+          [attr.aria-selected]="mobilePanel() === 'timers'"
+          [attr.tabindex]="mobilePanel() === 'timers' ? 0 : -1"
+          aria-controls="recipe-cooking-panel-timers"
+          data-test="cooking-tab-timers"
+          (click)="selectMobilePanel('timers')"
+        >
+          {{ 'recipes.cooking.tab_timers' | t }}
+        </button>
+      </nav>
 
       <button
         type="button"
@@ -190,8 +254,12 @@ interface ActiveRecipeTimer {
 
       <div class="recipe-cooking__layout">
         <section
+          id="recipe-cooking-panel-steps"
           class="recipe-cooking__steps"
           [attr.aria-label]="'recipes.cooking.steps_label' | t"
+          role="tabpanel"
+          aria-labelledby="recipe-cooking-tab-steps"
+          data-test="cooking-step-panel"
         >
           <ol class="recipe-cooking__timeline" data-test="cooking-step-list">
             <li
@@ -299,49 +367,6 @@ interface ActiveRecipeTimer {
             </li>
           </ol>
 
-          <section
-            *ngIf="activeRecipeTimers().length > 0"
-            class="recipe-cooking__active-timers"
-            data-test="cooking-active-timers"
-            [attr.aria-label]="'recipes.cooking.active_timers' | t"
-          >
-            <h3>{{ 'recipes.cooking.active_timers' | t }}</h3>
-            <ul>
-              <li *ngFor="let timer of activeRecipeTimers(); trackBy: trackActiveRecipeTimer">
-                <button type="button" (click)="focusStep(timer.index)">
-                  <span>{{ 'recipes.paso_n' | t: { n: timer.stepNumber } }}</span>
-                  <span>{{ timer.instruction }}</span>
-                  <strong>{{ formatTime(timer.currentTime) }}</strong>
-                  <span class="recipe-cooking__visually-hidden">{{
-                    'recipes.cooking.focus_timer' | t: { n: timer.stepNumber }
-                  }}</span>
-                </button>
-              </li>
-            </ul>
-          </section>
-
-          <nav
-            class="recipe-cooking__step-navigation"
-            [attr.aria-label]="'recipes.cooking.step_navigation' | t"
-          >
-            <app-button
-              variant="outline"
-              [disabled]="focusedStepIndex() === 0"
-              (onClick)="focusStep(focusedStepIndex() - 1)"
-            >
-              {{ 'recipes.cooking.previous_step' | t }}
-            </app-button>
-            <app-button
-              variant="outline"
-              [disabled]="focusedStepIndex() >= steps.length - 1"
-              (onClick)="focusStep(focusedStepIndex() + 1)"
-            >
-              {{ 'recipes.cooking.next_step' | t }}
-            </app-button>
-          </nav>
-        </section>
-
-        <aside class="recipe-cooking__rail">
           <ng-container *ngFor="let step of steps; let index = index">
             <section
               *ngIf="step.timerRequired && step.timerDuration"
@@ -351,10 +376,13 @@ interface ActiveRecipeTimer {
               [attr.data-test]="'cooking-timer-step-' + step.stepNumber"
             >
               <app-timer
+                #stepTimer
                 [duration]="timerDurationSeconds(step)"
                 [label]="'recipes.timer_paso' | t: { n: step.stepNumber }"
                 [compact]="true"
+                [pauseRequiresConfirmation]="true"
                 (timerStart)="onTimerStart(index, step)"
+                (timerPauseRequested)="confirmStepTimerPause(stepTimer, step)"
                 (timerPause)="onTimerPause(index)"
                 (timerReset)="onTimerReset(index, step)"
                 (timerTick)="onTimerTick(index, $event)"
@@ -362,6 +390,211 @@ interface ActiveRecipeTimer {
               />
             </section>
           </ng-container>
+
+          <nav
+            class="recipe-cooking__step-navigation"
+            [attr.aria-label]="'recipes.cooking.step_navigation' | t"
+          >
+            <app-button
+              variant="outline"
+              size="icon"
+              [touchTarget]="true"
+              [disabled]="focusedStepIndex() === 0"
+              data-test="cooking-previous-step"
+              (onClick)="focusStep(focusedStepIndex() - 1)"
+            >
+              <app-icon name="chevron_left" [size]="18" [label]="null" />
+              <span class="recipe-cooking__visually-hidden">{{
+                'recipes.cooking.previous_step' | t
+              }}</span>
+            </app-button>
+            <app-button
+              variant="outline"
+              size="icon"
+              [touchTarget]="true"
+              [disabled]="focusedStepIndex() >= steps.length - 1"
+              data-test="cooking-next-step"
+              (onClick)="focusStep(focusedStepIndex() + 1)"
+            >
+              <app-icon name="chevron_right" [size]="18" [label]="null" />
+              <span class="recipe-cooking__visually-hidden">{{
+                'recipes.cooking.next_step' | t
+              }}</span>
+            </app-button>
+          </nav>
+        </section>
+
+        <aside
+          id="recipe-cooking-panel-timers"
+          class="recipe-cooking__rail"
+          role="tabpanel"
+          aria-labelledby="recipe-cooking-tab-timers"
+          data-test="cooking-timer-panel"
+        >
+          <section
+            class="recipe-cooking__manual-timers"
+            [attr.aria-label]="'recipes.cooking.timers_title' | t"
+            data-test="cooking-manual-timers"
+          >
+            <div class="recipe-cooking__timer-heading">
+              <h3>{{ 'recipes.cooking.timers_title' | t }}</h3>
+              <app-button
+                variant="outline"
+                [touchTarget]="true"
+                [expanded]="showManualTimerForm()"
+                controls="recipe-cooking-new-timer-form"
+                data-test="cooking-add-timer"
+                (onClick)="toggleManualTimerForm()"
+              >
+                <app-icon name="add" [size]="16" [label]="null" />
+                {{ 'recipes.cooking.add_timer' | t }}
+              </app-button>
+            </div>
+
+            <p class="recipe-cooking__notification-help">
+              {{ 'recipes.cooking.timer_notification_help' | t }}
+              <app-button
+                *ngIf="notificationPermission() === 'default'"
+                variant="ghost"
+                [touchTarget]="true"
+                data-test="cooking-enable-notifications"
+                (onClick)="enableTimerNotifications()"
+              >
+                {{ 'recipes.cooking.enable_timer_notifications' | t }}
+              </app-button>
+            </p>
+
+            <form
+              *ngIf="showManualTimerForm()"
+              id="recipe-cooking-new-timer-form"
+              class="recipe-cooking__timer-form"
+              data-test="cooking-new-timer-form"
+              (ngSubmit)="addManualTimer()"
+            >
+              <label for="recipe-cooking-timer-name">{{ 'recipes.cooking.timer_name' | t }}</label>
+              <input
+                id="recipe-cooking-timer-name"
+                name="timerName"
+                type="text"
+                maxlength="80"
+                required
+                [placeholder]="'recipes.cooking.timer_name_placeholder' | t"
+                [(ngModel)]="manualTimerName"
+                [attr.aria-invalid]="manualTimerError() ? 'true' : null"
+                [attr.aria-describedby]="manualTimerError() ? 'recipe-cooking-timer-error' : null"
+                data-test="cooking-timer-name"
+              />
+              <div class="recipe-cooking__timer-duration-fields">
+                <label>
+                  <span>{{ 'recipes.cooking.timer_minutes' | t }}</span>
+                  <input
+                    name="timerMinutes"
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                    [(ngModel)]="manualTimerMinutes"
+                    data-test="cooking-timer-minutes"
+                  />
+                </label>
+                <label>
+                  <span>{{ 'recipes.cooking.timer_seconds' | t }}</span>
+                  <input
+                    name="timerSeconds"
+                    type="number"
+                    min="0"
+                    max="59"
+                    step="1"
+                    required
+                    [(ngModel)]="manualTimerSeconds"
+                    data-test="cooking-timer-seconds"
+                  />
+                </label>
+              </div>
+              <p
+                *ngIf="manualTimerError() as error"
+                id="recipe-cooking-timer-error"
+                class="recipe-cooking__timer-error"
+                role="alert"
+                data-test="cooking-timer-error"
+              >
+                {{ error | t }}
+              </p>
+              <div class="recipe-cooking__timer-form-actions">
+                <app-button
+                  variant="ghost"
+                  type="button"
+                  [touchTarget]="true"
+                  (onClick)="toggleManualTimerForm(false)"
+                >
+                  {{ 'common.cancel' | t }}
+                </app-button>
+                <app-button variant="primary" type="submit" [touchTarget]="true">
+                  {{ 'recipes.cooking.create_timer' | t }}
+                </app-button>
+              </div>
+            </form>
+
+            <p *ngIf="manualTimers().length === 0" class="recipe-cooking__timer-empty">
+              {{ 'recipes.cooking.timer_empty' | t }}
+            </p>
+            <ul
+              *ngIf="manualTimers().length > 0"
+              class="recipe-cooking__manual-timer-list"
+              data-test="cooking-timer-list"
+            >
+              <li
+                *ngFor="let timer of manualTimers(); trackBy: trackManualTimer"
+                class="recipe-cooking__manual-timer"
+                [attr.data-timer-id]="timer.id"
+                data-test="cooking-manual-timer"
+              >
+                <app-timer
+                  #manualTimer
+                  [duration]="timer.durationSeconds"
+                  [label]="timer.name"
+                  [compact]="true"
+                  [pauseRequiresConfirmation]="true"
+                  (timerStart)="onManualTimerStart()"
+                  (timerPauseRequested)="confirmTimerPause(manualTimer, timer.name)"
+                  (timerComplete)="onManualTimerComplete(timer)"
+                />
+                <app-button
+                  variant="ghost"
+                  size="icon"
+                  [touchTarget]="true"
+                  data-test="cooking-delete-timer"
+                  (onClick)="deleteManualTimer(timer)"
+                >
+                  <app-icon name="delete" [size]="18" [label]="null" />
+                  <span class="recipe-cooking__visually-hidden">{{
+                    'recipes.cooking.delete_timer_named' | t: { name: timer.name }
+                  }}</span>
+                </app-button>
+              </li>
+            </ul>
+
+            <section
+              *ngIf="activeRecipeTimers().length > 0"
+              class="recipe-cooking__active-timers"
+              data-test="cooking-active-timers"
+              [attr.aria-label]="'recipes.cooking.active_timers' | t"
+            >
+              <h4>{{ 'recipes.cooking.active_timers' | t }}</h4>
+              <ul>
+                <li *ngFor="let timer of activeRecipeTimers(); trackBy: trackActiveRecipeTimer">
+                  <button type="button" (click)="focusTimerStep(timer.index)">
+                    <span>{{ 'recipes.paso_n' | t: { n: timer.stepNumber } }}</span>
+                    <span>{{ timer.instruction }}</span>
+                    <strong>{{ formatTime(timer.currentTime) }}</strong>
+                    <span class="recipe-cooking__visually-hidden">{{
+                      'recipes.cooking.focus_timer' | t: { n: timer.stepNumber }
+                    }}</span>
+                  </button>
+                </li>
+              </ul>
+            </section>
+          </section>
 
           <section
             class="recipe-cooking__ingredients"
@@ -385,24 +618,15 @@ interface ActiveRecipeTimer {
           </section>
         </aside>
       </div>
-
-      <p
-        class="recipe-cooking__timer-notice"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        data-test="cooking-timer-notice"
-      >
-        <ng-container *ngIf="completedTimerStep() as stepNumber">
-          {{ 'recipes.cooking.timer_finished' | t: { n: stepNumber } }}
-        </ng-container>
-      </p>
     </section>
   `,
   styles: [
     `
       :host {
         display: block;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
       }
 
       :host([hidden]) {
@@ -411,6 +635,10 @@ interface ActiveRecipeTimer {
 
       .recipe-cooking {
         --recipe-cooking-focus: var(--color-primary-700);
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
         color: var(--text-primary);
       }
 
@@ -420,11 +648,30 @@ interface ActiveRecipeTimer {
 
       .recipe-cooking__header {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-columns: minmax(0, 1fr) auto;
         align-items: start;
         gap: var(--space-4);
         padding-bottom: var(--space-4);
         border-bottom: 1px solid var(--border-default);
+      }
+
+      .recipe-cooking__sticky {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 44px;
+        align-items: center;
+        gap: var(--space-3);
+        width: 100%;
+        min-width: 0;
+        padding: var(--space-2) 0;
+        border-bottom: 1px solid var(--border-default);
+        background: var(--bg-primary);
+      }
+
+      .recipe-cooking__sticky-progress {
+        min-width: 0;
       }
 
       .recipe-cooking__eyebrow {
@@ -438,17 +685,31 @@ interface ActiveRecipeTimer {
 
       .recipe-cooking__heading h1,
       .recipe-cooking__ingredients h3,
-      .recipe-cooking__active-timers h3 {
+      .recipe-cooking__active-timers h4,
+      .recipe-cooking__manual-timers h3 {
         margin: 0;
         font-size: var(--text-lg);
         line-height: var(--leading-tight);
       }
 
-      .recipe-cooking__time,
-      .recipe-cooking__step-progress {
+      .recipe-cooking__time {
         margin: var(--space-1) 0 0;
         color: var(--text-secondary);
         font-size: var(--text-sm);
+      }
+
+      .recipe-cooking__heading,
+      .recipe-cooking__heading h1,
+      .recipe-cooking__steps,
+      .recipe-cooking__step-content,
+      .recipe-cooking__rail,
+      .recipe-cooking__manual-timers {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .recipe-cooking__heading h1 {
+        overflow-wrap: anywhere;
       }
 
       .recipe-cooking__time span {
@@ -457,7 +718,7 @@ interface ActiveRecipeTimer {
 
       .recipe-cooking__progress-track {
         height: 6px;
-        margin-top: var(--space-3);
+        margin-top: var(--space-2);
         overflow: hidden;
         border-radius: var(--radius-full);
         background: var(--bg-tertiary);
@@ -804,7 +1065,155 @@ interface ActiveRecipeTimer {
         background: var(--bg-secondary);
       }
 
-      .recipe-cooking__active-timers,
+      .recipe-cooking__mobile-tabs {
+        display: none;
+      }
+
+      .recipe-cooking__timer-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        margin-bottom: var(--space-3);
+      }
+
+      .recipe-cooking__notification-help {
+        margin: 0 0 var(--space-3);
+        color: var(--text-secondary);
+        font-size: var(--text-sm);
+        line-height: var(--leading-normal);
+      }
+
+      .recipe-cooking__timer-form {
+        display: grid;
+        gap: var(--space-2);
+        min-width: 0;
+        margin-bottom: var(--space-3);
+        padding: var(--space-3);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-lg);
+        background: var(--bg-primary);
+      }
+
+      .recipe-cooking__timer-form > label,
+      .recipe-cooking__timer-duration-fields label {
+        display: grid;
+        gap: var(--space-1);
+        color: var(--text-secondary);
+        font-size: var(--text-sm);
+      }
+
+      .recipe-cooking__timer-form input {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        min-height: var(--button-control-height);
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-md);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font: inherit;
+      }
+
+      .recipe-cooking__timer-form input:focus-visible {
+        outline: 2px solid var(--recipe-cooking-focus);
+        outline-offset: 2px;
+      }
+
+      .recipe-cooking__timer-duration-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-2);
+      }
+
+      .recipe-cooking__timer-form-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--space-2);
+        margin-top: var(--space-2);
+      }
+
+      .recipe-cooking__timer-error {
+        margin: 0;
+        color: var(--color-error-700);
+        font-size: var(--text-sm);
+      }
+
+      :host-context([data-theme='dark']) .recipe-cooking__timer-error {
+        color: var(--color-error-100);
+      }
+
+      .recipe-cooking__timer-empty {
+        margin: 0;
+        color: var(--text-secondary);
+        font-size: var(--text-sm);
+      }
+
+      .recipe-cooking__manual-timer-list {
+        display: grid;
+        max-height: min(55vh, 34rem);
+        gap: var(--space-2);
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        margin: 0;
+        padding: 0 var(--space-1) 0 0;
+        list-style: none;
+      }
+
+      .recipe-cooking__manual-timer {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 44px;
+        align-items: start;
+        gap: var(--space-2);
+        min-width: 0;
+        padding-bottom: var(--space-2);
+        border-bottom: 1px solid var(--border-default);
+      }
+
+      .recipe-cooking__manual-timer app-timer {
+        display: block;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .recipe-cooking__active-timers {
+        min-width: 0;
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-default);
+      }
+
+      .recipe-cooking__active-timers h4 {
+        margin-bottom: var(--space-2);
+      }
+
+      .recipe-cooking__active-timers ul {
+        display: grid;
+        gap: var(--space-2);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .recipe-cooking__active-timers button {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr) max-content;
+        align-items: center;
+        width: 100%;
+        min-height: var(--button-control-height);
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-md);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font: inherit;
+        text-align: left;
+      }
+
       .recipe-cooking__ingredients-toggle,
       .recipe-cooking__mobile-ingredients {
         display: none;
@@ -819,23 +1228,8 @@ interface ActiveRecipeTimer {
       }
 
       .recipe-cooking__step-navigation app-button {
-        flex: 0 1 15rem;
+        flex: 0 0 44px;
         min-width: 0;
-      }
-
-      .recipe-cooking__timer-notice:not(:empty) {
-        margin: var(--space-4) 0 0;
-        padding: var(--space-3) var(--space-4);
-        border-left: 3px solid var(--color-success-700);
-        background: var(--bg-secondary);
-      }
-
-      :host-context([data-theme='dark']) .recipe-cooking__timer-notice:not(:empty) {
-        border-left-color: var(--color-success-100);
-      }
-
-      .recipe-cooking__timer-notice:empty {
-        display: none;
       }
 
       @media (max-width: 1024px) {
@@ -858,7 +1252,7 @@ interface ActiveRecipeTimer {
 
       @media (max-width: 760px) {
         .recipe-cooking__header {
-          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-columns: minmax(0, 1fr);
           align-items: center;
           gap: var(--space-3);
         }
@@ -873,10 +1267,42 @@ interface ActiveRecipeTimer {
           justify-items: start;
         }
 
-        .recipe-cooking__header > app-button {
-          grid-column: 2;
-          grid-row: 2;
-          justify-self: end;
+        .recipe-cooking {
+          padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .recipe-cooking__mobile-tabs {
+          position: fixed;
+          inset-inline: 0;
+          bottom: 0;
+          z-index: 20;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: var(--space-2);
+          box-sizing: border-box;
+          width: auto;
+          padding: var(--space-2) var(--container-padding)
+            calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+          border-top: 1px solid var(--border-default);
+          background: var(--bg-primary);
+        }
+
+        .recipe-cooking__mobile-tabs button {
+          min-width: 0;
+          min-height: 44px;
+          padding: var(--space-2) var(--space-3);
+          border: 1px solid transparent;
+          border-radius: var(--radius-md);
+          background: transparent;
+          color: var(--text-secondary);
+          font: inherit;
+          font-weight: var(--font-medium);
+        }
+
+        .recipe-cooking__mobile-tabs button.recipe-cooking__mobile-tab--active {
+          border-color: var(--border-default);
+          background: var(--bg-secondary);
+          color: var(--text-primary);
         }
 
         .recipe-cooking__ingredients-toggle {
@@ -910,7 +1336,21 @@ interface ActiveRecipeTimer {
         }
 
         .recipe-cooking__rail {
+          display: none;
           margin-top: var(--space-4);
+        }
+
+        .recipe-cooking--timers .recipe-cooking__steps {
+          display: none;
+        }
+
+        .recipe-cooking--timers .recipe-cooking__rail {
+          display: grid;
+        }
+
+        .recipe-cooking--timers .recipe-cooking__ingredients-toggle,
+        .recipe-cooking--timers .recipe-cooking__mobile-ingredients {
+          display: none;
         }
 
         .recipe-cooking__ingredients {
@@ -926,58 +1366,30 @@ interface ActiveRecipeTimer {
           display: block;
         }
 
-        .recipe-cooking__active-timers {
-          display: block;
-          margin-top: var(--space-4);
+        .recipe-cooking__step-navigation {
+          display: flex;
+          justify-content: space-between;
+          gap: var(--space-2);
+          margin: var(--space-4) 0 0;
           padding-top: var(--space-3);
           border-top: 1px solid var(--border-default);
         }
 
-        .recipe-cooking__active-timers h3 {
-          margin: 0 0 var(--space-2);
-          font-size: var(--text-base);
+        .recipe-cooking__step-navigation app-button {
+          flex: 0 0 44px;
         }
 
-        .recipe-cooking__active-timers ul {
-          display: grid;
-          gap: var(--space-2);
-          margin: 0;
-          padding: 0;
-          list-style: none;
+        .recipe-cooking__manual-timer-list {
+          max-height: 55vh;
         }
 
         .recipe-cooking__active-timers button {
-          display: grid;
-          grid-template-columns: max-content minmax(0, 1fr) max-content;
-          align-items: center;
-          width: 100%;
-          min-height: var(--button-control-height);
-          gap: var(--space-2);
-          padding: var(--space-2) var(--space-3);
-          border: 1px solid var(--border-default);
-          border-radius: var(--radius-md);
-          background: var(--bg-primary);
-          color: var(--text-primary);
-          font: inherit;
-          text-align: left;
+          grid-template-columns: minmax(0, 1fr) max-content;
         }
 
-        .recipe-cooking__step-navigation {
-          display: flex;
-          justify-content: space-between;
-          gap: var(--space-3);
-          position: sticky;
-          bottom: 0;
-          z-index: 2;
-          margin: var(--space-4) calc(-1 * var(--container-padding)) 0;
-          padding: var(--space-3) var(--container-padding)
-            calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-          border-top: 1px solid var(--border-default);
-          background: var(--bg-primary);
-        }
-
-        .recipe-cooking__step-navigation app-button {
-          flex: 1 1 0;
+        .recipe-cooking__active-timers button span:nth-child(2) {
+          grid-column: 1 / -1;
+          grid-row: 2;
         }
       }
 
@@ -991,23 +1403,8 @@ interface ActiveRecipeTimer {
           grid-row: auto;
         }
 
-        .recipe-cooking__header > app-button {
-          grid-column: 1;
-          grid-row: auto;
-          justify-self: start;
-        }
-
         .recipe-cooking__servings-control {
           grid-template-columns: 44px minmax(48px, 5rem) 44px;
-        }
-
-        .recipe-cooking__active-timers button {
-          grid-template-columns: minmax(0, 1fr) max-content;
-        }
-
-        .recipe-cooking__active-timers button span:nth-child(2) {
-          grid-column: 1 / -1;
-          grid-row: 2;
         }
       }
     `
@@ -1022,6 +1419,10 @@ export class RecipeCookingViewComponent implements OnChanges {
   @Output() servingsChange = new EventEmitter<number>();
   @Output() exit = new EventEmitter<void>();
 
+  private readonly confirmService = inject(ConfirmService);
+  private readonly i18n = inject(I18nService);
+  private readonly toastService = inject(ToastService);
+
   readonly maxSafeInteger = Number.MAX_SAFE_INTEGER;
   readonly focusedStepIndex = signal(0);
   readonly completedSteps = signal<ReadonlySet<number>>(new Set<number>());
@@ -1029,8 +1430,31 @@ export class RecipeCookingViewComponent implements OnChanges {
   readonly failedStepVideoKeys = signal<ReadonlySet<string>>(new Set<string>());
   readonly timerProgress = signal<Readonly<Record<number, TimerSnapshot>>>({});
   readonly completedTimerStep = signal<number | null>(null);
+  readonly manualTimers = signal<ManualCookingTimer[]>([]);
+  readonly showManualTimerForm = signal(false);
+  readonly mobilePanel = signal<CookingMobilePanel>('steps');
+  readonly manualTimerError = signal<TranslationKey | null>(null);
+  readonly notificationPermission = signal<NotificationPermission | 'unsupported'>(
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  );
+
+  manualTimerName = '';
+  manualTimerMinutes: number | null = 1;
+  manualTimerSeconds: number | null = 0;
+
+  private nextManualTimerId = 1;
 
   ngOnChanges(changes: SimpleChanges): void {
+    const recipeChange = changes['recipe'];
+    const previousRecipe = recipeChange?.previousValue as Recipe | undefined;
+    const currentRecipe = recipeChange?.currentValue as Recipe | undefined;
+    if (recipeChange && !recipeChange.firstChange && previousRecipe?.id !== currentRecipe?.id) {
+      this.manualTimers.set([]);
+      this.showManualTimerForm.set(false);
+      this.manualTimerError.set(null);
+      this.mobilePanel.set('steps');
+    }
+
     if (!changes['steps'] || changes['steps'].firstChange) return;
     // A level switch supplies a different instruction sequence. Its step indexes must not inherit
     // checklist/timer state from the previous sequence; hiding and reopening the same input keeps it.
@@ -1065,6 +1489,11 @@ export class RecipeCookingViewComponent implements OnChanges {
     this.focusedStepIndex.set(index);
   }
 
+  focusTimerStep(index: number): void {
+    this.focusStep(index);
+    this.selectMobilePanel('steps');
+  }
+
   isStepVideoFailed(step: RecipeInstructionStep): boolean {
     return Boolean(step.videoId && this.failedStepVideoKeys().has(this.stepVideoKey(step)));
   }
@@ -1091,6 +1520,116 @@ export class RecipeCookingViewComponent implements OnChanges {
 
   toggleMobileIngredients(): void {
     this.mobileIngredientsExpanded.update((expanded) => !expanded);
+  }
+
+  selectMobilePanel(panel: CookingMobilePanel): void {
+    this.mobilePanel.set(panel);
+  }
+
+  onMobileTabKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const nextPanel = this.mobilePanel() === 'steps' ? 'timers' : 'steps';
+    this.selectMobilePanel(nextPanel);
+    const tabName = nextPanel === 'steps' ? 'cooking-tab-steps' : 'cooking-tab-timers';
+    (event.currentTarget as HTMLElement)
+      .querySelector<HTMLButtonElement>(`[data-test="${tabName}"]`)
+      ?.focus();
+  }
+
+  toggleManualTimerForm(open = !this.showManualTimerForm()): void {
+    this.showManualTimerForm.set(open);
+    this.manualTimerError.set(null);
+  }
+
+  addManualTimer(): boolean {
+    const name = this.manualTimerName.trim();
+    if (!name) {
+      this.manualTimerError.set('recipes.cooking.timer_name_required');
+      return false;
+    }
+    if (name.length > 80) {
+      this.manualTimerError.set('recipes.cooking.timer_name_too_long');
+      return false;
+    }
+
+    const minutes = Number(this.manualTimerMinutes);
+    const seconds = Number(this.manualTimerSeconds);
+    const totalSeconds = minutes * 60 + seconds;
+    if (
+      !Number.isSafeInteger(minutes) ||
+      minutes < 0 ||
+      !Number.isSafeInteger(seconds) ||
+      seconds < 0 ||
+      seconds > 59 ||
+      !Number.isSafeInteger(totalSeconds) ||
+      totalSeconds <= 0
+    ) {
+      this.manualTimerError.set('recipes.cooking.timer_duration_invalid');
+      return false;
+    }
+
+    this.manualTimers.update((timers) => [
+      ...timers,
+      { id: this.nextManualTimerId++, name, durationSeconds: totalSeconds }
+    ]);
+    this.manualTimerName = '';
+    this.manualTimerMinutes = 1;
+    this.manualTimerSeconds = 0;
+    this.manualTimerError.set(null);
+    this.showManualTimerForm.set(false);
+    return true;
+  }
+
+  trackManualTimer(_index: number, timer: ManualCookingTimer): number {
+    return timer.id;
+  }
+
+  async deleteManualTimer(timer: ManualCookingTimer): Promise<void> {
+    if (!this.manualTimers().some((candidate) => candidate.id === timer.id)) return;
+    const accepted = await this.confirmService.confirm({
+      title: this.i18n.t('recipes.cooking.delete_timer_title', { name: timer.name }),
+      message: this.i18n.t('recipes.cooking.delete_timer_message'),
+      confirmText: this.i18n.t('recipes.cooking.delete_timer'),
+      variant: 'danger'
+    });
+    if (!accepted) return;
+    this.manualTimers.update((timers) => timers.filter((candidate) => candidate.id !== timer.id));
+  }
+
+  async confirmTimerPause(timer: TimerComponent, name: string): Promise<void> {
+    if (timer.state !== 'running') return;
+    const accepted = await this.confirmService.confirm({
+      title: this.i18n.t('recipes.cooking.pause_timer_title', { name }),
+      message: this.i18n.t('recipes.cooking.pause_timer_message'),
+      confirmText: this.i18n.t('ui.pausar'),
+      variant: 'primary'
+    });
+    if (accepted && timer.state === 'running') timer.pause();
+  }
+
+  async confirmStepTimerPause(timer: TimerComponent, step: RecipeInstructionStep): Promise<void> {
+    await this.confirmTimerPause(timer, this.i18n.t('recipes.timer_paso', { n: step.stepNumber }));
+  }
+
+  async enableTimerNotifications(): Promise<void> {
+    if (typeof Notification === 'undefined') {
+      this.notificationPermission.set('unsupported');
+      return;
+    }
+    try {
+      this.notificationPermission.set(await Notification.requestPermission());
+    } catch {
+      this.notificationPermission.set('denied');
+    }
+  }
+
+  onManualTimerStart(): void {
+    this.completedTimerStep.set(null);
+  }
+
+  onManualTimerComplete(timer: ManualCookingTimer): void {
+    this.announceTimerComplete(timer.name);
   }
 
   scaledQuantity(quantity: number): number {
@@ -1171,6 +1710,25 @@ export class RecipeCookingViewComponent implements OnChanges {
   onTimerComplete(index: number, step: RecipeInstructionStep): void {
     this.updateTimer(index, { state: 'finished', currentTime: 0 });
     this.completedTimerStep.set(step.stepNumber);
+    this.announceTimerComplete(this.i18n.t('recipes.timer_paso', { n: step.stepNumber }));
+  }
+
+  private announceTimerComplete(name: string): void {
+    const title = this.i18n.t('recipes.cooking.timer_finished_title');
+    const message = this.i18n.t('recipes.cooking.timer_finished_named', { name });
+    this.toastService.info(title, message, { duration: 6_000, position: 'top' });
+    if (
+      this.notificationPermission() !== 'granted' ||
+      typeof document === 'undefined' ||
+      document.visibilityState !== 'hidden'
+    ) {
+      return;
+    }
+    try {
+      new Notification(title, { body: message });
+    } catch {
+      // In-app aria-live announcement remains available if the browser suppresses the notification.
+    }
   }
 
   private updateTimer(index: number, update: Partial<TimerSnapshot>): void {

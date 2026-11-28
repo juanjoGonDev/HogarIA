@@ -73,6 +73,16 @@ describe('ButtonComponent', () => {
     expect(button.disabled).toBeTrue();
   });
 
+  it('forwards disclosure state and its controlled region to the native button', () => {
+    component.expanded = true;
+    component.controls = 'timer-form';
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.getAttribute('aria-controls')).toBe('timer-form');
+  });
+
   it('should disable button when loading', () => {
     component.loading = true;
     fixture.detectChanges();

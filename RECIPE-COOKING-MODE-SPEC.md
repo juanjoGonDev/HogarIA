@@ -34,9 +34,14 @@ Hacer que el modo cocina se pueda usar en móvil y escritorio sin desbordamiento
 - [ ] Eliminar un temporizador solicita confirmación; cancelar lo conserva y aceptar quita solamente el seleccionado. En una lista alta, se puede desplazar verticalmente y eliminar cualquier fila.
 - [ ] Al finalizar un reloj, se anuncia el nombre del temporizador con `aria-live` y se muestra notificación del navegador si el permiso está concedido; denegar/no soportar notificaciones no impide usar el modo cocina.
 - [ ] Cadenas nuevas existen en español e inglés y los botones, pestañas, formulario, confirmaciones y avisos tienen nombres accesibles.
-- [ ] Pruebas unitarias cubren validación, temporizadores concurrentes, aceptación/cancelación de pausa y borrado, finalización y límites; cobertura de alcance ≥70 % en statements, ramas, funciones y líneas.
+- [x] Pruebas unitarias cubren validación, temporizadores concurrentes, aceptación/cancelación de pausa y borrado, finalización y límites; cobertura del alcance ≥70 % en statements, ramas, funciones y líneas.
 - [ ] Playwright real compara PC y móvil con fixtures sintéticos, comprueba desbordamiento, sticky, pestañas, teclado, diálogos y scroll/eliminación, y guarda capturas PC/móvil ignoradas por Git.
 
 ## Evidencia de validación
 
-Pendiente. No marcar casillas hasta registrar comando, resultado y evidencia reproducible.
+- [x] `pnpm run test:client`: 1853/1853; statements 90.49 %, branches 80.95 %, functions 91.98 %, lines 93.10 %. En el alcance: vista cocina 138/147 statements y líneas, 58/74 branches, 43/47 funciones; temporizador 100 % statements/líneas/funciones y 10/13 branches; botón 100 % en las cuatro métricas.
+- [x] `pnpm run check:ui`: 278 ficheros, 21 reglas, sin incidencias.
+- [x] `pnpm --filter @hogaria/web run build:prod`: correcto; Angular mostró avisos existentes y el presupuesto de estilos del modo cocina quedó 3.97 kB sobre el límite de aviso de 10 kB.
+- [x] `pnpm run typecheck:e2e`: correcto.
+- [ ] `pnpm run test:e2e --grep "temporizadores manuales"` y validación visual: Playwright está preparado en `tests/e2e/recipe-manual-timers.spec.ts`, pero no se ejecutó porque DevBar/MCP no estaba disponible y la instrucción vigente prohíbe levantar instancias de HogarIA fuera de DevBar. Faltan evidencia/capturas PC y móvil.
+- [ ] `pnpm --filter @hogaria/web run lint`: no ejecutable con la instalación actual; Angular CLI no encuentra `@angular-eslint/builder:lint` y tampoco está instalado `@angular-eslint/eslint-plugin`.

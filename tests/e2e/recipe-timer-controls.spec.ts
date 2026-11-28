@@ -103,6 +103,9 @@ test('temporizador del paso inicia, pausa, reanuda, termina y reinicia', async (
     await expect(display).toHaveText('00:58');
 
     await accessibleTimer.getByRole('button', { name: 'Pausar' }).click();
+    const pauseDialog = page.getByRole('dialog', { name: '¿Pausar «Temporizador del paso 1»?' });
+    await expect(pauseDialog).toBeVisible();
+    await pauseDialog.getByRole('button', { name: 'Pausar' }).click();
     await expect(accessibleTimer).toHaveClass(/timer--paused/);
     await page.clock.runFor(5_000);
     await expect(display).toHaveText('00:58');

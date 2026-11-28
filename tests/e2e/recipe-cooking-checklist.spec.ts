@@ -408,11 +408,15 @@ test('checklist y temporizadores siguen sincronizados al enfocar pasos en móvil
     const timerFocusButton = cookingView
       .locator('[data-test="cooking-active-timers"]')
       .getByRole('button', { name: /Ir al temporizador del paso 2/ });
+    await cookingView.getByRole('tab', { name: 'Temporizadores' }).click();
     await timerFocusButton.evaluate((button) => button.scrollIntoView({ block: 'start' }));
     await timerFocusButton.click();
     await expect(progress).toHaveText('Paso 2 de 3');
     await expect(markDone.locator('input')).toBeChecked();
     await secondTimer.getByRole('button', { name: 'Pausar' }).click();
+    const pauseDialog = page.getByRole('dialog', { name: '¿Pausar «Temporizador del paso 2»?' });
+    await expect(pauseDialog).toBeVisible();
+    await pauseDialog.getByRole('button', { name: 'Pausar' }).click();
     await expectTextContrastAA(secondTimer.locator('.timer__display'));
     await secondTimer.getByRole('button', { name: 'Reanudar' }).click();
     await expect(cookingView.locator('[data-test="cooking-active-timers"]')).toContainText('02:00');
@@ -421,17 +425,11 @@ test('checklist y temporizadores siguen sincronizados al enfocar pasos en móvil
     await expect(progress).toHaveText('Paso 3 de 3');
     await expect(markDone.locator('input')).toBeChecked();
     await page.clock.fastForward(61_000);
-    await expect(cookingView.locator('[data-test="cooking-timer-notice"]')).toHaveText(
-      'El temporizador del paso 1 ha terminado'
-    );
-    await expect(cookingView.locator('[data-test="cooking-timer-notice"]')).toHaveAttribute(
-      'role',
-      'status'
-    );
-    await expect(cookingView.locator('[data-test="cooking-timer-notice"]')).toHaveAttribute(
-      'aria-live',
-      'polite'
-    );
+    const timerAlert = page.getByRole('status').filter({
+      hasText: 'Ha terminado Temporizador del paso 1.'
+    });
+    await expect(timerAlert).toBeVisible();
+    await expect(timerAlert).toHaveAttribute('aria-live', 'polite');
     await expectTextContrastAA(
       cookingView.locator('[data-test="cooking-timer-step-1"] [role="timer"] .timer__display')
     );
