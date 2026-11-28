@@ -1,9 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 import { join } from 'node:path';
 
+import { createDemoProviderBrowserEnvironment } from './scripts/demo-provider-seed-env.mjs';
 import { validateIsolatedEnvironment } from './server/tests/support/e2e-isolation.mjs';
 
 const isolation = validateIsolatedEnvironment(process.env);
+const browserEnvironment = createDemoProviderBrowserEnvironment(process.env, {
+  demoMode: process.env.HOGARIA_DEMO_MODE === '1'
+});
 const reportDir = process.env.E2E_REPORT_DIR ?? join(isolation.runDir, 'playwright-report');
 const outputDir = process.env.E2E_OUTPUT_DIR ?? join(isolation.runDir, 'artifacts');
 
@@ -63,23 +67,25 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        ...(process.env.E2E_CHROME_BIN
-          ? { launchOptions: { executablePath: process.env.E2E_CHROME_BIN } }
-          : {})
+        launchOptions: {
+          env: browserEnvironment,
+          ...(process.env.E2E_CHROME_BIN ? { executablePath: process.env.E2E_CHROME_BIN } : {})
+        }
       }
     },
     {
       name: 'mobile-chrome',
       use: {
         ...devices['Pixel 5'],
-        ...(process.env.E2E_CHROME_BIN
-          ? { launchOptions: { executablePath: process.env.E2E_CHROME_BIN } }
-          : {})
+        launchOptions: {
+          env: browserEnvironment,
+          ...(process.env.E2E_CHROME_BIN ? { executablePath: process.env.E2E_CHROME_BIN } : {})
+        }
       }
     },
     {
       name: 'mobile-safari',
-      use: { ...devices['iPhone 13'] }
+      use: { ...devices['iPhone 13'], launchOptions: { env: browserEnvironment } }
     }
   ]
 });

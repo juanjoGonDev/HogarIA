@@ -17,6 +17,12 @@ afterEach(() => vi.restoreAllMocks());
 describe('AI persona demo commands', () => {
   it('seeds through the owned local HogarIA E2E stack and exact persistent demo database', async () => {
     const runScript = vi.fn().mockResolvedValue(undefined);
+    const getAiProviderSeedState = vi
+      .fn()
+      .mockReturnValueOnce('incomplete')
+      .mockReturnValueOnce('incomplete')
+      .mockReturnValue('complete');
+    const providerToken = 'synthetic-demo-webapi-token-sentinel-000000000000';
 
     await runDemoCommand('seed', {
       getSeedState: () => 'empty',
@@ -24,6 +30,13 @@ describe('AI persona demo commands', () => {
       getPlanSeedDate: () => null,
       getPlanAnchorDate: () => '2026-11-28',
       writePlanSeedMarker: vi.fn(),
+      getAiProviderSeedState,
+      validateAiProvider: vi.fn().mockResolvedValue('http://127.0.0.1:3001'),
+      createAiProvider: vi.fn().mockResolvedValue({
+        token: providerToken,
+        model: 'gpt-5',
+        baseUrl: 'http://127.0.0.1:3001/v1'
+      }),
       runScript
     });
 
@@ -38,7 +51,7 @@ describe('AI persona demo commands', () => {
     });
     expect(env.HOGARIA_AI_REAL_SMOKE).toBeUndefined();
     expect(env.HOGARIA_AI_REAL_SMOKE_PROVIDER_TOKEN).toBeUndefined();
-    expect(runScript).toHaveBeenCalledTimes(2);
+    expect(runScript).toHaveBeenCalledTimes(3);
     const [planScript, planArgs, planEnv] = runScript.mock.calls[1];
     expect(planScript).toBe(resolve(REPOSITORY_ROOT, 'scripts/run-isolated-playwright.mjs'));
     expect(planArgs).toEqual(['tests/e2e/demo-meal-plan-seeds.spec.ts']);
@@ -48,6 +61,16 @@ describe('AI persona demo commands', () => {
       DATABASE_PATH: resolve(REPOSITORY_ROOT, '.tmp/ai-persona-demo/hogaria.sqlite')
     });
     expect(planEnv.HOGARIA_AI_REAL_SMOKE).toBeUndefined();
+    const [providerScript, providerArgs, providerEnv] = runScript.mock.calls[2];
+    expect(providerScript).toBe(resolve(REPOSITORY_ROOT, 'scripts/run-isolated-playwright.mjs'));
+    expect(providerArgs).toEqual(['tests/e2e/demo-ai-provider-seeds.spec.ts']);
+    expect(providerEnv).toMatchObject({
+      HOGARIA_DEMO_AI_PROVIDER_SEED: '1',
+      HOGARIA_DEMO_WEBAPI_TOKEN: providerToken,
+      HOGARIA_DEMO_WEBAPI_MODEL: 'gpt-5',
+      HOGARIA_DEMO_WEBAPI_BASE_URL: 'http://127.0.0.1:3001/v1'
+    });
+    expect(providerEnv.HOGARIA_AI_REAL_SMOKE).toBeUndefined();
   });
 
   it('does not re-run either seed when the validated plan marker is current', async () => {
@@ -57,6 +80,7 @@ describe('AI persona demo commands', () => {
       getSeedState: () => 'seeded',
       getPlanSeedDate: () => '2026-11-28',
       getPlanAnchorDate: () => '2026-11-28',
+      getAiProviderSeedState: () => 'complete',
       runScript
     });
 
@@ -71,6 +95,7 @@ describe('AI persona demo commands', () => {
       getSeedState: () => 'seeded',
       getPlanSeedDate: () => '2026-11-28',
       getPlanAnchorDate: () => '2026-11-29',
+      getAiProviderSeedState: () => 'complete',
       writePlanSeedMarker,
       runScript
     });
@@ -90,6 +115,7 @@ describe('AI persona demo commands', () => {
         getSeedState: () => 'seeded',
         getPlanSeedDate: () => null,
         getPlanAnchorDate: () => '2026-11-28',
+        getAiProviderSeedState: () => 'complete',
         resetDatabase,
         runScript
       })
@@ -114,7 +140,11 @@ describe('AI persona demo commands', () => {
     });
 
     try {
-      await runDemoCommand('seed', { projectRoot, runScript });
+      await runDemoCommand('seed', {
+        projectRoot,
+        getAiProviderSeedState: () => 'complete',
+        runScript
+      });
 
       expect(runScript).toHaveBeenCalledTimes(2);
       expect(existsSync(databasePath + '.seeded')).toBe(true);
@@ -137,13 +167,38 @@ describe('AI persona demo commands', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     await expect(
-      runDemoCommand('seed', { getSeedState, runScript, resetDatabase })
+      runDemoCommand('seed', {
+        getSeedState,
+        getAiProviderSeedState: () => 'complete',
+        runScript,
+        resetDatabase
+      })
     ).rejects.toThrow('owned E2E failed');
 
     expect(resetDatabase).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       '[demo] seed incompleto eliminado; puedes volver a ejecutar demo:seed.'
     );
+  });
+
+  it('preflights WebAPI before any demo writes when provider setup is incomplete', async () => {
+    const runScript = vi.fn();
+    const createAiProvider = vi.fn();
+    const validateAiProvider = vi.fn().mockRejectedValue(new Error('local WebAPI not ready'));
+
+    await expect(
+      runDemoCommand('seed', {
+        getSeedState: () => 'empty',
+        getAiProviderSeedState: () => 'incomplete',
+        validateAiProvider,
+        createAiProvider,
+        runScript
+      })
+    ).rejects.toThrow('local WebAPI not ready');
+
+    expect(validateAiProvider).toHaveBeenCalledOnce();
+    expect(createAiProvider).not.toHaveBeenCalled();
+    expect(runScript).not.toHaveBeenCalled();
   });
 
   it('resets, seeds, then calls only the real WebAPI smoke runner in explicit demo mode', async () => {

@@ -24,6 +24,7 @@ import {
   sendAiLiveSmokeRunnerCompletion
 } from './ai-live-smoke-runner-control.mjs';
 import { isolatedProcessEnvironments, validateAiLiveSmokeRunner } from './ai-live-smoke-safety.mjs';
+import { createDemoProviderSeedEnvironments } from './demo-provider-seed-env.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
@@ -526,7 +527,7 @@ async function main() {
     // The opt-in image workflow must use Wikimedia Commons, not the repeatable fixture.
     delete env.PANTRY_IMAGE_SEARCH_FIXTURE;
   }
-  const processEnvs = liveSmoke
+  let processEnvs = liveSmoke
     ? isolatedProcessEnvironments(env)
     : { server: env, browser: env, playwright: env };
   if (nginxIngress) {
@@ -535,6 +536,7 @@ async function main() {
     delete processEnvs.browser.JWT_SECRET;
     delete processEnvs.playwright.JWT_SECRET;
   }
+  processEnvs = createDemoProviderSeedEnvironments(processEnvs, { demoMode });
   if (!liveSmoke) writeWorkflowOutputs(paths);
 
   if (shutdownRequested) throw new Error('The isolated E2E run was cancelled before startup.');

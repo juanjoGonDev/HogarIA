@@ -4,6 +4,7 @@ import { test as base } from '@playwright/test';
 import { dataSeed, seededEmail } from './seed';
 
 const TEST_PASSWORD = 'Test1234';
+const AUTH_TOKEN_KEY = 'hogar:v1:auth_token';
 
 /**
  * Cada prueba registra su propio usuario para no pisarse entre si. El correo
@@ -111,6 +112,13 @@ export async function loginUser(page: Page, email: string): Promise<void> {
   }
   await page.waitForURL(/.*(dashboard|onboarding|household)/, { timeout: 45000 });
   await skipOnboarding(page);
+}
+
+/** Reads the authenticated API bearer for same-origin E2E API calls. */
+export async function readAccessToken(page: Page): Promise<string> {
+  const token = await page.evaluate((key) => localStorage.getItem(key), AUTH_TOKEN_KEY);
+  if (!token) throw new Error('Synthetic E2E login did not create an access token.');
+  return token;
 }
 
 /** Registra un usuario nuevo y espera su setup obligatorio sin saltarlo. */

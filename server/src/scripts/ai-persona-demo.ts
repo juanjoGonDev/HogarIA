@@ -5,11 +5,19 @@ import { fileURLToPath } from 'node:url';
 
 import { resolveDemoDatabasePath, resetDemoDatabase } from '../config/demo-mode.js';
 import {
+  getDemoAiProviderSeedState,
   getDemoPlanSeedDate,
   getDemoSeedState,
+  getDemoWebApiTokenMetadata,
   writeDemoPlanSeedMarker,
+  writeDemoWebApiTokenMetadata,
   writeDemoSeedMarker
 } from '../config/demo-seed.js';
+import {
+  createDemoWebApiProviderToken,
+  resolveDemoWebApiBaseUrl,
+  validateDemoWebApiReadiness
+} from '../../../scripts/demo-webapi-provider.mjs';
 import { demoTodayInMadrid } from '../../../scripts/demo-meal-plan-seed.mjs';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -117,6 +125,9 @@ interface SeedDependencies {
   getPlanSeedDate: DemoPlanSeedDateReader;
   writePlanSeedMarker: DemoPlanMarkerWriter;
   getPlanAnchorDate: () => string;
+  getAiProviderSeedState: () => ReturnType<typeof getDemoAiProviderSeedState>;
+  validateAiProvider: () => Promise<unknown>;
+  createAiProvider: () => Promise<{ token: string; model: string; baseUrl: string }>;
   resetDatabase: () => void;
   runScript: DemoScriptRunner;
 }
@@ -128,10 +139,14 @@ async function seedDemoDatabase({
   getPlanSeedDate,
   writePlanSeedMarker,
   getPlanAnchorDate,
+  getAiProviderSeedState,
+  validateAiProvider,
+  createAiProvider,
   resetDatabase,
   runScript
 }: SeedDependencies): Promise<void> {
   const initialState = getSeedState();
+  if (getAiProviderSeedState() !== 'complete') await validateAiProvider();
   let seedAttempted = false;
   try {
     if (initialState !== 'seeded') {
@@ -171,6 +186,29 @@ async function seedDemoDatabase({
       console.log(`[demo] planificación de 21 días con recetas sembrada desde ${anchorDate}.`);
     } else if (initialState === 'seeded') {
       console.log('[demo] perfiles y planificación sintéticos ya presentes para hoy; sin cambios.');
+    }
+
+    if (getAiProviderSeedState() !== 'complete') {
+      const provider = await createAiProvider();
+      await runScript(
+        resolve(PROJECT_ROOT, 'scripts/run-isolated-playwright.mjs'),
+        ['tests/e2e/demo-ai-provider-seeds.spec.ts'],
+        demoEnvironment(
+          {
+            HOGARIA_DEMO_AI_PROVIDER_SEED: '1',
+            HOGARIA_DEMO_WEBAPI_TOKEN: provider.token,
+            HOGARIA_DEMO_WEBAPI_MODEL: provider.model,
+            HOGARIA_DEMO_WEBAPI_BASE_URL: provider.baseUrl
+          },
+          projectRoot
+        )
+      );
+      if (getAiProviderSeedState() !== 'complete') {
+        throw new Error('The four demo households did not retain their local WebAPI settings.');
+      }
+      console.log(
+        '[demo] WebAPI local configurada en los cuatro hogares; sin generar contenido IA.'
+      );
     }
   } catch (error) {
     if (seedAttempted) {
@@ -224,6 +262,26 @@ export async function runDemoCommand(
     overrides.writePlanSeedMarker ??
     ((anchorDate: string) => writeDemoPlanSeedMarker({ projectRoot, anchorDate }));
   const getPlanAnchorDate = overrides.getPlanAnchorDate ?? (() => demoTodayInMadrid());
+  const getAiProviderSeedState =
+    overrides.getAiProviderSeedState ??
+    (() =>
+      getDemoAiProviderSeedState({
+        projectRoot,
+        baseUrl: resolveDemoWebApiBaseUrl(process.env)
+      }));
+  const validateAiProvider =
+    overrides.validateAiProvider ?? (() => validateDemoWebApiReadiness({ env: process.env }));
+  const createAiProvider =
+    overrides.createAiProvider ??
+    (() =>
+      createDemoWebApiProviderToken({
+        env: process.env,
+        previousTokenId: getDemoWebApiTokenMetadata({ projectRoot })?.tokenId,
+        metadata: {
+          write: (tokenId: string, tokenName: string) =>
+            writeDemoWebApiTokenMetadata({ projectRoot, tokenId, tokenName })
+        }
+      }));
   const runScript = overrides.runScript ?? runOwnedNodeScript;
   const seedDatabase =
     overrides.seedDatabase ??
@@ -235,6 +293,9 @@ export async function runDemoCommand(
         getPlanSeedDate,
         writePlanSeedMarker,
         getPlanAnchorDate,
+        getAiProviderSeedState,
+        validateAiProvider,
+        createAiProvider,
         resetDatabase,
         runScript
       }));

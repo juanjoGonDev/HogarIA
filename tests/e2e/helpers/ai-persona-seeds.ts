@@ -5,9 +5,7 @@ import {
   createAiPersonaSeedPlan
 } from '../../../scripts/ai-persona-seeds.mjs';
 import type { HouseholdKey } from '../../../scripts/ai-persona-seeds.mjs';
-import { loginUser, logout, registerUser } from './auth';
-
-const AUTH_TOKEN_KEY = 'hogar:v1:auth_token';
+import { loginUser, logout, readAccessToken, registerUser } from './auth';
 
 export interface SeededPersonaAccount {
   key: string;
@@ -91,12 +89,6 @@ async function apiJson<T>(
     throw new Error(method + ' ' + path + ' failed with HTTP ' + response.status() + '.');
   }
   return payload.data as T;
-}
-
-async function readAccessToken(page: Page): Promise<string> {
-  const token = await page.evaluate((key) => localStorage.getItem(key), AUTH_TOKEN_KEY);
-  if (!token) throw new Error('Synthetic E2E registration did not create an access token.');
-  return token;
 }
 
 function requireString(value: unknown, message: string): string {
