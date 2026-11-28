@@ -73,6 +73,20 @@ La matriz real debe comprobar respuesta/estado terminal, schema útil, persisten
 
 ## Checklist de aceptación
 
+### Escenario visible de planificación y recetas
+
+**Descubrimiento (2026-11-28):** la SQLite demo persistente contiene 12 recetas de catálogo, pero solo 2 comidas sin receta enlazada y no ofrece un plan próximo continuo. El generador E2E crea perfiles/hogares, no contenido planificado. La fuente de recetas mantenida es `server/src/utils/recipe-book-seed.ts`.
+
+**Decisión:** `demo:seed` debe dejar una planificación sintética visible en la cuenta `solo-beginner`, enlazada a recetas del catálogo ya existente. Se planifican almuerzo y cena durante los próximos 21 días, contando desde la fecha local actual en `Europe/Madrid`. Son datos estáticos de demo, no una generación de IA; abrir o iniciar la app no transmite prompts ni llama a WebAPI. Las comidas preexistentes no pertenecientes al fixture se conservan.
+
+**Criterios de aceptación:**
+
+- [ ] La función pura de fixture calcula fechas reales en `Europe/Madrid`, cubre hoy y los 20 días siguientes con almuerzo/cena y solo asigna recetas cuyo tipo admite esa comida.
+- [ ] `demo:seed` crea por la API las comidas del escenario para `solo-beginner`, con recetas de catálogo legibles; no duplica comidas al repetirse ni modifica/elimina otras filas.
+- [ ] La repetición del seed en el mismo día mantiene el mismo conjunto de fechas/recetas; un error a mitad del fixture falla explícitamente y permite completar lo que falte al repetir.
+- [ ] E2E verifica el rango y enlaces de recetas desde la API y que el calendario existente lo representa en escritorio y móvil. Capturas sintéticas, sin datos personales ni secretos.
+- [ ] Evidencia deja claro que el seed de planificación no llama a WebAPI ni crea generaciones IA.
+
 - [x] Matriz sintética cubre enums declarados de nivel/objetivo/módulo/rol/dieta/alergia; datos activos de perfil (`goals`, alergias, gustos, aversiones, notas, nivel, módulos) se leen de vuelta del API. Dieta/picante/ración/severidad permanecen solo en notas por la discrepancia de rutas documentada. Dos hogares de un miembro y hogares multi-miembro. Evidencia: pruebas unitarias y E2E (10 usuarios, 4 hogares; API read-back).
 - [x] Alta y re-login reutilizan el helper de contraseña común; correos sintéticos únicos y sin contraseña/token en plan, reportes o capturas. Evidencia: helper E2E y test de unicidad.
 - [x] Generación determinista por semilla, correos distintos entre ejecuciones; rechaza semilla vacía/inválida. Evidencia: test unitario.
