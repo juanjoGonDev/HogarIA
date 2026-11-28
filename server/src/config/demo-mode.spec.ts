@@ -15,7 +15,9 @@ import {
 import {
   DEMO_SEED_MARKER_CONTENT,
   DEMO_SEED_RUN_ID,
+  getDemoPlanSeedDate,
   getDemoSeedState,
+  writeDemoPlanSeedMarker,
   writeDemoSeedMarker
 } from './demo-seed.js';
 
@@ -82,7 +84,7 @@ describe('demo database selection', () => {
   it('resets only the managed database, SQLite sidecars, and seed marker', () => {
     const databasePath = resolveDemoDatabasePath(projectRoot);
     mkdirSync(join(projectRoot, '.tmp', 'ai-persona-demo'), { recursive: true });
-    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded']) {
+    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded', '.planning-seeded']) {
       writeFileSync(databasePath + suffix, 'synthetic');
     }
     const unrelated = join(projectRoot, '.tmp', 'ai-persona-demo', 'keep.txt');
@@ -90,7 +92,7 @@ describe('demo database selection', () => {
 
     resetDemoDatabase({ projectRoot });
 
-    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded']) {
+    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded', '.planning-seeded']) {
       expect(existsSync(databasePath + suffix)).toBe(false);
     }
     expect(existsSync(unrelated)).toBe(true);
@@ -173,6 +175,29 @@ describe('demo seed lifecycle', () => {
     expect(marker).toBe(DEMO_SEED_MARKER_CONTENT);
     expect(marker).not.toMatch(/password|token|prompt|response/i);
     expect(getDemoSeedState({ projectRoot })).toBe('seeded');
+  });
+
+  it('stores and reanchors only the demo plan marker after persona seeding', () => {
+    createDatabase(10);
+    expect(getDemoPlanSeedDate({ projectRoot })).toBeNull();
+    expect(() => writeDemoPlanSeedMarker({ projectRoot, anchorDate: '2026-02-30' })).toThrow(
+      /date|fecha/i
+    );
+    writeDemoSeedMarker({ projectRoot });
+
+    writeDemoPlanSeedMarker({ projectRoot, anchorDate: '2026-11-28' });
+    expect(getDemoPlanSeedDate({ projectRoot })).toBe('2026-11-28');
+    writeDemoPlanSeedMarker({ projectRoot, anchorDate: '2026-11-29' });
+    expect(getDemoPlanSeedDate({ projectRoot })).toBe('2026-11-29');
+
+    const marker = readFileSync(resolveDemoDatabasePath(projectRoot) + '.planning-seeded', 'utf8');
+    expect(marker).not.toMatch(/password|token|prompt|response/i);
+  });
+
+  it('fails closed when the demo plan marker is malformed', () => {
+    createDatabase(10);
+    writeFileSync(resolveDemoDatabasePath(projectRoot) + '.planning-seeded', '{bad-json');
+    expect(() => getDemoPlanSeedDate({ projectRoot })).toThrow(/marker|seed/i);
   });
 
   it('rejects a marker whose format or matching synthetic accounts changed', () => {

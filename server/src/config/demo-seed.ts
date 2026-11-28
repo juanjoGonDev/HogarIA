@@ -2,11 +2,13 @@ import { closeSync, lstatSync, openSync, readFileSync, writeSync } from 'node:fs
 import Database from 'better-sqlite3';
 
 import { createAiPersonaSeedPlan } from '../../../scripts/ai-persona-seeds.mjs';
+import { isValidDemoPlanDate } from '../../../scripts/demo-meal-plan-seed.mjs';
 import { acquireDemoDatabaseLock, resolveDemoDatabasePath } from './demo-mode.js';
 
 export const DEMO_SEED_RUN_ID = 'demo';
 export const DEMO_SEED_MARKER_CONTENT =
   JSON.stringify({ version: 1, runId: DEMO_SEED_RUN_ID, personaCount: 10 }) + '\n';
+export const DEMO_PLAN_SEED_SLOT_COUNT = 21 * 2;
 
 type DemoSeedState = 'empty' | 'seeded';
 
@@ -101,6 +103,81 @@ export function writeDemoSeedMarker({
 
     descriptor = openSync(markerPath, 'wx', 0o600);
     writeSync(descriptor, DEMO_SEED_MARKER_CONTENT);
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+    release();
+  }
+}
+
+export function getDemoPlanSeedDate({
+  projectRoot = process.cwd()
+}: {
+  projectRoot?: string;
+} = {}): string | null {
+  const databasePath = resolveDemoDatabasePath(projectRoot);
+  const markerPath = databasePath + '.planning-seeded';
+  if (!assertRegularArtifact(markerPath)) return null;
+  if (!assertRegularArtifact(databasePath)) {
+    throw new Error('The demo planning marker exists without its database.');
+  }
+
+  let marker: unknown;
+  try {
+    marker = JSON.parse(readFileSync(markerPath, 'utf8'));
+  } catch {
+    throw new Error('The demo planning seed marker is invalid.');
+  }
+  if (
+    !marker ||
+    typeof marker !== 'object' ||
+    Array.isArray(marker) ||
+    !('version' in marker) ||
+    marker.version !== 1 ||
+    !('runId' in marker) ||
+    marker.runId !== DEMO_SEED_RUN_ID ||
+    !('anchorDate' in marker) ||
+    typeof marker.anchorDate !== 'string' ||
+    !isValidDemoPlanDate(marker.anchorDate) ||
+    !('slotCount' in marker) ||
+    marker.slotCount !== DEMO_PLAN_SEED_SLOT_COUNT
+  ) {
+    throw new Error('The demo planning seed marker does not match the expected fixture.');
+  }
+  return marker.anchorDate;
+}
+
+export function writeDemoPlanSeedMarker({
+  anchorDate,
+  projectRoot = process.cwd()
+}: {
+  anchorDate: string;
+  projectRoot?: string;
+}): void {
+  if (!isValidDemoPlanDate(anchorDate)) {
+    throw new Error('The demo planning seed anchor date is invalid.');
+  }
+
+  const release = acquireDemoDatabaseLock({ projectRoot });
+  const databasePath = resolveDemoDatabasePath(projectRoot);
+  const markerPath = databasePath + '.planning-seeded';
+  let descriptor: number | undefined;
+  try {
+    if (getDemoSeedState({ projectRoot }) !== 'seeded') {
+      throw new Error('The demo planning seed requires the completed persona seed.');
+    }
+    const previousDate = getDemoPlanSeedDate({ projectRoot });
+    if (previousDate === anchorDate) return;
+
+    const markerExists = assertRegularArtifact(markerPath);
+    const content =
+      JSON.stringify({
+        version: 1,
+        runId: DEMO_SEED_RUN_ID,
+        anchorDate,
+        slotCount: DEMO_PLAN_SEED_SLOT_COUNT
+      }) + '\n';
+    descriptor = openSync(markerPath, markerExists ? 'w' : 'wx', 0o600);
+    writeSync(descriptor, content);
   } finally {
     if (descriptor !== undefined) closeSync(descriptor);
     release();

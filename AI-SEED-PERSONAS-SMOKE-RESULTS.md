@@ -163,6 +163,15 @@ Generadas tras esperar contenido visible y comprobar el recuento de miembros; `.
 
 La tarjeta con nivel `none` mostraba literalmente `profile.cooking.none`. La clave ES/EN ya existía, pero el resolver de `/household` no cargaba el bundle lazy `profile`; se añadió a `translationBundlesResolver` y el E2E exige `Apenas cocino` antes de guardar capturas. La prueba reprodujo el defecto antes del arreglo y pasó después. Las capturas sintéticas escritorio/móvil se regeneraron e inspeccionaron.
 
+## Plan demo visible sin generar recetas (28-11-2026)
+
+- La acción DevBar `HogarAI → Demo: cargar seeds` añadió al perfil sintético `solo-beginner` un plan desde el 28-11 hasta el 18-12-2026: 21 días, almuerzo y cena (42 huecos), enlazados a recetas de catálogo existentes.
+- El E2E contra la app local creó solo los huecos vacíos por `POST /api/calendar/meals` (42 respuestas HTTP 201), leyó de vuelta calendario y recetas y confirmó que no cambió ninguna fila previa. No hubo `POST /api/ai/` ni llamadas a WebAPI.
+- Repetir `Demo: cargar seeds` en el mismo día terminó exit code 0 con “perfiles y planificación sintéticos ya presentes para hoy; sin cambios”; no duplicó comidas. Las pruebas cubren cambio de día, fallo parcial y reintento.
+- La vista calendario existente se comprobó en E2E PC/móvil. Capturas sintéticas: `.e2e-screenshots/demo-meal-plan/calendar-desktop.png` y `calendar-mobile.png` (ignoradas por Git).
+- La instancia demo sigue iniciada por DevBar (`demo (seeds)`): `http://localhost:58371` (Angular: `http://127.0.0.1:58372/`). DevBar clasificó como error una línea de contexto de plantilla de `HouseholdPlanningAutomationComponent`, fuera del alcance de este seed; `pnpm run build:client` terminó con exit code 0 y el E2E calendario pasó.
+- Verificación local: `node --test scripts/demo-meal-plan-seed.test.mjs` 4/4; Vitest enfocado 29/29; `pnpm run test:config` 161/161; `pnpm run typecheck:e2e`, `pnpm run build:server`, `pnpm run build:client`, `pnpm run check:ui` y `git diff --check` pasaron.
+
 ## Límites
 
 Se completó la matriz live finita de rutas/jobs indicada arriba; no se recorrió el producto cartesiano de perfiles. La cobertura separada de respuesta inválida, timeout/cancelación, presupuesto y contratos de acciones demo sigue pendiente en `AI-SEED-PERSONAS-SMOKE-SPEC.md`.

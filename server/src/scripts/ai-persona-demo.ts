@@ -4,10 +4,17 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { resolveDemoDatabasePath, resetDemoDatabase } from '../config/demo-mode.js';
-import { getDemoSeedState, writeDemoSeedMarker } from '../config/demo-seed.js';
+import {
+  getDemoPlanSeedDate,
+  getDemoSeedState,
+  writeDemoPlanSeedMarker,
+  writeDemoSeedMarker
+} from '../config/demo-seed.js';
+import { demoTodayInMadrid } from '../../../scripts/demo-meal-plan-seed.mjs';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SEED_SPEC = 'tests/e2e/ai-persona-seeds.spec.ts';
+const PLAN_SEED_SPEC = 'tests/e2e/demo-meal-plan-seeds.spec.ts';
 
 function minimalProcessEnvironment(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
   const allowed = [
@@ -92,6 +99,8 @@ function demoEnvironment(
 
 type DemoSeedStateReader = () => ReturnType<typeof getDemoSeedState>;
 type DemoMarkerWriter = () => void;
+type DemoPlanSeedDateReader = () => string | null;
+type DemoPlanMarkerWriter = (anchorDate: string) => void;
 type DemoScriptRunner = typeof runOwnedNodeScript;
 
 interface DemoCommandDependencies {
@@ -105,6 +114,9 @@ interface SeedDependencies {
   projectRoot: string;
   getSeedState: DemoSeedStateReader;
   writeSeedMarker: DemoMarkerWriter;
+  getPlanSeedDate: DemoPlanSeedDateReader;
+  writePlanSeedMarker: DemoPlanMarkerWriter;
+  getPlanAnchorDate: () => string;
   resetDatabase: () => void;
   runScript: DemoScriptRunner;
 }
@@ -113,35 +125,53 @@ async function seedDemoDatabase({
   projectRoot,
   getSeedState,
   writeSeedMarker,
+  getPlanSeedDate,
+  writePlanSeedMarker,
+  getPlanAnchorDate,
   resetDatabase,
   runScript
 }: SeedDependencies): Promise<void> {
-  if (getSeedState() === 'seeded') {
-    console.log('[demo] perfiles sintéticos ya presentes; seed sin cambios.');
-    return;
-  }
-
+  const initialState = getSeedState();
   let seedAttempted = false;
   try {
-    seedAttempted = true;
-    await runScript(
-      resolve(PROJECT_ROOT, 'scripts/run-isolated-playwright.mjs'),
-      [SEED_SPEC],
-      demoEnvironment(
-        {
-          HOGARIA_DEMO_SEED: 'demo',
-          HOGARIA_AI_SEED_GENERATION: '1',
-          HOGARIA_AI_SEED_CLEANUP_ON_FAILURE: '1'
-        },
-        projectRoot
-      )
-    );
-    try {
-      writeSeedMarker();
-    } catch (error) {
-      if (getSeedState() !== 'seeded') throw error;
+    if (initialState !== 'seeded') {
+      seedAttempted = true;
+      await runScript(
+        resolve(PROJECT_ROOT, 'scripts/run-isolated-playwright.mjs'),
+        [SEED_SPEC],
+        demoEnvironment(
+          {
+            HOGARIA_DEMO_SEED: 'demo',
+            HOGARIA_AI_SEED_GENERATION: '1',
+            HOGARIA_AI_SEED_CLEANUP_ON_FAILURE: '1'
+          },
+          projectRoot
+        )
+      );
+      try {
+        writeSeedMarker();
+      } catch (error) {
+        if (getSeedState() !== 'seeded') throw error;
+      }
+      console.log('[demo] 10 perfiles sintéticos guardados por la API en la SQLite demo.');
     }
-    console.log('[demo] 10 perfiles sintéticos guardados por la API en la SQLite demo.');
+
+    const anchorDate = getPlanAnchorDate();
+    if (getPlanSeedDate() !== anchorDate) {
+      seedAttempted = true;
+      await runScript(
+        resolve(PROJECT_ROOT, 'scripts/run-isolated-playwright.mjs'),
+        [PLAN_SEED_SPEC],
+        demoEnvironment(
+          { HOGARIA_DEMO_PLAN_SEED: '1', HOGARIA_DEMO_PLAN_ANCHOR: anchorDate },
+          projectRoot
+        )
+      );
+      writePlanSeedMarker(anchorDate);
+      console.log(`[demo] planificación de 21 días con recetas sembrada desde ${anchorDate}.`);
+    } else if (initialState === 'seeded') {
+      console.log('[demo] perfiles y planificación sintéticos ya presentes para hoy; sin cambios.');
+    }
   } catch (error) {
     if (seedAttempted) {
       try {
@@ -189,11 +219,25 @@ export async function runDemoCommand(
   const resetDatabase = overrides.resetDatabase ?? (() => resetDemoDatabase({ projectRoot }));
   const getSeedState = overrides.getSeedState ?? (() => getDemoSeedState({ projectRoot }));
   const writeSeedMarker = overrides.writeSeedMarker ?? (() => writeDemoSeedMarker({ projectRoot }));
+  const getPlanSeedDate = overrides.getPlanSeedDate ?? (() => getDemoPlanSeedDate({ projectRoot }));
+  const writePlanSeedMarker =
+    overrides.writePlanSeedMarker ??
+    ((anchorDate: string) => writeDemoPlanSeedMarker({ projectRoot, anchorDate }));
+  const getPlanAnchorDate = overrides.getPlanAnchorDate ?? (() => demoTodayInMadrid());
   const runScript = overrides.runScript ?? runOwnedNodeScript;
   const seedDatabase =
     overrides.seedDatabase ??
     (() =>
-      seedDemoDatabase({ projectRoot, getSeedState, writeSeedMarker, resetDatabase, runScript }));
+      seedDemoDatabase({
+        projectRoot,
+        getSeedState,
+        writeSeedMarker,
+        getPlanSeedDate,
+        writePlanSeedMarker,
+        getPlanAnchorDate,
+        resetDatabase,
+        runScript
+      }));
   const dependencies = { projectRoot, resetDatabase, seedDatabase, runScript };
 
   switch (command) {

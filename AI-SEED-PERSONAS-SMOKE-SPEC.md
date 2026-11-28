@@ -81,11 +81,11 @@ La matriz real debe comprobar respuesta/estado terminal, schema útil, persisten
 
 **Criterios de aceptación:**
 
-- [ ] La función pura de fixture calcula fechas reales en `Europe/Madrid`, cubre hoy y los 20 días siguientes con almuerzo/cena y solo asigna recetas cuyo tipo admite esa comida.
-- [ ] `demo:seed` crea por la API las comidas del escenario para `solo-beginner`, con recetas de catálogo legibles; no duplica comidas al repetirse ni modifica/elimina otras filas.
-- [ ] La repetición del seed en el mismo día mantiene el mismo conjunto de fechas/recetas; un error a mitad del fixture falla explícitamente y permite completar lo que falte al repetir.
-- [ ] E2E verifica el rango y enlaces de recetas desde la API y que el calendario existente lo representa en escritorio y móvil. Capturas sintéticas, sin datos personales ni secretos.
-- [ ] Evidencia deja claro que el seed de planificación no llama a WebAPI ni crea generaciones IA.
+- [x] La función pura de fixture calcula fechas reales en `Europe/Madrid`, cubre hoy y los 20 días siguientes con almuerzo/cena y solo asigna recetas cuyo tipo admite esa comida. Evidencia: `node --test scripts/demo-meal-plan-seed.test.mjs` (4/4), incluyendo cambio UTC/Madrid, fechas inválidas y tipos compatibles.
+- [x] `demo:seed` crea por la API las comidas del escenario para `solo-beginner`, con recetas de catálogo legibles; no duplica comidas al repetirse ni modifica/elimina otras filas. Evidencia: acción DevBar `Demo: cargar seeds`, E2E `1 passed`, 42/42 huecos API con receta y lectura de calendario.
+- [x] La repetición del seed en el mismo día mantiene el mismo conjunto de fechas/recetas; un error a mitad del fixture falla explícitamente y permite completar lo que falte al repetir. Evidencia: fallo parcial/reintento unitario y segunda acción DevBar exit 0, “sin cambios”.
+- [x] E2E verifica el rango y enlaces de recetas desde la API y que el calendario existente lo representa en escritorio y móvil. Capturas sintéticas en `.e2e-screenshots/demo-meal-plan/calendar-{desktop,mobile}.png`.
+- [x] Evidencia deja claro que el seed de planificación no llama a WebAPI ni crea generaciones IA. E2E observó cero `POST /api/ai/`; el seed usa solo API local de recetas/calendario.
 
 - [x] Matriz sintética cubre enums declarados de nivel/objetivo/módulo/rol/dieta/alergia; datos activos de perfil (`goals`, alergias, gustos, aversiones, notas, nivel, módulos) se leen de vuelta del API. Dieta/picante/ración/severidad permanecen solo en notas por la discrepancia de rutas documentada. Dos hogares de un miembro y hogares multi-miembro. Evidencia: pruebas unitarias y E2E (10 usuarios, 4 hogares; API read-back).
 - [x] Alta y re-login reutilizan el helper de contraseña común; correos sintéticos únicos y sin contraseña/token en plan, reportes o capturas. Evidencia: helper E2E y test de unicidad.
@@ -121,3 +121,5 @@ La matriz real debe comprobar respuesta/estado terminal, schema útil, persisten
 ## Estado de verificación
 
 E2E aislado de perfiles pasó y comprueba la traducción `profile.cooking.none`; se omiten proyectos móviles para no duplicar escrituras, pero se capturan PC/móvil. El fallo parcial inyectado tras el primer registro aborta y limpia su entorno. La cobertura loopback de 11 `AiJobKind` sigue pasando. `pnpm demo:regenerate` completó 9 peticiones reales al WebAPI aislado y se añadieron dos smokes enfocados; el WebAPI normal de DevBar permaneció intacto. La primera ejecución dejó config temporal, ya borrada por API; el nuevo teardown se verificó en E2E aislado. Mantener pendientes la cobertura live de fallos/timeout/cancelación y el mapeo exhaustivo; resultados y limitaciones en `AI-SEED-PERSONAS-SMOKE-RESULTS.md`.
+
+Actualización 2026-11-28: `demo:seed` ahora ancla el fixture al día de Madrid y deja 21 días/42 comidas enlazadas al catálogo en `solo-beginner`; la semilla persiste sin generaciones IA y se reubica por día sin reset. La acción DevBar pasó E2E PC/móvil y su repetición no escribió cambios. La app demo sigue iniciada por DevBar para revisión.

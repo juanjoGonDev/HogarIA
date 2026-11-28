@@ -21,6 +21,9 @@ describe('AI persona demo commands', () => {
     await runDemoCommand('seed', {
       getSeedState: () => 'empty',
       writeSeedMarker: () => {},
+      getPlanSeedDate: () => null,
+      getPlanAnchorDate: () => '2026-11-28',
+      writePlanSeedMarker: vi.fn(),
       runScript
     });
 
@@ -35,14 +38,64 @@ describe('AI persona demo commands', () => {
     });
     expect(env.HOGARIA_AI_REAL_SMOKE).toBeUndefined();
     expect(env.HOGARIA_AI_REAL_SMOKE_PROVIDER_TOKEN).toBeUndefined();
+    expect(runScript).toHaveBeenCalledTimes(2);
+    const [planScript, planArgs, planEnv] = runScript.mock.calls[1];
+    expect(planScript).toBe(resolve(REPOSITORY_ROOT, 'scripts/run-isolated-playwright.mjs'));
+    expect(planArgs).toEqual(['tests/e2e/demo-meal-plan-seeds.spec.ts']);
+    expect(planEnv).toMatchObject({
+      HOGARIA_DEMO_PLAN_SEED: '1',
+      HOGARIA_DEMO_PLAN_ANCHOR: '2026-11-28',
+      DATABASE_PATH: resolve(REPOSITORY_ROOT, '.tmp/ai-persona-demo/hogaria.sqlite')
+    });
+    expect(planEnv.HOGARIA_AI_REAL_SMOKE).toBeUndefined();
   });
 
-  it('does not re-run the seed when its validated marker is present', async () => {
+  it('does not re-run either seed when the validated plan marker is current', async () => {
     const runScript = vi.fn().mockResolvedValue(undefined);
 
-    await runDemoCommand('seed', { getSeedState: () => 'seeded', runScript });
+    await runDemoCommand('seed', {
+      getSeedState: () => 'seeded',
+      getPlanSeedDate: () => '2026-11-28',
+      getPlanAnchorDate: () => '2026-11-28',
+      runScript
+    });
 
     expect(runScript).not.toHaveBeenCalled();
+  });
+
+  it('reanchors the plan each local day without reseeding personas', async () => {
+    const runScript = vi.fn().mockResolvedValue(undefined);
+    const writePlanSeedMarker = vi.fn();
+
+    await runDemoCommand('seed', {
+      getSeedState: () => 'seeded',
+      getPlanSeedDate: () => '2026-11-28',
+      getPlanAnchorDate: () => '2026-11-29',
+      writePlanSeedMarker,
+      runScript
+    });
+
+    expect(runScript).toHaveBeenCalledOnce();
+    expect(runScript.mock.calls[0][1]).toEqual(['tests/e2e/demo-meal-plan-seeds.spec.ts']);
+    expect(runScript.mock.calls[0][2].HOGARIA_AI_SEED_GENERATION).toBeUndefined();
+    expect(writePlanSeedMarker).toHaveBeenCalledWith('2026-11-29');
+  });
+
+  it('leaves a recoverable partial plan instead of resetting a valid persona database', async () => {
+    const runScript = vi.fn().mockRejectedValue(new Error('partial plan write'));
+    const resetDatabase = vi.fn();
+
+    await expect(
+      runDemoCommand('seed', {
+        getSeedState: () => 'seeded',
+        getPlanSeedDate: () => null,
+        getPlanAnchorDate: () => '2026-11-28',
+        resetDatabase,
+        runScript
+      })
+    ).rejects.toThrow('partial plan write');
+
+    expect(resetDatabase).not.toHaveBeenCalled();
   });
 
   it('supports an isolated project root when exercising the full marker-writing path', async () => {
@@ -52,7 +105,8 @@ describe('AI persona demo commands', () => {
     const database = new Database(databasePath);
     database.exec('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE)');
     database.close();
-    const runScript = vi.fn(async () => {
+    const runScript = vi.fn(async (_script, args) => {
+      if (!args.includes('tests/e2e/ai-persona-seeds.spec.ts')) return;
       const seededDatabase = new Database(databasePath);
       const insert = seededDatabase.prepare('INSERT INTO users (id, email) VALUES (?, ?)');
       for (const { email } of createAiPersonaSeedPlan('demo').users) insert.run(email, email);
@@ -62,8 +116,9 @@ describe('AI persona demo commands', () => {
     try {
       await runDemoCommand('seed', { projectRoot, runScript });
 
-      expect(runScript).toHaveBeenCalledOnce();
+      expect(runScript).toHaveBeenCalledTimes(2);
       expect(existsSync(databasePath + '.seeded')).toBe(true);
+      expect(existsSync(databasePath + '.planning-seeded')).toBe(true);
       expect(getDemoSeedState({ projectRoot })).toBe('seeded');
     } finally {
       rmSync(projectRoot, { recursive: true, force: true });
@@ -145,7 +200,7 @@ describe('AI persona demo commands', () => {
     const projectRoot = mkdtempSync(resolve(tmpdir(), 'hogaria-demo-reset-test-'));
     const databasePath = resolveDemoDatabasePath(projectRoot);
     mkdirSync(resolve(projectRoot, '.tmp', 'ai-persona-demo'), { recursive: true });
-    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded']) {
+    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded', '.planning-seeded']) {
       writeFileSync(databasePath + suffix, 'synthetic');
     }
     const unrelated = resolve(projectRoot, '.tmp', 'ai-persona-demo', 'keep.txt');
@@ -154,7 +209,7 @@ describe('AI persona demo commands', () => {
     try {
       await runDemoCommand('reset', { projectRoot });
 
-      for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded']) {
+      for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded', '.planning-seeded']) {
         expect(existsSync(databasePath + suffix)).toBe(false);
       }
       expect(existsSync(unrelated)).toBe(true);

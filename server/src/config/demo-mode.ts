@@ -159,7 +159,7 @@ export function resetDemoDatabase({
     if (!pathsEqual(dirname(databasePath), directory)) {
       throw new Error('The demo database path escaped its managed directory.');
     }
-    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded']) {
+    for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded', '.planning-seeded']) {
       const path = databasePath + suffix;
       if (assertOwnedRegularFile(path)) unlinkSync(path);
     }
