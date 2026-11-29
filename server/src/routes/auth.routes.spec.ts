@@ -37,7 +37,10 @@ function withAuth(token: string, init: RequestInit = {}): RequestInit {
   };
 }
 
-async function seedTestHousehold(userId: string): Promise<void> {
+async function seedTestHousehold(
+  userId: string,
+  householdName = 'Hogar sintético de auth'
+): Promise<void> {
   // These tests exercise account/profile routes after onboarding. The real app now gates every
   // other API until the person creates or joins a household; that gate has separate integration
   // coverage in household-required.middleware.spec.ts. Seed membership as fixture data here so
@@ -46,7 +49,7 @@ async function seedTestHousehold(userId: string): Promise<void> {
   const householdId = `auth-spec-home-${userId}`;
   db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
     householdId,
-    'Hogar sintético de auth',
+    householdName,
     `AUTH-${userId}`
   );
   db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(householdId, userId);
@@ -56,8 +59,10 @@ async function seedTestHousehold(userId: string): Promise<void> {
   ).run(`auth-spec-membership-${userId}`, householdId, userId);
 }
 
-async function register(name: string): Promise<{ token: string; email: string; userId: string }> {
-  const email = `${name.toLowerCase().replace(/[^a-z]/g, '')}-${Math.random().toString(36).slice(2, 8)}@hogaria.test`;
+async function register(
+  name: string,
+  email = `${name.toLowerCase().replace(/[^a-z]/g, '')}-${Math.random().toString(36).slice(2, 8)}@hogaria.test`
+): Promise<{ token: string; email: string; userId: string }> {
   const response = await app.request('/api/auth/register', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -321,6 +326,120 @@ describe('la cuenta de la persona', () => {
     expect((await app.request('/api/uploads/avatars/no-existe.png')).status).toBe(404);
     // Un directorio que la app no sirve, aunque el fichero existiera.
     expect((await app.request('/api/uploads/secrets/x.png')).status).toBe(404);
+  });
+});
+
+describe('acceso de perfiles demo', () => {
+  const withDemoProfileTestAccess = async <T>(run: () => Promise<T>): Promise<T> => {
+    const previous = process.env.HOGARIA_DEMO_PROFILE_TEST;
+    process.env.HOGARIA_DEMO_PROFILE_TEST = '1';
+    try {
+      return await run();
+    } finally {
+      if (previous === undefined) delete process.env.HOGARIA_DEMO_PROFILE_TEST;
+      else process.env.HOGARIA_DEMO_PROFILE_TEST = previous;
+    }
+  };
+
+  it('oculta el listado sin la marca explícita de test/demo', async () => {
+    const previous = process.env.HOGARIA_DEMO_PROFILE_TEST;
+    delete process.env.HOGARIA_DEMO_PROFILE_TEST;
+    try {
+      const response = await app.request('/api/auth/demo/profiles');
+      expect(response.status).toBe(404);
+    } finally {
+      if (previous !== undefined) process.env.HOGARIA_DEMO_PROFILE_TEST = previous;
+    }
+  });
+
+  it('lista características guardadas y excluye cuentas ajenas y credenciales', async () => {
+    const suffix = Math.random().toString(36).slice(2, 9);
+    const demo = await register(`Demo ${suffix}`, `ai-${suffix}@hogaria.test`);
+    const regular = await register(`Normal ${suffix}`);
+    const updated = await app.request(
+      '/api/auth/taste',
+      withAuth(demo.token, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          cookingLevel: 'none',
+          modules: ['meals', 'shopping'],
+          taste: {
+            goals: ['variety'],
+            allergies: ['cacahuete'],
+            likes: ['arroz'],
+            dislikes: ['cilantro'],
+            notes: 'Dieta vegetariana; picante bajo; ración pequeña.'
+          }
+        })
+      })
+    );
+    expect(updated.status).toBe(200);
+
+    const response = await withDemoProfileTestAccess(async () =>
+      app.request('/api/auth/demo/profiles')
+    );
+    const payload = await json(response);
+    const listed = payload.data.profiles.find(
+      (profile: { id: string }) => profile.id === demo.userId
+    );
+
+    expect(response.status).toBe(200);
+    expect(listed).toMatchObject({
+      id: demo.userId,
+      name: `Demo ${suffix}`,
+      householdName: 'Hogar sintético de auth',
+      householdSize: 1,
+      role: 'admin',
+      cookingLevel: 'none',
+      modules: ['meals', 'shopping'],
+      goals: ['variety'],
+      allergies: ['cacahuete'],
+      likes: ['arroz'],
+      dislikes: ['cilantro'],
+      notes: 'Dieta vegetariana; picante bajo; ración pequeña.'
+    });
+    expect(
+      payload.data.profiles.some((profile: { id: string }) => profile.id === regular.userId)
+    ).toBe(false);
+    expect(JSON.stringify(payload)).not.toMatch(
+      /password_hash|refreshToken|accessToken|@hogaria\.test/i
+    );
+  });
+
+  it('cambia sesión con un perfil sintético, pero nunca admite una cuenta normal', async () => {
+    const suffix = Math.random().toString(36).slice(2, 9);
+    const demo = await register(`Demo login ${suffix}`, `ai-${suffix}@hogaria.test`);
+    const regular = await register(`Regular login ${suffix}`);
+
+    const result = await withDemoProfileTestAccess(async () => {
+      const loginResponse = await app.request(
+        `/api/auth/demo/profiles/${encodeURIComponent(demo.userId)}/login`,
+        { method: 'POST' }
+      );
+      const loginPayload = await json(loginResponse);
+      const profileResponse = await app.request(
+        '/api/auth/profile',
+        withAuth(loginPayload.data.token)
+      );
+      const denied = await app.request(
+        `/api/auth/demo/profiles/${encodeURIComponent(regular.userId)}/login`,
+        { method: 'POST' }
+      );
+      const missing = await app.request('/api/auth/demo/profiles/not-a-demo-user/login', {
+        method: 'POST'
+      });
+      return { loginResponse, loginPayload, profileResponse, denied, missing };
+    });
+    const profilePayload = await json(result.profileResponse);
+
+    expect(result.loginResponse.status).toBe(200);
+    expect(result.loginPayload.data.user.id).toBe(demo.userId);
+    expect(result.loginPayload.data.token).toBeTruthy();
+    expect(result.loginPayload.data.refreshToken).toBeTruthy();
+    expect(result.denied.status).toBe(404);
+    expect(result.missing.status).toBe(404);
+    expect(profilePayload.data.id).toBe(demo.userId);
+    expect(JSON.stringify(result.loginPayload)).not.toMatch(/password_hash/i);
   });
 });
 

@@ -580,6 +580,49 @@ describe('HouseholdService', () => {
     expect(service.activeHouseholdId()).toBe('home-2');
   });
 
+  it('refreshes the active household after demo authentication switches to another user', () => {
+    localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify({ id: 'user-1' }));
+    service.loadMemberships().subscribe();
+    http.expectOne(`${API_URL}/memberships`).flush({
+      success: true,
+      data: {
+        activeHouseholdId: 'home-1',
+        memberships: [{ id: 'home-1', name: 'Casa uno', role: 'admin', permissions: PERMISSIONS }]
+      }
+    });
+    service.loadHousehold();
+    http.expectOne(API_URL).flush({
+      success: true,
+      data: household({ id: 'home-1', members: [member({ userId: 'user-1', role: 'admin' })] })
+    });
+    expect(service.household()?.id).toBe('home-1');
+
+    localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify({ id: 'user-2' }));
+    let loaded: boolean | undefined;
+    service.refreshCurrentUserContext().subscribe((result) => (loaded = result));
+
+    http.expectOne(`${API_URL}/memberships`).flush({
+      success: true,
+      data: {
+        activeHouseholdId: 'home-2',
+        memberships: [{ id: 'home-2', name: 'Casa dos', role: 'member', permissions: PERMISSIONS }]
+      }
+    });
+    http.expectOne(API_URL).flush({
+      success: true,
+      data: household({
+        id: 'home-2',
+        name: 'Casa dos',
+        members: [member({ userId: 'user-2', name: 'Perfil demo dos', role: 'member' })]
+      })
+    });
+
+    expect(loaded).toBe(true);
+    expect(service.activeHouseholdId()).toBe('home-2');
+    expect(service.household()?.id).toBe('home-2');
+    expect(service.household()?.myRole).toBe('member');
+  });
+
   it('reuses server-validated memberships for shell readers and refreshes on demand', () => {
     const memberships = [
       {

@@ -13,6 +13,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
       [class]="getClasses()"
       [disabled]="disabled || loading"
       [attr.aria-busy]="loading ? 'true' : null"
+      [attr.aria-label]="ariaLabel || null"
       [attr.aria-describedby]="describedBy || null"
       [attr.aria-expanded]="expanded"
       [attr.aria-controls]="controls || null"
@@ -187,6 +188,7 @@ export class ButtonComponent {
   @Input() describedBy: string | null = null;
   @Input() expanded: boolean | null = null;
   @Input() controls: string | null = null;
+  @Input() ariaLabel: string | null = null;
 
   @Output() onClick = new EventEmitter<Event>();
 

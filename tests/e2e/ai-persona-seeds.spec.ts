@@ -3,8 +3,10 @@ import { resolve } from 'node:path';
 
 import { expect, test } from './fixtures';
 import { activateAiPersona, seedAiPersonaMatrix } from './helpers/ai-persona-seeds';
+import { logout, readAccessToken } from './helpers/auth';
 
 const PERSONA_SCREENSHOT_DIR = resolve(process.cwd(), '.e2e-screenshots/ai-persona-seeds');
+const DEMO_PROFILE_SCREENSHOT_DIR = resolve(process.cwd(), '.e2e-screenshots/demo-profiles');
 
 async function captureHousehold(
   page: import('@playwright/test').Page,
@@ -112,6 +114,81 @@ test('genera perfiles sintéticos solos y de hogar con la matriz completa', asyn
     fullPage: true,
     animations: 'disabled'
   });
+
+  test.skip(
+    process.env.HOGARIA_DEMO_PROFILE_E2E !== '1',
+    'El selector requiere su permiso específico y la base de datos E2E aislada.'
+  );
+  await mkdir(DEMO_PROFILE_SCREENSHOT_DIR, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/auth/demo');
+  const demoProfiles = page.locator('.demo-profiles__table tbody tr');
+  await expect(demoProfiles).toHaveCount(10);
+  await expect(page.locator(`app-button[data-profile-id="${familyOwner.userId}"]`)).toBeVisible();
+  const ownerProfileRow = page.getByRole('row', { name: 'Perfil hogar administrador' });
+  await expect(ownerProfileRow).toContainText(familyHousehold.name);
+  await expect(ownerProfileRow).toContainText('Alergias');
+  await expect(
+    page.getByRole('button', { name: 'Perfil actual: Perfil hogar administrador' })
+  ).toBeDisabled();
+  await expect(page.locator('.demo-profiles__table')).not.toContainText('@hogaria.test');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.demo-profiles__table button').first()).toBeFocused();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.screenshot({
+    path: resolve(DEMO_PROFILE_SCREENSHOT_DIR, 'profiles-desktop.png'),
+    fullPage: true,
+    animations: 'disabled'
+  });
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width + 1);
+    if (width === 390) {
+      await page.screenshot({
+        path: resolve(DEMO_PROFILE_SCREENSHOT_DIR, 'profiles-mobile.png'),
+        fullPage: true,
+        animations: 'disabled'
+      });
+    }
+  }
+
+  await page.getByRole('button', { name: 'Entrar como Perfil solo principiante' }).click();
+  await page.waitForURL(/.*dashboard/);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key) ?? '{}').id,
+        'hogar:v1:current_user'
+      )
+    )
+    .toBe(soloAccount.userId);
+  const switchedToken = await readAccessToken(page);
+  const householdResponse = await page.request.get(
+    new URL('/api/household', page.url()).toString(),
+    {
+      headers: { authorization: `Bearer ${switchedToken}` }
+    }
+  );
+  expect(householdResponse.ok()).toBeTruthy();
+  const switchedHousehold = await householdResponse.json();
+  expect(switchedHousehold.data.id).toBe(seeded.households['solo-one'].id);
+
+  await logout(page);
+  await page.goto('/auth/demo');
+  await expect(demoProfiles).toHaveCount(10);
+  await page.getByRole('button', { name: 'Entrar como Perfil hogar administrador' }).click();
+  await page.waitForURL(/.*dashboard/);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key) ?? '{}').id,
+        'hogar:v1:current_user'
+      )
+    )
+    .toBe(familyOwner.userId);
 
   testInfo.annotations.push({
     type: 'synthetic-seed-count',

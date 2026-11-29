@@ -45,6 +45,7 @@ test('passes only loopback demo settings and never inherits provider credentials
     {
       PATH: 'C:/Windows/System32',
       SystemRoot: 'C:/Windows',
+      HOGARIA_DEMO_RUN: '1',
       OPENAI_API_KEY: 'must-not-leak',
       DATABASE_PATH: 'C:/data/normal.sqlite'
     },
@@ -59,6 +60,7 @@ test('passes only loopback demo settings and never inherits provider credentials
   assert.equal(childEnv.PATH, 'C:/Windows/System32');
   assert.equal(childEnv.DATABASE_PATH, DEMO_DATABASE_PATH);
   assert.equal(childEnv.HOGARIA_DEMO_MODE, '1');
+  assert.equal(childEnv.HOGARIA_DEMO_RUN, '1');
   assert.equal(childEnv.HOST, '127.0.0.1');
   assert.equal(childEnv.NG_CLI_ANALYTICS, 'false');
   assert.equal(childEnv.PORT, '32123');

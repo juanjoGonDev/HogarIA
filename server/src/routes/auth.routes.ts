@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { nanoid } from 'nanoid';
 import { config } from '../config/app.config.js';
 import { getDatabase } from '../config/database.js';
+import { isDemoProfileAccessEnabled } from '../config/demo-mode.js';
 import { readForm } from '../utils/form-body.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
 import {
@@ -22,6 +23,51 @@ import { seedDefaultsForUser } from '../utils/seed-data.js';
 import { readTasteResponse, saveTasteProfile, updateTasteSchema } from '../utils/taste-profile.js';
 
 const authRoutes = new Hono<AppEnv>();
+
+interface DemoProfileRow {
+  id: string;
+  name: string;
+  household_name: string | null;
+  role: string | null;
+  household_size: number;
+}
+
+function listDemoProfiles() {
+  const db = getDatabase();
+  const rows = db
+    .prepare(
+      `SELECT u.id, u.name, h.name AS household_name, hm.role,
+         COALESCE((
+           SELECT COUNT(*) FROM household_members active
+           WHERE active.household_id = h.id AND active.is_active = 1
+         ), 0) AS household_size
+       FROM users u
+       LEFT JOIN households h ON h.id = u.household_id
+       LEFT JOIN household_members hm
+         ON hm.user_id = u.id AND hm.household_id = h.id AND hm.is_active = 1
+       WHERE u.email LIKE 'ai-%@hogaria.test'
+       ORDER BY COALESCE(h.name, ''), u.name, u.id`
+    )
+    .all() as DemoProfileRow[];
+
+  return rows.map((row) => {
+    const profile = readTasteResponse(db, row.id);
+    return {
+      id: row.id,
+      name: row.name,
+      householdName: row.household_name,
+      householdSize: row.household_size,
+      role: row.role,
+      cookingLevel: profile.profile.cookingLevel,
+      modules: profile.profile.modules,
+      goals: profile.taste.goals,
+      allergies: profile.taste.allergies,
+      likes: profile.taste.likes,
+      dislikes: profile.taste.dislikes,
+      notes: profile.taste.notes
+    };
+  });
+}
 
 // Helper to generate tokens
 function generateTokens(userId: string, email: string) {
@@ -116,6 +162,38 @@ authRoutes.post('/register', async (c) => {
     },
     201
   );
+});
+
+// GET /api/auth/demo/profiles — solo durante la ejecución demo y nunca en producción.
+authRoutes.get('/demo/profiles', async (c) => {
+  if (!isDemoProfileAccessEnabled()) {
+    return c.json({ success: false, message: 'Demo profiles are not available' }, 404);
+  }
+
+  return c.json({ success: true, data: { profiles: listDemoProfiles() } });
+});
+
+// POST /api/auth/demo/profiles/:profileId/login — inicia/cambia a una cuenta sintética.
+authRoutes.post('/demo/profiles/:profileId/login', async (c) => {
+  if (!isDemoProfileAccessEnabled()) {
+    return c.json({ success: false, message: 'Demo profiles are not available' }, 404);
+  }
+
+  const profileId = c.req.param('profileId');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(profileId)) {
+    return c.json({ success: false, message: 'Demo profile not found' }, 404);
+  }
+
+  const db = getDatabase();
+  const user = db
+    .prepare("SELECT * FROM users WHERE id = ? AND email LIKE 'ai-%@hogaria.test'")
+    .get(profileId) as any;
+  if (!user) return c.json({ success: false, message: 'Demo profile not found' }, 404);
+
+  return c.json({
+    success: true,
+    data: { user: sanitizeUser(user), ...generateTokens(user.id, user.email) }
+  });
 });
 
 // POST /api/auth/login

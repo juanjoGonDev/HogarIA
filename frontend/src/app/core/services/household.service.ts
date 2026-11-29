@@ -89,6 +89,11 @@ export class HouseholdService {
     this.requestHousehold(this.contextRevisionSignal()).subscribe();
   }
 
+  /** Replaces cached memberships and the selected household after the authenticated user changes. */
+  refreshCurrentUserContext(): Observable<boolean> {
+    return this.refreshMembershipAndHousehold();
+  }
+
   /** Lista las casas propias y adopta únicamente la selección validada por el servidor. */
   loadMemberships(forceRefresh = false): Observable<HouseholdMembership[]> {
     const revision = this.contextRevisionSignal();

@@ -8,6 +8,7 @@ import {
   DEMO_DATABASE_PATH,
   acquireDemoDatabaseLock,
   assertDemoDatabaseSelection,
+  isDemoProfileAccessEnabled,
   isDemoShutdownMessage,
   resetDemoDatabase,
   resolveDemoDatabasePath
@@ -77,6 +78,75 @@ describe('demo database selection', () => {
         databasePath: './data/hogaria.sqlite'
       })
     ).not.toThrow();
+  });
+
+  it('enables profile access only for the managed demo database and explicit demo run', () => {
+    const env = {
+      NODE_ENV: 'development',
+      HOGARIA_DEMO_MODE: '1',
+      HOGARIA_DEMO_RUN: '1',
+      DATABASE_PATH: resolveDemoDatabasePath(projectRoot)
+    };
+
+    expect(isDemoProfileAccessEnabled({ env, projectRoot })).toBe(true);
+    expect(
+      isDemoProfileAccessEnabled({ env: { ...env, HOGARIA_DEMO_RUN: '0' }, projectRoot })
+    ).toBe(false);
+    expect(
+      isDemoProfileAccessEnabled({
+        env: { ...env, DATABASE_PATH: join(projectRoot, 'data', 'hogaria.sqlite') },
+        projectRoot
+      })
+    ).toBe(false);
+    expect(
+      isDemoProfileAccessEnabled({ env: { ...env, NODE_ENV: 'production' }, projectRoot })
+    ).toBe(false);
+  });
+
+  it('allows profile access in an isolated E2E database only with its explicit supervisor marker', () => {
+    const runDir = mkdtempSync(join(tmpdir(), 'hogaria-e2e-demo-profiles-'));
+    try {
+      const env = {
+        NODE_ENV: 'development',
+        HOGARIA_DEMO_PROFILE_E2E: '1',
+        E2E_EXTERNAL_STACK: '1',
+        E2E_RUN_DIR: runDir,
+        DATABASE_PATH: join(runDir, 'hogaria.sqlite')
+      };
+
+      expect(isDemoProfileAccessEnabled({ env, systemTempRoot: tmpdir() })).toBe(true);
+      expect(
+        isDemoProfileAccessEnabled({
+          env: { ...env, E2E_EXTERNAL_STACK: '0' },
+          systemTempRoot: tmpdir()
+        })
+      ).toBe(false);
+      expect(
+        isDemoProfileAccessEnabled({
+          env: { ...env, DATABASE_PATH: join(projectRoot, 'hogaria.sqlite') },
+          systemTempRoot: tmpdir()
+        })
+      ).toBe(false);
+      expect(
+        isDemoProfileAccessEnabled({
+          env: { ...env, NODE_ENV: 'production' },
+          systemTempRoot: tmpdir()
+        })
+      ).toBe(false);
+    } finally {
+      rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  it('requires an explicit test flag when exercising demo profiles against in-memory SQLite', () => {
+    const env = { NODE_ENV: 'test', DATABASE_PATH: ':memory:' };
+    expect(isDemoProfileAccessEnabled({ env, projectRoot })).toBe(false);
+    expect(
+      isDemoProfileAccessEnabled({
+        env: { ...env, HOGARIA_DEMO_PROFILE_TEST: '1' },
+        projectRoot
+      })
+    ).toBe(true);
   });
 
   it('resolves the database under the requested project root', () => {

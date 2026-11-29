@@ -9,7 +9,8 @@ import {
   unlinkSync,
   writeSync
 } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
@@ -39,6 +40,57 @@ function pathsEqual(left: string, right: string): boolean {
   return process.platform === 'win32'
     ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
     : normalizedLeft === normalizedRight;
+}
+
+function isWithin(parent: string, candidate: string): boolean {
+  const pathFromParent = relative(parent, candidate);
+  return (
+    pathFromParent !== '' &&
+    pathFromParent !== '..' &&
+    !pathFromParent.startsWith(`..${sep}`) &&
+    !isAbsolute(pathFromParent)
+  );
+}
+
+/**
+ * Demo-only authentication bypass. The persistent app must select the managed demo DB and both
+ * explicit demo flags; tests may opt in only with in-memory/isolated fixtures. Production always
+ * fails closed.
+ */
+export function isDemoProfileAccessEnabled({
+  env = process.env,
+  projectRoot = REPOSITORY_ROOT,
+  systemTempRoot = tmpdir()
+}: {
+  env?: NodeJS.ProcessEnv;
+  projectRoot?: string;
+  systemTempRoot?: string;
+} = {}): boolean {
+  if (env.NODE_ENV === 'production') return false;
+
+  const databasePath = resolve(env.DATABASE_PATH ?? './data/hogaria.sqlite');
+  if (
+    env.HOGARIA_DEMO_MODE === '1' &&
+    env.HOGARIA_DEMO_RUN === '1' &&
+    pathsEqual(databasePath, resolveDemoDatabasePath(projectRoot))
+  ) {
+    return true;
+  }
+
+  if (env.NODE_ENV === 'test' && env.HOGARIA_DEMO_PROFILE_TEST === '1') return true;
+
+  const runDirectory = env.E2E_RUN_DIR;
+  if (env.HOGARIA_DEMO_PROFILE_E2E !== '1' || env.E2E_EXTERNAL_STACK !== '1' || !runDirectory) {
+    return false;
+  }
+
+  const resolvedRunDirectory = resolve(runDirectory);
+  const resolvedTempRoot = resolve(systemTempRoot);
+  return (
+    basename(resolvedRunDirectory).startsWith('hogaria-e2e-') &&
+    isWithin(resolvedTempRoot, resolvedRunDirectory) &&
+    pathsEqual(databasePath, join(resolvedRunDirectory, 'hogaria.sqlite'))
+  );
 }
 
 export function assertDemoDatabaseSelection({

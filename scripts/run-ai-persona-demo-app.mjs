@@ -70,6 +70,7 @@ export function buildDemoChildEnvironment(
     NODE_ENV: 'development',
     NG_CLI_ANALYTICS: 'false',
     HOGARIA_DEMO_MODE: '1',
+    HOGARIA_DEMO_RUN: '1',
     DATABASE_PATH: databasePath,
     HOST: '127.0.0.1',
     PORT: String(apiPort),

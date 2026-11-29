@@ -83,6 +83,14 @@ describe('ButtonComponent', () => {
     expect(button.getAttribute('aria-controls')).toBe('timer-form');
   });
 
+  it('forwards an explicit accessible label to the native button', () => {
+    (component as ButtonComponent & { ariaLabel?: string }).ariaLabel = 'Entrar como Ana';
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(button.getAttribute('aria-label')).toBe('Entrar como Ana');
+  });
+
   it('should disable button when loading', () => {
     component.loading = true;
     fixture.detectChanges();
