@@ -91,3 +91,5 @@ server/tmp-frontend-stubs/
 /frontend/.qa-karma-*.conf.js
 /%PWROOT%/
 /m\[1\]\).join\(`
+# The demo bearer is supplied locally and never belongs in source control.
+/scripts/demo-webapi-token.local.mjs

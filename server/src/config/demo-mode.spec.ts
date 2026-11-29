@@ -19,19 +19,16 @@ import {
   getDemoAiProviderSeedState,
   getDemoPlanSeedDate,
   getDemoSeedState,
-  getDemoWebApiTokenMetadata,
   writeDemoPlanSeedMarker,
-  writeDemoWebApiTokenMetadata,
   writeDemoSeedMarker
 } from './demo-seed.js';
 import {
   DEMO_AI_CONFIG_NAME,
-  DEMO_AI_FUNCTION_KEYS,
-  DEMO_WEBAPI_TOKEN_NAME
+  DEMO_AI_FUNCTION_KEYS
 } from '../../../scripts/demo-webapi-provider.mjs';
 
-const DEMO_WEBAPI_TOKEN_ID = '9f6c2774-0118-4c37-9ea2-7ca3440f0db7';
 const DEMO_AI_BASE_URL = 'http://127.0.0.1:3001/v1';
+const DEMO_AI_API_KEY = 'synthetic-demo-webapi-key-sentinel-000000000000';
 
 describe('demo database selection', () => {
   let projectRoot: string;
@@ -162,7 +159,7 @@ describe('demo database selection', () => {
     }
   });
 
-  it('resets only the managed database, SQLite sidecars, and seed marker', () => {
+  it('resets only managed demo artifacts and preserves the local token constant', () => {
     const databasePath = resolveDemoDatabasePath(projectRoot);
     mkdirSync(join(projectRoot, '.tmp', 'ai-persona-demo'), { recursive: true });
     for (const suffix of ['', '-wal', '-shm', '-journal', '.seeded', '.planning-seeded']) {
@@ -170,11 +167,9 @@ describe('demo database selection', () => {
     }
     const unrelated = join(projectRoot, '.tmp', 'ai-persona-demo', 'keep.txt');
     writeFileSync(unrelated, 'keep');
-    writeDemoWebApiTokenMetadata({
-      projectRoot,
-      tokenId: DEMO_WEBAPI_TOKEN_ID,
-      tokenName: DEMO_WEBAPI_TOKEN_NAME
-    });
+    const tokenConstantPath = join(projectRoot, 'scripts', 'demo-webapi-token.local.mjs');
+    mkdirSync(dirname(tokenConstantPath), { recursive: true });
+    writeFileSync(tokenConstantPath, "export const DEMO_WEBAPI_TOKEN = 'synthetic-local-token';\n");
 
     resetDemoDatabase({ projectRoot });
 
@@ -182,7 +177,7 @@ describe('demo database selection', () => {
       expect(existsSync(databasePath + suffix)).toBe(false);
     }
     expect(existsSync(unrelated)).toBe(true);
-    expect(getDemoWebApiTokenMetadata({ projectRoot })?.tokenId).toBe(DEMO_WEBAPI_TOKEN_ID);
+    expect(existsSync(tokenConstantPath)).toBe(true);
   });
 
   it('refuses to reset while another demo stack owns the database lock', () => {
@@ -287,39 +282,7 @@ describe('demo seed lifecycle', () => {
     expect(() => getDemoPlanSeedDate({ projectRoot })).toThrow(/marker|seed/i);
   });
 
-  it('stores only the owned WebAPI token id in local metadata and rejects invalid metadata', () => {
-    writeDemoWebApiTokenMetadata({
-      projectRoot,
-      tokenId: DEMO_WEBAPI_TOKEN_ID,
-      tokenName: DEMO_WEBAPI_TOKEN_NAME
-    });
-
-    const metadata = getDemoWebApiTokenMetadata({ projectRoot });
-    expect(metadata).toEqual({
-      version: 1,
-      tokenId: DEMO_WEBAPI_TOKEN_ID,
-      tokenName: DEMO_WEBAPI_TOKEN_NAME
-    });
-    expect(JSON.stringify(metadata)).not.toMatch(/bearer|secret|apiKey/i);
-
-    const rotatedTokenId = '0d7be00e-faaa-4c2a-9ae7-123456789abc';
-    writeDemoWebApiTokenMetadata({
-      projectRoot,
-      tokenId: rotatedTokenId,
-      tokenName: DEMO_WEBAPI_TOKEN_NAME
-    });
-    expect(getDemoWebApiTokenMetadata({ projectRoot })?.tokenId).toBe(rotatedTokenId);
-
-    expect(() =>
-      writeDemoWebApiTokenMetadata({
-        projectRoot,
-        tokenId: 'not-a-token-id',
-        tokenName: DEMO_WEBAPI_TOKEN_NAME
-      })
-    ).toThrow(/metadata|token/i);
-  });
-
-  it('recognizes all household configs only when every demo function points to the WebAPI config', () => {
+  it('recognizes all household configs only when bearer, URL and every function match', () => {
     const databasePath = resolveDemoDatabasePath(projectRoot);
     mkdirSync(dirname(databasePath), { recursive: true });
     const database = new Database(databasePath);
@@ -327,7 +290,7 @@ describe('demo seed lifecycle', () => {
       CREATE TABLE households (id TEXT PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE ai_configs (
         id TEXT PRIMARY KEY, household_id TEXT NOT NULL, name TEXT NOT NULL,
-        provider TEXT NOT NULL, base_url TEXT NOT NULL, is_active INTEGER NOT NULL
+        provider TEXT NOT NULL, base_url TEXT NOT NULL, api_key TEXT NOT NULL, is_active INTEGER NOT NULL
       );
       CREATE TABLE ai_function_providers (
         household_id TEXT NOT NULL, function_key TEXT NOT NULL, config_id TEXT
@@ -336,7 +299,7 @@ describe('demo seed lifecycle', () => {
     const plan = createAiPersonaSeedPlan(DEMO_SEED_RUN_ID);
     const insertHousehold = database.prepare('INSERT INTO households (id, name) VALUES (?, ?)');
     const insertConfig = database.prepare(
-      'INSERT INTO ai_configs (id, household_id, name, provider, base_url, is_active) VALUES (?, ?, ?, ?, ?, 1)'
+      'INSERT INTO ai_configs (id, household_id, name, provider, base_url, api_key, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)'
     );
     const insertAssignment = database.prepare(
       'INSERT INTO ai_function_providers (household_id, function_key, config_id) VALUES (?, ?, ?)'
@@ -345,22 +308,46 @@ describe('demo seed lifecycle', () => {
       const householdId = `home-${index}`;
       const configId = `config-${index}`;
       insertHousehold.run(householdId, household.name);
-      insertConfig.run(configId, householdId, DEMO_AI_CONFIG_NAME, 'openai', DEMO_AI_BASE_URL);
+      insertConfig.run(
+        configId,
+        householdId,
+        DEMO_AI_CONFIG_NAME,
+        'openai',
+        DEMO_AI_BASE_URL,
+        DEMO_AI_API_KEY
+      );
       for (const functionKey of DEMO_AI_FUNCTION_KEYS) {
         insertAssignment.run(householdId, functionKey, configId);
       }
     }
     database.close();
 
-    expect(getDemoAiProviderSeedState({ projectRoot, baseUrl: DEMO_AI_BASE_URL })).toBe('complete');
+    expect(
+      getDemoAiProviderSeedState({
+        projectRoot,
+        baseUrl: DEMO_AI_BASE_URL,
+        apiKey: DEMO_AI_API_KEY
+      })
+    ).toBe('complete');
+    expect(
+      getDemoAiProviderSeedState({
+        projectRoot,
+        baseUrl: DEMO_AI_BASE_URL,
+        apiKey: `${DEMO_AI_API_KEY}-rotated`
+      })
+    ).toBe('incomplete');
     const incomplete = new Database(databasePath);
     incomplete
       .prepare('UPDATE ai_function_providers SET config_id = NULL WHERE function_key = ?')
       .run(DEMO_AI_FUNCTION_KEYS[0]);
     incomplete.close();
-    expect(getDemoAiProviderSeedState({ projectRoot, baseUrl: DEMO_AI_BASE_URL })).toBe(
-      'incomplete'
-    );
+    expect(
+      getDemoAiProviderSeedState({
+        projectRoot,
+        baseUrl: DEMO_AI_BASE_URL,
+        apiKey: DEMO_AI_API_KEY
+      })
+    ).toBe('incomplete');
   });
 
   it('rejects a marker whose format or matching synthetic accounts changed', () => {

@@ -8,16 +8,14 @@ import {
   getDemoAiProviderSeedState,
   getDemoPlanSeedDate,
   getDemoSeedState,
-  getDemoWebApiTokenMetadata,
   writeDemoPlanSeedMarker,
-  writeDemoWebApiTokenMetadata,
   writeDemoSeedMarker
 } from '../config/demo-seed.js';
 import {
-  createDemoWebApiProviderToken,
   resolveDemoWebApiBaseUrl,
-  validateDemoWebApiReadiness
+  validateDemoWebApiProviderToken
 } from '../../../scripts/demo-webapi-provider.mjs';
+import { readLocalDemoWebApiToken } from '../../../scripts/demo-webapi-token.mjs';
 import { demoTodayInMadrid } from '../../../scripts/demo-meal-plan-seed.mjs';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -126,8 +124,7 @@ interface SeedDependencies {
   writePlanSeedMarker: DemoPlanMarkerWriter;
   getPlanAnchorDate: () => string;
   getAiProviderSeedState: () => ReturnType<typeof getDemoAiProviderSeedState>;
-  validateAiProvider: () => Promise<unknown>;
-  createAiProvider: () => Promise<{ token: string; model: string; baseUrl: string }>;
+  validateAiProvider: () => Promise<{ token: string; model: string; baseUrl: string }>;
   resetDatabase: () => void;
   runScript: DemoScriptRunner;
 }
@@ -141,12 +138,12 @@ async function seedDemoDatabase({
   getPlanAnchorDate,
   getAiProviderSeedState,
   validateAiProvider,
-  createAiProvider,
   resetDatabase,
   runScript
 }: SeedDependencies): Promise<void> {
   const initialState = getSeedState();
-  if (getAiProviderSeedState() !== 'complete') await validateAiProvider();
+  const initialProviderState = getAiProviderSeedState();
+  let provider = initialProviderState === 'complete' ? null : await validateAiProvider();
   let seedAttempted = false;
   try {
     if (initialState !== 'seeded') {
@@ -189,7 +186,7 @@ async function seedDemoDatabase({
     }
 
     if (getAiProviderSeedState() !== 'complete') {
-      const provider = await createAiProvider();
+      provider ??= await validateAiProvider();
       await runScript(
         resolve(PROJECT_ROOT, 'scripts/run-isolated-playwright.mjs'),
         ['tests/e2e/demo-ai-provider-seeds.spec.ts'],
@@ -264,23 +261,20 @@ export async function runDemoCommand(
   const getPlanAnchorDate = overrides.getPlanAnchorDate ?? (() => demoTodayInMadrid());
   const getAiProviderSeedState =
     overrides.getAiProviderSeedState ??
-    (() =>
-      getDemoAiProviderSeedState({
+    (() => {
+      const apiKey = readLocalDemoWebApiToken({ projectRoot });
+      return getDemoAiProviderSeedState({
         projectRoot,
-        baseUrl: resolveDemoWebApiBaseUrl(process.env)
-      }));
+        baseUrl: resolveDemoWebApiBaseUrl(process.env),
+        apiKey
+      });
+    });
   const validateAiProvider =
-    overrides.validateAiProvider ?? (() => validateDemoWebApiReadiness({ env: process.env }));
-  const createAiProvider =
-    overrides.createAiProvider ??
+    overrides.validateAiProvider ??
     (() =>
-      createDemoWebApiProviderToken({
-        env: process.env,
-        previousTokenId: getDemoWebApiTokenMetadata({ projectRoot })?.tokenId,
-        metadata: {
-          write: (tokenId: string, tokenName: string) =>
-            writeDemoWebApiTokenMetadata({ projectRoot, tokenId, tokenName })
-        }
+      validateDemoWebApiProviderToken({
+        token: readLocalDemoWebApiToken({ projectRoot }),
+        env: process.env
       }));
   const runScript = overrides.runScript ?? runOwnedNodeScript;
   const seedDatabase =
@@ -295,7 +289,6 @@ export async function runDemoCommand(
         getPlanAnchorDate,
         getAiProviderSeedState,
         validateAiProvider,
-        createAiProvider,
         resetDatabase,
         runScript
       }));

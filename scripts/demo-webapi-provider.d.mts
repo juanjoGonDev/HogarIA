@@ -1,4 +1,3 @@
-export const DEMO_WEBAPI_TOKEN_NAME: string;
 export const DEMO_AI_CONFIG_NAME: string;
 export const DEMO_AI_PROVIDER_BASE_URL_SUFFIX: string;
 export const DEMO_AI_FUNCTION_KEYS: readonly [
@@ -9,24 +8,15 @@ export const DEMO_AI_FUNCTION_KEYS: readonly [
   'household_automation'
 ];
 
-export function validateDemoWebApiReadiness(options?: {
-  env?: NodeJS.ProcessEnv;
-  fetchImpl?: typeof fetch;
-}): Promise<string>;
-
 export function resolveDemoWebApiBaseUrl(env?: NodeJS.ProcessEnv): string;
 
-export function createDemoWebApiProviderToken(options: {
+export function validateDemoWebApiProviderToken(options: {
+  token: string;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
-  metadata: {
-    write(tokenId: string, tokenName: string): void | Promise<void>;
-  };
-  previousTokenId?: string | null;
 }): Promise<{
   origin: string;
   baseUrl: string;
   model: string;
   token: string;
-  tokenId: string;
 }>;

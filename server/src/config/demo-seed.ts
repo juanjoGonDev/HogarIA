@@ -1,22 +1,11 @@
-import {
-  closeSync,
-  existsSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeSync
-} from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { closeSync, lstatSync, openSync, readFileSync, writeSync } from 'node:fs';
 import Database from 'better-sqlite3';
 
 import { createAiPersonaSeedPlan } from '../../../scripts/ai-persona-seeds.mjs';
 import { isValidDemoPlanDate } from '../../../scripts/demo-meal-plan-seed.mjs';
 import {
   DEMO_AI_CONFIG_NAME,
-  DEMO_AI_FUNCTION_KEYS,
-  DEMO_WEBAPI_TOKEN_NAME
+  DEMO_AI_FUNCTION_KEYS
 } from '../../../scripts/demo-webapi-provider.mjs';
 import { AI_FUNCTION_KEYS } from '../utils/ai-function-providers.js';
 import { acquireDemoDatabaseLock, resolveDemoDatabasePath } from './demo-mode.js';
@@ -25,16 +14,6 @@ export const DEMO_SEED_RUN_ID = 'demo';
 export const DEMO_SEED_MARKER_CONTENT =
   JSON.stringify({ version: 1, runId: DEMO_SEED_RUN_ID, personaCount: 10 }) + '\n';
 export const DEMO_PLAN_SEED_SLOT_COUNT = 21 * 2;
-const DEMO_WEBAPI_TOKEN_METADATA_VERSION = 1;
-const DEMO_WEBAPI_TOKEN_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export interface DemoWebApiTokenMetadata {
-  version: 1;
-  tokenId: string;
-  tokenName: string;
-}
-
 type DemoSeedState = 'empty' | 'seeded';
 
 function assertRegularArtifact(path: string): boolean {
@@ -102,11 +81,14 @@ export function getDemoSeedState({
 
 export function getDemoAiProviderSeedState({
   projectRoot = process.cwd(),
-  baseUrl
+  baseUrl,
+  apiKey
 }: {
   projectRoot?: string;
   baseUrl: string;
+  apiKey: string;
 }): 'empty' | 'incomplete' | 'complete' {
+  if (!apiKey) return 'incomplete';
   const databasePath = resolveDemoDatabasePath(projectRoot);
   if (!assertRegularArtifact(databasePath)) return 'empty';
 
@@ -130,8 +112,8 @@ export function getDemoAiProviderSeedState({
     if (householdRows.some((rows) => rows.length !== 1)) return 'incomplete';
 
     const findConfigs = database.prepare(
-      `SELECT id FROM ai_configs
-        WHERE household_id = ? AND name = ? AND provider = ? AND base_url = ? AND is_active = 1`
+      `SELECT id, provider, base_url, api_key, is_active FROM ai_configs
+        WHERE household_id = ? AND name = ?`
     );
     const findAssignments = database.prepare(
       `SELECT function_key, config_id FROM ai_function_providers WHERE household_id = ?`
@@ -142,13 +124,22 @@ export function getDemoAiProviderSeedState({
     }
     for (const householdRowsForName of householdRows) {
       const householdId = householdRowsForName[0].id;
-      const configs = findConfigs.all(
-        householdId,
-        DEMO_AI_CONFIG_NAME,
-        'openai',
-        baseUrl
-      ) as Array<{ id: string }>;
-      if (configs.length !== 1) return 'incomplete';
+      const configs = findConfigs.all(householdId, DEMO_AI_CONFIG_NAME) as Array<{
+        id: string;
+        provider: string;
+        base_url: string;
+        api_key: string;
+        is_active: number;
+      }>;
+      if (
+        configs.length !== 1 ||
+        configs[0].provider !== 'openai' ||
+        configs[0].base_url !== baseUrl ||
+        configs[0].api_key !== apiKey ||
+        configs[0].is_active !== 1
+      ) {
+        return 'incomplete';
+      }
 
       const assignments = findAssignments.all(householdId) as Array<{
         function_key: string;
@@ -167,78 +158,6 @@ export function getDemoAiProviderSeedState({
     return 'complete';
   } finally {
     database.close();
-  }
-}
-
-function demoWebApiTokenMetadataPath(projectRoot: string): string {
-  return resolveDemoDatabasePath(projectRoot) + '.webapi-token.json';
-}
-
-function parseDemoWebApiTokenMetadata(value: unknown): DemoWebApiTokenMetadata {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    Array.isArray(value) ||
-    !('version' in value) ||
-    value.version !== DEMO_WEBAPI_TOKEN_METADATA_VERSION ||
-    !('tokenId' in value) ||
-    typeof value.tokenId !== 'string' ||
-    !DEMO_WEBAPI_TOKEN_ID_PATTERN.test(value.tokenId) ||
-    !('tokenName' in value) ||
-    value.tokenName !== DEMO_WEBAPI_TOKEN_NAME
-  ) {
-    throw new Error('The demo WebAPI token metadata is invalid.');
-  }
-  return {
-    version: DEMO_WEBAPI_TOKEN_METADATA_VERSION,
-    tokenId: value.tokenId,
-    tokenName: DEMO_WEBAPI_TOKEN_NAME
-  };
-}
-
-export function getDemoWebApiTokenMetadata({
-  projectRoot = process.cwd()
-}: {
-  projectRoot?: string;
-} = {}): DemoWebApiTokenMetadata | null {
-  const path = demoWebApiTokenMetadataPath(projectRoot);
-  if (!assertRegularArtifact(path)) return null;
-  try {
-    return parseDemoWebApiTokenMetadata(JSON.parse(readFileSync(path, 'utf8')));
-  } catch {
-    throw new Error('The demo WebAPI token metadata is invalid.');
-  }
-}
-
-export function writeDemoWebApiTokenMetadata({
-  projectRoot = process.cwd(),
-  tokenId,
-  tokenName
-}: {
-  projectRoot?: string;
-  tokenId: string;
-  tokenName: string;
-}): void {
-  const metadata = parseDemoWebApiTokenMetadata({
-    version: DEMO_WEBAPI_TOKEN_METADATA_VERSION,
-    tokenId,
-    tokenName
-  });
-  const release = acquireDemoDatabaseLock({ projectRoot });
-  const path = demoWebApiTokenMetadataPath(projectRoot);
-  const temporaryPath = `${path}.${randomUUID()}.tmp`;
-  let descriptor: number | undefined;
-  try {
-    assertRegularArtifact(path);
-    descriptor = openSync(temporaryPath, 'wx', 0o600);
-    writeSync(descriptor, JSON.stringify(metadata) + '\n');
-    closeSync(descriptor);
-    descriptor = undefined;
-    renameSync(temporaryPath, path);
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-    if (existsSync(temporaryPath)) unlinkSync(temporaryPath);
-    release();
   }
 }
 

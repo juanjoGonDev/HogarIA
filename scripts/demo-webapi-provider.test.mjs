@@ -1,23 +1,20 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 
+import { readLocalDemoWebApiToken } from './demo-webapi-token.mjs';
 import {
-  DEMO_WEBAPI_TOKEN_NAME,
-  createDemoWebApiProviderToken,
+  DEMO_AI_CONFIG_NAME,
+  DEMO_AI_FUNCTION_KEYS,
+  DEMO_AI_PROVIDER_BASE_URL_SUFFIX,
   resolveDemoWebApiBaseUrl,
-  validateDemoWebApiReadiness
+  validateDemoWebApiProviderToken
 } from './demo-webapi-provider.mjs';
 
-const OWNED_TOKEN_ID = '9f6c2774-0118-4c37-9ea2-7ca3440f0db7';
-const PREVIOUS_TOKEN_ID = '770a3911-5177-4c95-9e77-69e1b4a609d9';
-const TOKEN = 'demo-webapi-bearer-secret-sentinel-000000000000';
-const MODELS = [
-  {
-    id: 'gpt-5',
-    status: 'active',
-    modalities: { input: ['text', 'image'] }
-  }
-];
+const TOKEN = 'synthetic-demo-webapi-bearer-secret-000000000000';
+const MODELS = [{ id: 'gpt-5', status: 'active', modalities: { input: ['text', 'image'] } }];
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -26,52 +23,24 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
-function fakeWebApi({ previousTokenId, modelCatalog = MODELS, sessionState = 'ready' } = {}) {
+function fakeWebApi({ modelCatalog = MODELS, ready = true, identity = true } = {}) {
   const calls = [];
-  let tokenExists = Boolean(previousTokenId);
-  let currentTokenId = previousTokenId;
   const fetchImpl = async (input, options = {}) => {
     const url = new URL(String(input));
     const method = options.method ?? 'GET';
-    const headers = new Headers(options.headers);
-    calls.push({ method, path: url.pathname, headers, body: options.body });
+    const authorization = new Headers(options.headers).get('authorization');
+    calls.push({ method, path: url.pathname, authorization });
 
     if (url.pathname === '/' && method === 'GET') {
-      return jsonResponse({ name: 'web-api', routes: ['/v1/models'] });
+      return identity
+        ? jsonResponse({ name: 'web-api', routes: ['/v1/models'] })
+        : jsonResponse({ name: 'unknown', routes: [] });
     }
     if (url.pathname === '/health/ready' && method === 'GET') {
-      return jsonResponse({ ready: true });
-    }
-    if (url.pathname === '/admin/api/chatgpt/session' && method === 'GET') {
-      return jsonResponse({ state: sessionState });
-    }
-    if (url.pathname === '/admin/api/tokens' && method === 'GET') {
-      return jsonResponse(
-        tokenExists ? [{ id: currentTokenId, name: DEMO_WEBAPI_TOKEN_NAME, expiresAt: null }] : []
-      );
-    }
-    if (
-      (url.pathname === `/admin/api/tokens/${PREVIOUS_TOKEN_ID}` ||
-        url.pathname === `/admin/api/tokens/${OWNED_TOKEN_ID}`) &&
-      method === 'DELETE'
-    ) {
-      tokenExists = false;
-      currentTokenId = null;
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === '/admin/api/tokens' && method === 'POST') {
-      const payload = JSON.parse(String(options.body));
-      assert.equal(payload.name, DEMO_WEBAPI_TOKEN_NAME);
-      assert.equal(payload.expiresAt, null);
-      tokenExists = true;
-      currentTokenId = OWNED_TOKEN_ID;
-      return jsonResponse(
-        { token: TOKEN, record: { id: OWNED_TOKEN_ID, name: payload.name, expiresAt: null } },
-        201
-      );
+      return jsonResponse({ ready });
     }
     if (url.pathname === '/v1/models' && method === 'GET') {
-      assert.equal(headers.get('authorization'), `Bearer ${TOKEN}`);
+      if (authorization !== `Bearer ${TOKEN}`) return jsonResponse({ error: 'unauthorized' }, 401);
       return jsonResponse({ data: modelCatalog });
     }
     assert.fail(`Unexpected request: ${method} ${url.pathname}`);
@@ -79,26 +48,43 @@ function fakeWebApi({ previousTokenId, modelCatalog = MODELS, sessionState = 're
   return { calls, fetchImpl };
 }
 
-const metadataStore = () => ({
-  tokenId: null,
-  write(tokenId) {
-    this.tokenId = tokenId;
+test('reads the editable local token constant and ignores comments', () => {
+  const projectRoot = mkdtempSync(resolve(tmpdir(), 'hogaria-demo-token-'));
+  const scriptDirectory = resolve(projectRoot, 'scripts');
+  mkdirSync(scriptDirectory, { recursive: true });
+  writeFileSync(
+    join(scriptDirectory, 'demo-webapi-token.local.mjs'),
+    `// Local-only credential.\nexport const DEMO_WEBAPI_TOKEN = '${TOKEN}';\n`
+  );
+
+  try {
+    assert.equal(readLocalDemoWebApiToken({ projectRoot }), TOKEN);
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
   }
 });
 
-test('checks WebAPI identity, readiness and ChatGPT session without creating a token', async () => {
-  const { calls, fetchImpl } = fakeWebApi();
+test('rejects missing, empty, or executable local token files without exposing their contents', () => {
+  const projectRoot = mkdtempSync(resolve(tmpdir(), 'hogaria-demo-token-'));
+  const scriptDirectory = resolve(projectRoot, 'scripts');
+  mkdirSync(scriptDirectory, { recursive: true });
 
-  await validateDemoWebApiReadiness({ fetchImpl });
-
-  assert.deepEqual(
-    calls.map(({ method, path }) => `${method} ${path}`),
-    ['GET /', 'GET /health/ready', 'GET /admin/api/chatgpt/session']
-  );
-  assert.equal(
-    calls.some(({ path }) => path === '/admin/api/tokens'),
-    false
-  );
+  try {
+    assert.throws(() => readLocalDemoWebApiToken({ projectRoot }), /DEMO_WEBAPI_TOKEN/i);
+    const tokenFile = join(scriptDirectory, 'demo-webapi-token.local.mjs');
+    writeFileSync(tokenFile, "export const DEMO_WEBAPI_TOKEN = '';\n");
+    assert.throws(() => readLocalDemoWebApiToken({ projectRoot }), /DEMO_WEBAPI_TOKEN/i);
+    writeFileSync(
+      tokenFile,
+      `export const DEMO_WEBAPI_TOKEN = '${TOKEN}';\nthrow new Error('${TOKEN}');\n`
+    );
+    assert.throws(
+      () => readLocalDemoWebApiToken({ projectRoot }),
+      (error) => !String(error).includes(TOKEN)
+    );
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
 });
 
 test('resolves only the local WebAPI provider base URL and honors a configured loopback port', () => {
@@ -114,92 +100,74 @@ test('resolves only the local WebAPI provider base URL and honors a configured l
   );
 });
 
-test('creates one non-expiring owned token, validates its model catalog and stores only its id', async () => {
+test('validates a user-managed bearer and model catalog without creating or revoking tokens', async () => {
   const { calls, fetchImpl } = fakeWebApi();
-  const metadata = metadataStore();
 
-  const result = await createDemoWebApiProviderToken({ fetchImpl, metadata });
+  const result = await validateDemoWebApiProviderToken({ token: TOKEN, fetchImpl });
 
   assert.deepEqual(result, {
     origin: 'http://127.0.0.1:3001',
-    baseUrl: 'http://127.0.0.1:3001/v1',
+    baseUrl: `http://127.0.0.1:3001${DEMO_AI_PROVIDER_BASE_URL_SUFFIX}`,
     model: 'gpt-5',
-    token: TOKEN,
-    tokenId: OWNED_TOKEN_ID
+    token: TOKEN
   });
-  assert.equal(metadata.tokenId, OWNED_TOKEN_ID);
-  const createCall = calls.find(
-    ({ method, path }) => method === 'POST' && path === '/admin/api/tokens'
+  assert.deepEqual(
+    calls.map(({ method, path }) => `${method} ${path}`),
+    ['GET /', 'GET /health/ready', 'GET /v1/models']
   );
-  assert.equal(JSON.parse(String(createCall.body)).expiresAt, null);
-  assert.equal(JSON.stringify(metadata).includes(TOKEN), false);
-});
-
-test('rotates only the previously recorded seed token and rejects unknown reserved tokens', async () => {
-  const owned = fakeWebApi({ previousTokenId: PREVIOUS_TOKEN_ID });
-  const metadata = metadataStore();
-  const result = await createDemoWebApiProviderToken({
-    fetchImpl: owned.fetchImpl,
-    metadata,
-    previousTokenId: PREVIOUS_TOKEN_ID
-  });
-  const deleteIndex = owned.calls.findIndex(({ method }) => method === 'DELETE');
-  const createIndex = owned.calls.findIndex(
-    ({ method, path }) => method === 'POST' && path === '/admin/api/tokens'
-  );
-  assert.ok(deleteIndex >= 0 && createIndex > deleteIndex);
-  assert.equal(result.tokenId, OWNED_TOKEN_ID);
-
-  const unowned = fakeWebApi({ previousTokenId: OWNED_TOKEN_ID });
-  await assert.rejects(
-    createDemoWebApiProviderToken({ fetchImpl: unowned.fetchImpl, metadata: metadataStore() }),
-    /reserved.*name|ownership/i
-  );
+  assert.ok(calls.at(-1).authorization === `Bearer ${TOKEN}`);
   assert.equal(
-    unowned.calls.some(({ method }) => method === 'DELETE' || method === 'POST'),
+    JSON.stringify(calls.map(({ method, path }) => ({ method, path }))).includes(TOKEN),
     false
   );
+  assert.equal(DEMO_AI_CONFIG_NAME, 'WebAPI local (demo)');
+  assert.equal(DEMO_AI_FUNCTION_KEYS.length > 0, true);
 });
 
-test('fails before token creation when WebAPI identity or ChatGPT readiness is wrong', async () => {
-  const notReady = fakeWebApi({ sessionState: 'needs_login' });
-  await assert.rejects(
-    createDemoWebApiProviderToken({ fetchImpl: notReady.fetchImpl, metadata: metadataStore() }),
-    /session|ready/i
-  );
-  assert.equal(
-    notReady.calls.some(({ method }) => method === 'POST'),
-    false
-  );
-
+test('fails before networking for a missing bearer and rejects non-loopback WebAPI origins', async () => {
   let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    throw new Error('unexpected network request');
+  };
+
+  await assert.rejects(validateDemoWebApiProviderToken({ token: '', fetchImpl }), /token/i);
   await assert.rejects(
-    createDemoWebApiProviderToken({
+    validateDemoWebApiProviderToken({
+      token: TOKEN,
       env: { HOGARIA_AI_REAL_SMOKE_WEB_API_ORIGIN: 'https://example.invalid' },
-      fetchImpl: async () => {
-        calls += 1;
-        throw new Error('network error');
-      },
-      metadata: metadataStore()
+      fetchImpl
     }),
-    /loopback|local/i
+    /local URL/i
   );
   assert.equal(calls, 0);
 });
 
-test('removes a newly created token when catalog validation fails and never leaks it in errors', async () => {
-  const { calls, fetchImpl } = fakeWebApi({ modelCatalog: [] });
-  const metadata = metadataStore();
+test('rejects an invalid WebAPI identity, readiness, or bearer without leaking the bearer', async () => {
+  for (const options of [{ identity: false }, { ready: false }]) {
+    const { calls, fetchImpl } = fakeWebApi(options);
+    await assert.rejects(
+      validateDemoWebApiProviderToken({ token: TOKEN, fetchImpl }),
+      (error) => !String(error).includes(TOKEN)
+    );
+    assert.equal(
+      calls.some(({ path }) => path === '/v1/models'),
+      false
+    );
+  }
 
-  await assert.rejects(createDemoWebApiProviderToken({ fetchImpl, metadata }), (error) => {
-    assert.equal(String(error).includes(TOKEN), false);
-    return /model|catalog/i.test(String(error));
-  });
-  assert.equal(metadata.tokenId, null);
-  assert.ok(
-    calls.some(
-      ({ method, path }) => method === 'DELETE' && path === `/admin/api/tokens/${OWNED_TOKEN_ID}`
-    )
+  const { calls, fetchImpl } = fakeWebApi();
+  await assert.rejects(
+    validateDemoWebApiProviderToken({ token: `${TOKEN}-wrong`, fetchImpl }),
+    (error) => !String(error).includes(`${TOKEN}-wrong`)
   );
-  assert.equal(DEMO_WEBAPI_TOKEN_NAME.length > 0, true);
+  assert.equal(calls.at(-1).path, '/v1/models');
+});
+
+test('rejects an empty catalog and does not fall back to another model', async () => {
+  const { fetchImpl } = fakeWebApi({ modelCatalog: [] });
+  await assert.rejects(
+    validateDemoWebApiProviderToken({ token: TOKEN, fetchImpl }),
+    /model|catalog/i
+  );
 });

@@ -31,8 +31,7 @@ describe('AI persona demo commands', () => {
       getPlanAnchorDate: () => '2026-11-28',
       writePlanSeedMarker: vi.fn(),
       getAiProviderSeedState,
-      validateAiProvider: vi.fn().mockResolvedValue('http://127.0.0.1:3001'),
-      createAiProvider: vi.fn().mockResolvedValue({
+      validateAiProvider: vi.fn().mockResolvedValue({
         token: providerToken,
         model: 'gpt-5',
         baseUrl: 'http://127.0.0.1:3001/v1'
@@ -183,7 +182,6 @@ describe('AI persona demo commands', () => {
 
   it('preflights WebAPI before any demo writes when provider setup is incomplete', async () => {
     const runScript = vi.fn();
-    const createAiProvider = vi.fn();
     const validateAiProvider = vi.fn().mockRejectedValue(new Error('local WebAPI not ready'));
 
     await expect(
@@ -191,14 +189,28 @@ describe('AI persona demo commands', () => {
         getSeedState: () => 'empty',
         getAiProviderSeedState: () => 'incomplete',
         validateAiProvider,
-        createAiProvider,
         runScript
       })
     ).rejects.toThrow('local WebAPI not ready');
 
     expect(validateAiProvider).toHaveBeenCalledOnce();
-    expect(createAiProvider).not.toHaveBeenCalled();
     expect(runScript).not.toHaveBeenCalled();
+  });
+
+  it('requires the ignored local token constant before any demo write', async () => {
+    const projectRoot = mkdtempSync(resolve(tmpdir(), 'hogaria-demo-missing-token-'));
+    const runScript = vi.fn();
+    const databasePath = resolveDemoDatabasePath(projectRoot);
+
+    try {
+      await expect(runDemoCommand('seed', { projectRoot, runScript })).rejects.toThrow(
+        /DEMO_WEBAPI_TOKEN/
+      );
+      expect(runScript).not.toHaveBeenCalled();
+      expect(existsSync(databasePath)).toBe(false);
+    } finally {
+      rmSync(projectRoot, { recursive: true, force: true });
+    }
   });
 
   it('resets, seeds, then calls only the real WebAPI smoke runner in explicit demo mode', async () => {

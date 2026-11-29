@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import { expect, test } from './fixtures';
 import { activateAiPersona, seedAiPersonaMatrix } from './helpers/ai-persona-seeds';
+import { configureDemoAiProviders } from './helpers/demo-ai-provider-seeds';
 import { logout, readAccessToken } from './helpers/auth';
 
 const PERSONA_SCREENSHOT_DIR = resolve(process.cwd(), '.e2e-screenshots/ai-persona-seeds');
@@ -190,8 +191,23 @@ test('genera perfiles sintéticos solos y de hogar con la matriz completa', asyn
     )
     .toBe(familyOwner.userId);
 
+  const syntheticProvider = {
+    token: 'synthetic-demo-provider-old-token-000000000000',
+    model: 'gpt-5',
+    baseUrl: 'http://127.0.0.1:3001/v1'
+  };
+  const rotatedSyntheticProvider = {
+    token: 'synthetic-demo-provider-new-token-000000000000',
+    model: 'gpt-5',
+    baseUrl: 'http://127.0.0.1:3001/v1'
+  };
+  await configureDemoAiProviders(page, syntheticProvider, runId!);
+  await configureDemoAiProviders(page, rotatedSyntheticProvider, runId!);
+  await configureDemoAiProviders(page, rotatedSyntheticProvider, runId!);
+
   testInfo.annotations.push({
     type: 'synthetic-seed-count',
-    description: '10 users; 2 one-member homes; 1 couple (2 members); 1 family (6 members).'
+    description:
+      '10 users; 2 one-member homes; 1 couple (2 members); 1 family (6 members); all four demo homes accept an updated bearer without duplicate configs.'
   });
 });

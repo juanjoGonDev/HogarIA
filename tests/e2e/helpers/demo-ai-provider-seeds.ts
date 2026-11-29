@@ -1,11 +1,16 @@
 import type { APIResponse, Page } from '@playwright/test';
 
-import {
-  DEMO_AI_CONFIG_NAME,
-  DEMO_AI_FUNCTION_KEYS
-} from '../../../scripts/demo-webapi-provider.mjs';
 import { createAiPersonaSeedPlan } from '../../../scripts/ai-persona-seeds.mjs';
 import { loginUser, readAccessToken } from './auth';
+
+const DEMO_AI_CONFIG_NAME = 'WebAPI local (demo)';
+const DEMO_AI_FUNCTION_KEYS = [
+  'assistant',
+  'recipes',
+  'planning',
+  'shopping_pantry',
+  'household_automation'
+];
 
 interface ApiEnvelope<T> {
   success?: boolean;
@@ -89,10 +94,11 @@ function validateOptions(options: DemoProviderSeedOptions): void {
 
 export async function configureDemoAiProviders(
   page: Page,
-  options: DemoProviderSeedOptions
+  options: DemoProviderSeedOptions,
+  runId = 'demo'
 ): Promise<void> {
   validateOptions(options);
-  const plan = createAiPersonaSeedPlan('demo');
+  const plan = createAiPersonaSeedPlan(runId);
   const origin = new URL(page.url()).origin;
 
   for (const [householdKey, householdPlan] of Object.entries(plan.households)) {
