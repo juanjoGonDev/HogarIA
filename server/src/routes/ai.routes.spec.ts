@@ -141,6 +141,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (!db || !alice) return;
   db.prepare(
     'DELETE FROM meals WHERE calendar_id IN (SELECT id FROM weekly_calendars WHERE user_id = ?)'
@@ -1745,6 +1746,7 @@ describe('POST /replace-meal', () => {
       '/replace-meal',
       {
         mealId: 'replace-meal-safe',
+        feedback: 'Prioriza recetas vegetarianas y fáciles de preparar.',
         guests: [
           {
             ...guest,
@@ -1766,6 +1768,7 @@ describe('POST /replace-meal', () => {
     expect(result.data.name).toBe('Arroz de verduras');
     expect(prompt).toContain('cacahuete');
     expect(prompt).toContain('English (United Kingdom)');
+    expect(prompt).toContain('Prioriza recetas vegetarianas y fáciles de preparar.');
     expect(prompt).toContain('lactosa');
     expect(prompt).toContain('vegetariana');
     expect(prompt).toContain('calabacín');
@@ -2456,6 +2459,36 @@ describe('POST /calendar-meals/:mealId/recipe', () => {
 });
 
 describe('POST /recommendations y /plan-week', () => {
+  it('can return a validated weekly-plan draft without persisting it', async () => {
+    const plan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: ['garbanzo']
+    };
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(() => responsesFixture(JSON.stringify(plan)));
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-18',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch']
+    });
+
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await data(response)).toEqual(plan);
+    expect(requests).toHaveLength(1);
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
+    ).toEqual({ count: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
+  });
+
   it('mantiene fijo el proveedor de un trabajo admitido si después cambia la asignación', async () => {
     const original = await crearConfig(
       alice,
@@ -2809,6 +2842,7 @@ describe('POST /recommendations y /plan-week', () => {
   });
 
   it('rechaza un plan semanal que incluya ingredientes incompatibles y no lo persiste', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
       'weekly-allergy-house',
       'Casa interna',
@@ -2857,6 +2891,10 @@ describe('POST /recommendations y /plan-week', () => {
 
     expect(response.status).toBe(422);
     expect((await json(response)).code).toBe('PARTICIPANT_RESTRICTION_CONFLICT');
+    expect(warn).toHaveBeenCalledWith('[AI] weekly_plan.rejected', {
+      code: 'PARTICIPANT_RESTRICTION_CONFLICT',
+      stage: 'generated_output'
+    });
     expect(
       db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
     ).toEqual({ count: 0 });

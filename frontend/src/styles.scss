@@ -764,6 +764,10 @@ app-page-container.page-container.page-container--full-content > router-outlet +
   --hogaria-safe-area-left: env(safe-area-inset-left, 0px);
 }
 
+html {
+  overflow-x: clip;
+}
+
 app-main-layout .layout > .sidebar .sidebar__header,
 app-main-layout .layout > .sidebar .sidebar__nav,
 app-main-layout .layout > .sidebar .sidebar__footer {

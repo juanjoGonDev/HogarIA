@@ -295,6 +295,7 @@ export class AiService {
     guests?: AIReplacementGuest[];
     householdMemberIds?: string[];
     goals?: { types: string[]; caloriesTarget?: number; customInstructions?: string };
+    feedback?: string;
   }): Observable<AIReplacementCandidate | null> {
     return this.http
       .post<{ data?: AIReplacementCandidate }>(`${this.apiUrl}/replace-meal`, request, {

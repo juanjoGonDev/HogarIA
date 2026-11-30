@@ -3,7 +3,7 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
-import type { NutritionalGoals } from '../../shared/models/calendar.model';
+import type { CalendarMeal, NutritionalGoals } from '../../shared/models/calendar.model';
 import { HouseholdService } from './household.service';
 import { I18nService } from './i18n.service';
 import { CalendarService } from './calendar.service';
@@ -115,6 +115,31 @@ describe('CalendarService visible range concurrency', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('loads one meal detail through the authorized endpoint and maps a shared recipe snapshot', () => {
+    let result: CalendarMeal | null | undefined;
+    service.getMealById('meal-detail').subscribe((meal) => (result = meal));
+    const request = http.expectOne('/api/calendar/meals/meal-detail');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.context.get(SILENT_TOAST)).toBeTrue();
+    request.flush({
+      success: true,
+      data: {
+        id: 'meal-detail',
+        date: RANGE_A.start,
+        meal_type: 'lunch',
+        custom_meal: 'Sopa',
+        recipe_snapshot: { name: 'Sopa de tomate', description: 'Fresca' }
+      }
+    });
+    expect(result).toEqual(
+      jasmine.objectContaining({
+        id: 'meal-detail',
+        title: 'Sopa',
+        recipeSnapshot: { name: 'Sopa de tomate', description: 'Fresca' }
+      })
+    );
+  });
 
   it('clears old household calendar data and ignores pending old-home responses after switching', () => {
     service.loadRange(RANGE_A.start, RANGE_A.end);
@@ -598,6 +623,33 @@ describe('CalendarService visible range concurrency', () => {
     create.flush({ data: { id: 'created-calendar' } });
     expect(created).toEqual({ id: 'created-calendar' });
     expect(service.calendar()?.id).toBe('created-calendar');
+  });
+
+  it('keeps weekly plan proposals transient until the user applies them', () => {
+    const request = {
+      startDate: RANGE_A.start,
+      endDate: RANGE_A.end,
+      goals: { types: ['balanced'] },
+      mealTypes: ['lunch']
+    };
+    let proposal: unknown;
+    service.generateWeeklyPlanPreview(request).subscribe((result) => (proposal = result));
+    const preview = http.expectOne('/api/ai/plan-week/preview');
+    expect(preview.request.method).toBe('POST');
+    expect(preview.request.context.get(SILENT_TOAST)).toBeTrue();
+    expect(preview.request.body).toEqual(request);
+    preview.flush({ success: true, data: { days: [{ date: RANGE_A.start }], shoppingList: [] } });
+    expect(proposal).toEqual({ days: [{ date: RANGE_A.start }], shoppingList: [] });
+    http.expectNone('/api/calendar/weekly-plans/apply');
+
+    let applied: unknown;
+    const commit = { ...request, plan: { days: [], shoppingList: [] } };
+    service.applyWeeklyPlanDraft(commit).subscribe((result) => (applied = result));
+    const apply = http.expectOne('/api/calendar/weekly-plans/apply');
+    expect(apply.request.method).toBe('POST');
+    expect(apply.request.body).toEqual(commit);
+    apply.flush({ success: true, data: { created: 1, skipped: 0 } });
+    expect(applied).toEqual({ created: 1, skipped: 0 });
   });
 
   it('requests one canonical recipe for a calendar meal and returns its linked recipe id', () => {

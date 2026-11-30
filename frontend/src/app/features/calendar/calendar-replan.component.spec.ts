@@ -8,6 +8,7 @@ import { HouseholdService } from '../../core/services/household.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ToastService } from '../../core/services/toast.service';
 import { CalendarMeal } from '../../shared/models/calendar.model';
+import { PlanningNavigationService } from './planning-navigation';
 
 const MEALS: CalendarMeal[] = [
   {
@@ -95,6 +96,14 @@ describe('CalendarReplanComponent', () => {
         {
           provide: ToastService,
           useValue: jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error'])
+        },
+        {
+          provide: PlanningNavigationService,
+          useValue: {
+            begin: jasmine.createSpy('begin'),
+            finish: jasmine.createSpy('finish'),
+            consumeInterruptedOperation: jasmine.createSpy('consumeInterruptedOperation')
+          }
         }
       ]
     })
@@ -148,6 +157,7 @@ describe('CalendarReplanComponent', () => {
 
   it('keeps the calendar unchanged until the user confirms all editable suggestions together', () => {
     component.toggleMeal('lunch-1', true);
+    component.feedback = 'Más verduras y menos frituras.';
     component.requestAlternatives();
 
     expect(ai.replaceMeal).toHaveBeenCalledOnceWith({
@@ -158,7 +168,8 @@ describe('CalendarReplanComponent', () => {
         types: ['weight-loss', 'custom'],
         caloriesTarget: 1800,
         customInstructions: 'Más legumbres'
-      }
+      },
+      feedback: 'Más verduras y menos frituras.'
     });
     expect(component.drafts()[0].name).toBe('Nuevo lunch-1');
     expect(calendar.replaceSelectedMeals).not.toHaveBeenCalled();
@@ -167,7 +178,13 @@ describe('CalendarReplanComponent', () => {
     component.applyAlternatives();
 
     expect(calendar.replaceSelectedMeals).toHaveBeenCalledOnceWith([
-      { id: 'lunch-1', customMeal: 'Lentejas editadas' }
+      {
+        id: 'lunch-1',
+        customMeal: 'Lentejas editadas',
+        notes:
+          'Descripción: Con verduras de temporada.\nIngredientes: lentejas, zanahoria\nTiempo estimado: 35 min.',
+        servings: 3
+      }
     ]);
     expect(applied).toHaveBeenCalledTimes(1);
     expect(closed).toHaveBeenCalledTimes(1);
@@ -226,18 +243,21 @@ describe('CalendarReplanComponent', () => {
     expect(calendar.replaceSelectedMeals).not.toHaveBeenCalled();
   });
 
-  it('cancels in-flight suggestions without applying any change', () => {
+  it('keeps the user on the replan screen until in-flight suggestions finish', () => {
     const request = new Subject<typeof CANDIDATE | null>();
     ai.replaceMeal.and.returnValue(request.asObservable());
     component.toggleMeal('lunch-1', true);
 
     component.requestAlternatives();
     component.close();
+    expect(component.isGenerating()).toBeTrue();
+    expect(closed).not.toHaveBeenCalled();
     request.next(CANDIDATE);
     request.complete();
 
     expect(component.isGenerating()).toBeFalse();
     expect(calendar.replaceSelectedMeals).not.toHaveBeenCalled();
-    expect(closed).toHaveBeenCalledTimes(1);
+    expect(component.drafts().length).toBe(1);
+    expect(closed).not.toHaveBeenCalled();
   });
 });

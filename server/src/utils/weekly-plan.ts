@@ -99,7 +99,18 @@ function mealNotes(value: unknown): string | null {
     .map((item) => (typeof item === 'string' ? item : ((asRecord(item)?.name as string) ?? '')))
     .map((item) => item.trim())
     .filter(Boolean);
-  return names.length ? `Ingredientes: ${names.join(', ')}` : null;
+  const notes: string[] = [];
+  if (names.length) notes.push(`Ingredientes: ${names.join(', ')}`);
+  const estimatedTime = record?.time;
+  if (
+    typeof estimatedTime === 'number' &&
+    Number.isInteger(estimatedTime) &&
+    estimatedTime > 0 &&
+    estimatedTime <= 360
+  ) {
+    notes.push(`Tiempo estimado: ${estimatedTime} min.`);
+  }
+  return notes.length ? notes.join('\n') : null;
 }
 
 export function persistWeeklyPlan(

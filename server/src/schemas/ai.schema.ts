@@ -69,7 +69,8 @@ export const replaceMealSchema = z
     mealId: z.string().trim().min(1).max(100),
     householdMemberIds: formField(householdMemberIdsSchema),
     goals: formField(weeklyPlanGoalsSchema),
-    guests: formDefault(z.array(guestPreferencesSchema).max(8), [])
+    guests: formDefault(z.array(guestPreferencesSchema).max(8), []),
+    feedback: formField(z.string().trim().max(1000))
   })
   .strict();
 
@@ -208,6 +209,19 @@ export const generateWeeklyPlanSchema = z
      * `resolveMealTypes`), asi que un «no he marcado nada» no puede ser ni un 400 ni un plan vacio.
      */
     mealTypes: formDefault(z.array(z.string().max(20)).max(12), [])
+  })
+  .strict();
+
+/** Datos mínimos y validados para aplicar un borrador semanal confirmado por la persona. */
+export const applyWeeklyPlanSchema = z
+  .object({
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    householdMemberIds: formField(householdMemberIdsSchema),
+    guests: formDefault(z.array(guestPreferencesSchema).max(8), []),
+    goals: weeklyPlanGoalsSchema,
+    mealTypes: formDefault(z.array(z.string().max(20)).max(12), []),
+    plan: z.unknown().refine((value) => value !== undefined, 'Plan obligatorio')
   })
   .strict();
 

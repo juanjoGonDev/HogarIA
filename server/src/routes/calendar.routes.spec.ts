@@ -128,6 +128,69 @@ describe('calendario de la casa (§8f)', () => {
     endTime: '18:15'
   } as const;
 
+  it('applies an explicitly confirmed weekly-plan draft only after validation', async () => {
+    const user = await makeUser('weekly-plan-apply', null);
+    const response = await call(user, 'POST', '/weekly-plans/apply', {
+      startDate: '2026-03-09',
+      endDate: '2026-03-15',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      plan: {
+        days: [
+          {
+            date: '2026-03-11',
+            meals: { lunch: { name: 'Lentejas', ingredients: ['lentejas'], time: 40 } },
+            totalCalories: 600
+          }
+        ],
+        shoppingList: ['lentejas']
+      }
+    });
+
+    expect(response.status).toBe(200);
+    expect(await data(response)).toMatchObject({ created: 1, skipped: 0 });
+    expect(db.prepare('SELECT custom_meal FROM meals').get()).toEqual({ custom_meal: 'Lentejas' });
+
+    const mealId = (db.prepare('SELECT id FROM meals').get() as { id: string }).id;
+    const detail = await call(user, 'GET', `/meals/${mealId}`);
+    expect(await data(detail)).toMatchObject({ id: mealId, custom_meal: 'Lentejas' });
+    const other = await makeUser('weekly-plan-other', null);
+    expect((await call(other, 'GET', `/meals/${mealId}`)).status).toBe(404);
+  });
+
+  it('does not apply a confirmed draft that conflicts with a strict food restriction', async () => {
+    const user = await makeUser('weekly-plan-allergy', null);
+    db.prepare('UPDATE users SET preferences = ? WHERE id = ?').run(
+      JSON.stringify({ taste: { allergies: ['cacahuete'] } }),
+      user.id
+    );
+    const response = await call(user, 'POST', '/weekly-plans/apply', {
+      startDate: '2026-03-09',
+      endDate: '2026-03-15',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      plan: {
+        days: [
+          {
+            date: '2026-03-11',
+            meals: { lunch: { name: 'Guiso', ingredients: ['cacahuete'], time: 40 } },
+            totalCalories: 600
+          }
+        ],
+        shoppingList: []
+      }
+    });
+
+    expect(response.status).toBe(422);
+    expect(((await response.json()) as { code?: string }).code).toBe(
+      'PARTICIPANT_RESTRICTION_CONFLICT'
+    );
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(user.id)
+    ).toEqual({ count: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
+  });
+
   it('proyecta tareas semanales del hogar en el rango del calendario solo a miembros activos con calendar.view', async () => {
     db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
       'other-household',
@@ -1040,7 +1103,12 @@ describe('calendario de la casa (§8f)', () => {
 
     const response = await call(alice, 'PATCH', '/meals/bulk/replace-selected', {
       replacements: [
-        { id: breakfast.id, customMeal: 'Avena con fruta' },
+        {
+          id: breakfast.id,
+          customMeal: 'Avena con fruta',
+          notes: 'Descripción: cremosa. Ingredientes: avena, manzana. Tiempo: 18 min.',
+          servings: 3
+        },
         { id: dinner.id, customMeal: 'Merluza al horno' }
       ]
     });
@@ -1053,7 +1121,7 @@ describe('calendario de la casa (§8f)', () => {
       'Merluza al horno'
     ]);
     expect(replaced.map((meal) => [meal.time, meal.servings, meal.notes])).toEqual([
-      ['08:00', 2, 'Sin prisa'],
+      ['08:00', 3, 'Descripción: cremosa. Ingredientes: avena, manzana. Tiempo: 18 min.'],
       ['20:30', 4, 'Con ensalada']
     ]);
   });

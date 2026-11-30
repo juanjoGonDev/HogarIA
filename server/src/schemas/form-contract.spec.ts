@@ -109,6 +109,7 @@ import {
 } from './receipts.schema.js';
 import {
   aiFunctionProviderAssignmentSchema,
+  applyWeeklyPlanSchema,
   createAiConfigSchema,
   generateRecipeSchema,
   generateWeeklyPlanSchema,
@@ -1014,6 +1015,16 @@ const ROWS: Row[] = [
     name: 'generateWeeklyPlanSchema',
     schema: generateWeeklyPlanSchema,
     required: { startDate: '2026-03-09', endDate: '2026-03-15', goals: { type: 'balanced' } }
+  },
+  {
+    name: 'applyWeeklyPlanSchema',
+    schema: applyWeeklyPlanSchema,
+    required: {
+      startDate: '2026-03-09',
+      endDate: '2026-03-15',
+      goals: { type: 'balanced' },
+      plan: { days: [], shoppingList: [] }
+    }
   },
   { name: 'getRecommendationsSchema', schema: getRecommendationsSchema },
 

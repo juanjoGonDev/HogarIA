@@ -31,6 +31,8 @@ import { ModalComponent } from '../../shared/components/ui/modal/modal.component
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { GOAL_OPTIONS, TasteGoal, toggleTasteGoal } from '../../shared/models/taste-profile';
 import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
+import { PlanningNavigationService } from './planning-navigation';
+import { formatReplannedMealNotes } from './weekly-replan.util';
 
 interface ReplanDay {
   date: string;
@@ -65,13 +67,27 @@ interface ReplanDraft {
     <app-modal
       [isOpen]="true"
       [title]="'calendar.replan_title' | t"
-      size="xl"
-      [closable]="!isApplying()"
-      [closeOnOverlay]="!isApplying()"
+      [size]="fullPage ? 'full' : 'xl'"
+      [closable]="!isApplying() && !isGenerating()"
+      [closeOnOverlay]="!isApplying() && !isGenerating()"
       (onClose)="close()"
     >
       <div class="replan" data-test="calendar-replan-modal">
         <p class="cal-muted">{{ 'calendar.replan_intro' | t: { period: weekLabel() } }}</p>
+
+        <label class="replan__field replan__feedback">
+          <span>{{ 'calendar.planning.feedback' | t }}</span>
+          <textarea
+            name="replanFeedback"
+            rows="3"
+            maxlength="1000"
+            [(ngModel)]="feedback"
+            [disabled]="isGenerating() || isApplying()"
+            [placeholder]="'calendar.planning.feedback_hint' | t"
+            class="cal-input cal-input--area"
+            data-test="replan-feedback"
+          ></textarea>
+        </label>
 
         <app-ai-participants
           [members]="contextChanged() ? [] : (householdService.household()?.members ?? [])"
@@ -91,6 +107,7 @@ interface ReplanDraft {
               class="goal-option"
               [class.goal-option--selected]="goalTypes().includes(goal.value)"
               [attr.aria-pressed]="goalTypes().includes(goal.value)"
+              [disabled]="isGenerating() || isApplying()"
               [attr.data-test]="'replan-goal-' + goal.value"
               (click)="toggleGoal(goal.value)"
             >
@@ -464,6 +481,10 @@ interface ReplanDraft {
 export class CalendarReplanComponent implements OnInit, OnDestroy {
   @Input({ required: true }) weekStart!: string;
   @Input({ required: true }) weekEnd!: string;
+  @Input() initialSelectedIds: string[] = [];
+  @Input() initialFeedback = '';
+  @Input() navigationReturnUrl = '/calendar/planning/replan';
+  @Input() fullPage = false;
   @Output() closed = new EventEmitter<void>();
   @Output() applied = new EventEmitter<void>();
 
@@ -472,6 +493,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   private readonly ai = inject(AiService);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
+  private readonly navigation = inject(PlanningNavigationService);
   readonly goalOptions = GOAL_OPTIONS;
 
   readonly meals = signal<CalendarMeal[]>([]);
@@ -509,6 +531,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   readonly failed = signal(false);
   readonly contextChanged = signal(false);
   customInstructions = '';
+  feedback = '';
   caloriesTarget: number | null = null;
   private householdIdAtOpen: string | null = null;
   private lastContextRevision = this.householdService.contextRevision();
@@ -542,9 +565,14 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     this.goalTypes.set([...currentTypes] as TasteGoal[]);
     this.customInstructions = currentGoals?.customInstructions ?? '';
     this.caloriesTarget = currentGoals?.dailyCalories ?? null;
+    this.feedback = this.initialFeedback;
     this.loadSubscription = this.calendar.getMealsForRange(this.weekStart, this.weekEnd).subscribe({
       next: (meals) => {
         this.meals.set(meals);
+        const eligibleIds = new Set(meals.filter((meal) => !meal.completed).map((meal) => meal.id));
+        this.selectedIds.set(
+          this.initialSelectedIds.filter((id) => eligibleIds.has(id)).slice(0, 28)
+        );
         this.isLoadingMeals.set(false);
       },
       error: () => {
@@ -636,24 +664,24 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   }
 
   updateMembers(ids: string[]): void {
+    if (this.isGenerating() || this.isApplying()) return;
     this.selectedMemberIds.set([...ids]);
     this.resetCandidatePreview();
   }
   updateGuests(guests: AIGuestPreferences[]): void {
+    if (this.isGenerating() || this.isApplying()) return;
     this.guests.set(guests);
     this.resetCandidatePreview();
   }
 
   toggleGoal(goal: TasteGoal): void {
+    if (this.isGenerating() || this.isApplying()) return;
     this.goalTypes.set(toggleTasteGoal(this.goalTypes(), goal));
     this.resetCandidatePreview();
   }
 
   resetCandidatePreview(): void {
-    if (this.isGenerating()) {
-      this.generationSubscription?.unsubscribe();
-      this.isGenerating.set(false);
-    }
+    if (this.isGenerating() || this.isApplying()) return;
     if (this.drafts().length) this.drafts.set([]);
     this.failed.set(false);
   }
@@ -695,6 +723,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     this.failed.set(false);
     this.drafts.set([]);
     this.isGenerating.set(true);
+    this.navigation.begin(this.navigationReturnUrl);
     const selected = this.selectedMeals();
     const goals = {
       types: [...this.goalTypes()],
@@ -718,12 +747,14 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
           mealId: meal.id,
           householdMemberIds: [...this.selectedMemberIds()],
           guests,
-          goals
+          goals,
+          ...(this.feedback.trim() ? { feedback: this.feedback.trim() } : {})
         })
       )
     ).subscribe({
       next: (candidates) => {
         this.isGenerating.set(false);
+        this.navigation.finish();
         if (
           !this.contextIsCurrent() ||
           candidates.length !== selected.length ||
@@ -736,6 +767,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.isGenerating.set(false);
+        this.navigation.finish();
         this.failed.set(true);
       }
     });
@@ -746,14 +778,18 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     if (!this.contextIsCurrent()) return;
     const replacements = this.drafts().map((draft) => ({
       id: draft.id,
-      customMeal: draft.name.trim()
+      customMeal: draft.name.trim(),
+      notes: formatReplannedMealNotes(draft),
+      servings: draft.servings
     }));
     this.isApplying.set(true);
     this.failed.set(false);
+    this.navigation.begin(this.navigationReturnUrl);
     this.applicationSubscription?.unsubscribe();
     this.applicationSubscription = this.calendar.replaceSelectedMeals(replacements).subscribe({
       next: (applied) => {
         this.isApplying.set(false);
+        this.navigation.finish();
         this.applicationSubscription = undefined;
         if (!this.contextIsCurrent()) return;
         if (!applied) {
@@ -769,6 +805,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.isApplying.set(false);
+        this.navigation.finish();
         this.applicationSubscription = undefined;
         if (!this.contextIsCurrent()) return;
         this.failed.set(true);
@@ -777,7 +814,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   }
 
   close(): void {
-    if (this.isApplying()) return;
+    if (this.isApplying() || this.isGenerating()) return;
     this.generationSubscription?.unsubscribe();
     this.isGenerating.set(false);
     this.closed.emit();
@@ -795,6 +832,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   }
 
   private invalidateHouseholdContext(): void {
+    this.navigation.finish();
     this.contextChanged.set(true);
     this.failed.set(false);
     this.loadSubscription?.unsubscribe();

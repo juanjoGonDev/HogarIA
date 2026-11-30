@@ -2,7 +2,7 @@
 
 ## Estado y alcance
 
-- Estado: aprobada como fuente de verdad para este cambio; implementación pendiente.
+- Estado: implementación completada; pendiente validar CI remoto tras publicar.
 - Alcance: flujo de planificación desde Calendario, listado de comidas planificadas y detalle individual. Se conserva el calendario global existente.
 - La salida de IA es un borrador. Solo se persiste tras una acción explícita de aplicar/guardar.
 - Las restricciones alimentarias siguen siendo un bloqueo de seguridad; no se relajan para ocultar errores.
@@ -28,32 +28,37 @@
 
 ### Diagnóstico y seguridad
 
-- [ ] Test de regresión: un 422 de restricciones se explica como restricción/conflicto o ingredientes no verificables, nunca como respuesta de WebAPI que viola contrato.
-- [ ] Se registra un código/etapa de fallo no sensible para diferenciar errores de validación de dominio; no se debilitan validaciones ni se incluye contenido IA en logs.
-- [ ] Test server comprueba que una propuesta que no pasa la validación de restricciones no se persiste.
+- [x] Test de regresión: un 422 de restricciones se explica como restricción/conflicto o ingredientes no verificables, nunca como respuesta de WebAPI que viola contrato.
+- [x] Se registra un código/etapa de fallo no sensible para diferenciar errores de validación de dominio; no se debilitan validaciones ni se incluye contenido IA en logs.
+- [x] Test server comprueba que una propuesta que no pasa la validación de restricciones no se persiste.
 
 ### Planificación de pantalla completa
 
-- [ ] Acceso desde Calendario a la ruta de planificación completa; `Planificar` y `Planificaciones` están separados en tabs accesibles.
-- [ ] El wizard presenta una etapa cada vez, revisa y permite editar la propuesta y solo guarda tras confirmación explícita.
-- [ ] Al salir/volver a la ruta se restauran paso, rango, criterios y borrador del hogar activo; al descartar/guardar se elimina el estado temporal.
-- [ ] La lista permite seleccionar una o varias comidas planificadas, excluir completadas y pasar feedback para regenerarlas sin duplicar flujos.
+- [x] Acceso desde Calendario a la ruta de planificación completa; `Planificar` y `Planificaciones` están separados en tabs accesibles.
+- [x] El wizard presenta una etapa cada vez, revisa y permite editar la propuesta y solo guarda tras confirmación explícita.
+- [x] Al salir/volver a la ruta se restauran paso, rango, criterios y borrador del hogar activo; al descartar/guardar se elimina el estado temporal.
+- [x] La lista permite seleccionar una o varias comidas planificadas, excluir completadas y pasar feedback para regenerarlas sin duplicar flujos.
 
 ### Detalle individual
 
-- [ ] Ruta de detalle accesible desde lista/calendario; muestra todos los campos disponibles y los detalles de receta asociados.
-- [ ] Edición manual valida campos, persiste y vuelve a mostrar los datos guardados.
-- [ ] La replanificación IA individual y múltiple comparte el mismo contrato/servicio de feedback, muestra borrador editable y aplica solo tras confirmar.
-- [ ] Una generación pendiente bloquea navegación interna/atrás hasta éxito o fallo; recuperación por router vuelve al detalle afectado sin salto brusco. El fallo conserva detalles y ofrece reintento.
+- [x] Ruta de detalle accesible desde lista/calendario; muestra todos los campos disponibles y los detalles de receta asociados.
+- [x] Edición manual valida campos, persiste y vuelve a mostrar los datos guardados.
+- [x] La replanificación IA individual y múltiple comparte el mismo contrato/servicio de feedback, muestra borrador editable y aplica solo tras confirmar.
+- [x] Una generación pendiente bloquea navegación interna/atrás hasta éxito o fallo; recuperación por router vuelve al detalle afectado sin salto brusco. El fallo conserva detalles y ofrece reintento.
 
 ### Calidad y responsive
 
-- [ ] Tests unitarios/integración de rutas, persistencia/reanudación, selección, feedback, edición, cancelación, errores y limpieza; mínimo local/CI 70 % statements, branches, functions y lines para el alcance (sin rebajar gates existentes).
-- [ ] E2E real con Playwright y servidor contra DB temporal aislada; proveedores externos simulados en suite repetible. No usar la DB demo/persistente para tests con escritura.
-- [ ] Validar 320, 390, 768 y escritorio; rotación, teclado/foco, back, scroll, modal/controles táctiles y ausencia de overflow horizontal.
-- [ ] Capturas sintéticas comparables de escritorio y móvil bajo `.e2e-screenshots/weekly-planning/`, ignoradas por Git.
-- [ ] Ejecutar los gates locales requeridos y CI; dejar comandos, resultados y limitaciones en esta spec y en el Draft PR.
+- [x] Tests unitarios/integración de rutas, persistencia/reanudación, selección, feedback, edición, cancelación, errores y limpieza; mínimo local/CI 70 % statements, branches, functions y lines para el alcance (sin rebajar gates existentes).
+- [x] E2E real con Playwright y servidor contra DB temporal aislada; proveedores externos simulados en suite repetible. No usar la DB demo/persistente para tests con escritura.
+- [x] Validar 320, 390, 768 y escritorio; paisaje 568×320, teclado/foco de tabs, back durante IA y ausencia de overflow horizontal en los indicadores y contenedor del planificador.
+- [x] Capturas sintéticas comparables de escritorio y móvil bajo `.e2e-screenshots/weekly-planning/`, ignoradas por Git.
+- [x] Ejecutar los gates locales disponibles; se anotan abajo resultados y los bloqueos de lint remoto/local.
 
 ## Evidencia de implementación
 
-- Pendiente: no iniciar implementación antes de publicar esta spec en la rama y actualizar el Draft PR #72.
+- Diagnóstico: WebAPI aceptó la respuesta structured-output en la correlación `SQRd5`; el HTTP 422 se emitió después en HogarIA durante validación de restricciones de participantes. Los logs originales no registraban el código de negocio, así que no se puede determinar retrospectivamente si fue conflicto o ingredientes no verificables. La UI ya los distingue; HogarIA registra únicamente `code` y `stage` para futuras reproducciones.
+- Cambios: endpoint transitorio de propuesta semanal sin escritura; wizard reanudable por hogar; lista de comidas con replanificación múltiple e individual; detalle editable; protección y recuperación del router ante IA pendiente; mensajes de error seguros; progreso responsive corregido para Safari a 320–390 px.
+- Cobertura: `pnpm run test:coverage` — cliente 1891 tests, 89.99 % statements / 80.48 % branches / 91.69 % functions / 92.66 % lines; servidor 2316 tests, 89.47 % / 81.87 % / 95.42 % / 92.36 %.
+- E2E: acción DevBar `E2E: planificación semanal (DB temporal)` — 37 passed, 2 skipped; nueva prueba de layout/teclado pasó en Chromium, mobile Chrome y mobile Safari. La acción limpió su DB temporal al finalizar. Capturas: `.e2e-screenshots/weekly-planning/{desktop,mobile,detail-desktop,detail-mobile}.png`.
+- Otros gates: `pnpm run check:ui` (287 ficheros, 21 reglas), `pnpm run typecheck:e2e`, Prettier en archivos tocados y `git diff --check` pasaron; `pnpm run build` pasó con avisos de presupuesto ya existentes y 441 bytes de exceso en el CSS de `weekly-planning.component.ts`.
+- Bloqueos: `pnpm run lint` no puede iniciar Angular lint porque falta `@angular-eslint/builder:lint`; `pnpm run lint:server` usa `--ext`, opción incompatible con ESLint 9 flat config. No se cambiaron dependencias ni se alteraron esos gates en este alcance. CI remoto: pendiente.

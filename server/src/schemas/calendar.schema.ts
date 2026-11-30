@@ -110,7 +110,9 @@ export const replaceSelectedMealsSchema = z
         z
           .object({
             id: z.string().trim().min(1, 'Comida'),
-            customMeal: z.string().trim().min(1, 'Plato nuevo')
+            customMeal: z.string().trim().min(1, 'Plato nuevo'),
+            notes: formText(4000, 'Notas'),
+            servings: formNumber({ int: true, positive: true, max: 100 })
           })
           .strict()
       )

@@ -131,7 +131,7 @@ describe('persistWeeklyPlan', () => {
     // La IA no devuelve ids de receta: el plato se guarda escrito a mano, con
     // los ingredientes como nota para que se puedan revisar luego.
     expect(meals[0].custom_meal).toBe('Tostada con tomate');
-    expect(meals[0].notes).toBe('Ingredientes: pan, tomate');
+    expect(meals[0].notes).toBe('Ingredientes: pan, tomate\nTiempo estimado: 10 min.');
     // Un string suelto en lugar de objeto tambien vale
     expect(meals[3].custom_meal).toBe('Yogur con avena');
     expect(meals.every((meal) => meal.completed === 0)).toBe(true);

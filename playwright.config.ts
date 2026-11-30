@@ -48,6 +48,7 @@ export default defineConfig({
   outputDir,
   use: {
     baseURL: isolation.baseUrl,
+    testIdAttribute: 'data-test',
     // El idioma del navegador, fijado: con `language: 'auto'` la app mira `navigator.language`, y en CI eso
     // es `en-US`. Toda la suite esta escrita contra el espanol de la interfaz, asi que sin este ancla un
     // test verde en mi maquina es rojo en la suya —y al reves— sin que nadie haya tocado la app.

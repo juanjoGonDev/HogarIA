@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { defaultIfEmpty, Subscription } from 'rxjs';
+import { defaultIfEmpty } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CalendarService } from '../../core/services/calendar.service';
@@ -41,12 +41,7 @@ import {
   MEAL_TYPE_META
 } from '../../shared/models/calendar.model';
 import { clearTabParam, readTabParam, writeTabParam } from '../../core/utils/tab-url';
-import {
-  mealAnchors as anchorsFor,
-  mealTimeOf,
-  plannedMealTypes,
-  selectedMealTypes
-} from '../../core/meal-times';
+import { mealAnchors as anchorsFor, mealTimeOf } from '../../core/meal-times';
 import {
   addDays,
   addMonths,
@@ -70,8 +65,6 @@ import { PickerComponent, PickerOption } from '../../shared/components/ui/picker
 import { CheckboxComponent } from '../../shared/components/ui/checkbox/checkbox.component';
 import { CalendarHouseholdEventsComponent } from './calendar-household-events.component';
 import { HouseholdService } from '../../core/services/household.service';
-import { AiService } from '../../core/services/ai.service';
-import { PantryService } from '../../core/services/pantry.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ModulesService } from '../../core/services/modules.service';
 import {
@@ -87,16 +80,10 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { I18nService } from '../../core/services/i18n.service';
 import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
 import { dateLocale } from '../../core/time';
-import type {
-  AIGuestPreferences,
-  AIReplacementCandidate
-} from '../../shared/models/ai-config.model';
 import { calendarViewDates, calendarViewRange, shiftCalendarAnchor } from './calendar-view.util';
 import { CalendarMiniMonthComponent } from './calendar-mini-month.component';
 import { CalendarYearComponent } from './calendar-year.component';
 import { CalendarAgendaViewComponent } from './calendar-agenda-view.component';
-import { AiParticipantsComponent } from '../../shared/components/ai-participants.component';
-import { CalendarReplanComponent } from './calendar-replan.component';
 import { CalendarMealCompletionComponent } from './calendar-meal-completion.component';
 import { CalendarMealConsumptionComponent } from './calendar-meal-consumption.component';
 
@@ -163,8 +150,6 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
     CalendarMiniMonthComponent,
     CalendarYearComponent,
     CalendarAgendaViewComponent,
-    AiParticipantsComponent,
-    CalendarReplanComponent,
     CalendarMealCompletionComponent,
     CalendarMealConsumptionComponent
   ],
@@ -1021,83 +1006,19 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
             <button
               type="button"
               class="cal-btn"
-              data-test="open-meal-replacement"
-              [attr.aria-expanded]="replacementOpen()"
-              (click)="toggleReplacementForm()"
+              data-test="open-meal-replan"
+              (click)="openMealReplan()"
             >
-              {{
-                (replacementOpen() ? 'calendar.replacement_close' : 'calendar.replacement_open') | t
-              }}
+              {{ 'calendar.planning.detail.replan' | t }}
             </button>
-
-            <div
-              *ngIf="replacementOpen()"
-              class="meal-replacement__form"
-              data-test="replacement-guest-form"
+            <button
+              type="button"
+              class="cal-btn"
+              data-test="open-meal-details"
+              (click)="openPlanningDetail()"
             >
-              <p class="cal-muted">{{ 'calendar.replacement_privacy' | t }}</p>
-              <app-ai-participants
-                *ngIf="replacementParticipantsReady(); else replacementParticipantsLoading"
-                [members]="replacementMembers()"
-                [selectedMemberIds]="replacementMemberIds()"
-                [guests]="replacementGuests()"
-                (selectedMemberIdsChange)="updateReplacementMembers($event)"
-                (guestsChange)="updateReplacementGuests($event)"
-              />
-              <ng-template #replacementParticipantsLoading>
-                <p class="cal-muted" role="status">
-                  {{ 'calendar.replacement_loading_participants' | t }}
-                </p>
-              </ng-template>
-              <div class="meal-form__actions">
-                <span class="meal-form__grow"></span>
-                <button
-                  type="button"
-                  class="cal-btn cal-btn--primary"
-                  data-test="request-meal-replacement"
-                  [disabled]="isReplacingMeal() || !replacementParticipantsReady()"
-                  (click)="requestMealReplacement()"
-                >
-                  {{
-                    isReplacingMeal()
-                      ? ('calendar.replacement_generating' | t)
-                      : ('calendar.replacement_generate' | t)
-                  }}
-                </button>
-              </div>
-              <p *ngIf="replacementFailed()" class="meal-form__error" role="alert">
-                {{ 'calendar.replacement_failed' | t }}
-              </p>
-              <section
-                *ngIf="replacementCandidate() as candidate"
-                class="meal-replacement__candidate"
-                data-test="replacement-candidate"
-                aria-live="polite"
-              >
-                <h3>{{ candidate.name }}</h3>
-                <p>{{ candidate.description }}</p>
-                <p class="cal-muted">
-                  {{
-                    'calendar.replacement_candidate_details'
-                      | t
-                        : {
-                            ingredients: candidate.ingredients.join(', '),
-                            time: candidate.estimatedTime,
-                            servings: candidate.servings
-                          }
-                  }}
-                </p>
-                <p class="cal-muted">{{ 'calendar.replacement_verify_labels' | t }}</p>
-                <button
-                  type="button"
-                  class="cal-btn cal-btn--primary"
-                  data-test="apply-meal-replacement"
-                  (click)="applyMealReplacement()"
-                >
-                  {{ 'calendar.replacement_apply' | t }}
-                </button>
-              </section>
-            </div>
+              {{ 'calendar.planning.details' | t }}
+            </button>
           </section>
 
           <div class="meal-form__actions meal-edit-actions">
@@ -1232,148 +1153,6 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
           </div>
         </div>
       </app-modal>
-
-      <!-- ══ Planificar con IA ══ -->
-      <app-modal
-        [isOpen]="isGenerateModalOpen()"
-        [title]="'calendar.planificar_con_ia' | t"
-        size="md"
-        (onClose)="closeGenerateModal()"
-      >
-        <div class="generate-form">
-          <p class="cal-muted">
-            {{ 'calendar.gen_intro' | t: { period: planWeekLabel() } }}
-          </p>
-          @if (caducanPronto().length > 0) {
-            <p class="cal-muted cal-caduca" data-test="gen-caducidades">
-              {{ 'calendar.caducan_pronto' | t: { productos: caducanPronto().join(', ') } }}
-            </p>
-          }
-
-          <app-ai-participants
-            [members]="householdService.household()?.members ?? []"
-            [selectedMemberIds]="generateMemberIds()"
-            (selectedMemberIdsChange)="generateMemberIds.set($event)"
-            [guests]="generateGuests()"
-            (guestsChange)="generateGuests.set($event)"
-          />
-          <p class="cal-hint" data-test="generate-participant-servings">
-            {{ 'ai_participants.servings' | t: { number: generateServings() } }}
-          </p>
-
-          <fieldset class="meal-form__field" data-test="gen-goals">
-            <legend class="meal-form__label">{{ 'calendar.objetivo' | t }}</legend>
-            <p class="cal-hint">{{ 'calendar.sirven_de_punto_de' | t }}</p>
-            <div class="goals-form__options">
-              <button
-                *ngFor="let goal of goalOptions"
-                type="button"
-                class="goal-option"
-                [class.goal-option--selected]="generateOptions.goalTypes.includes(goal.value)"
-                [attr.aria-pressed]="generateOptions.goalTypes.includes(goal.value)"
-                [attr.data-test]="'generate-goal-' + goal.value"
-                (click)="toggleGenerateGoal(goal.value)"
-              >
-                <span class="goal-option__icon" aria-hidden="true">
-                  <app-icon [name]="goal.icon" [size]="18" [label]="null" />
-                </span>
-                <span class="goal-option__label">{{ goal.labelKey | t }}</span>
-              </button>
-            </div>
-          </fieldset>
-
-          <fieldset class="meal-form__field" data-test="gen-meals">
-            <legend class="meal-form__label">{{ 'calendar.que_comidas_quieres_en' | t }}</legend>
-            <!-- Cuatro casillas, no un desplegable de multi-seleccion: «quitar la merienda» es un click,
-                 y ver las cuatro con lo que esta marcado es lo que evita pedir un dia a medias sin
-                 querer. Ninguna marcada = el dia entero, y eso se dice aqui, no en un 400. -->
-            <div class="goals-form__options">
-              <app-checkbox
-                *ngFor="let meal of mealTypesForPicker(); trackBy: trackMeal"
-                [attr.data-test]="'gen-meal-' + meal"
-                [label]="mealLabel(meal)"
-                [checked]="generateOptions.mealTypes[meal]"
-                (checkedChange)="toggleGenerateMeal(meal, $event)"
-              />
-            </div>
-            <span class="cal-hint">
-              {{ 'calendar.solo_se_pediran_y' | t }}
-            </span>
-            <!-- Que la IA no ofrezca una comida no puede parecer un olvido: se dice cual esta bloqueada
-                 y donde se cambia, aqui mismo, que es donde se echo de menos. -->
-            <span class="cal-hint" *ngIf="blockedMeals().length > 0" data-test="gen-blocked-line">
-              {{ 'calendar.bloqueadas_en_preferencias' | t: { comidas: blockedMealsLabel() } }}
-            </span>
-          </fieldset>
-
-          <div class="meal-form__field" *ngIf="generateOptions.goalTypes.includes('custom')">
-            <label for="gen-custom">{{ 'calendar.describe_tu_objetivo' | t }}</label>
-            <textarea
-              id="gen-custom"
-              name="customDescription"
-              rows="4"
-              [(ngModel)]="generateOptions.customDescription"
-              [placeholder]="'calendar.ej_cenas_ligeras_y' | t"
-              class="cal-input cal-input--area"
-            ></textarea>
-            <span class="cal-hint">
-              {{ 'calendar.cuanto_mas_concreto_mejor' | t }}
-            </span>
-          </div>
-
-          <div class="meal-form__field meal-form__field--sm">
-            <label for="gen-calories">{{ 'calendar.calorias_diarias_opcional' | t }}</label>
-            <input
-              id="gen-calories"
-              type="number"
-              min="800"
-              max="6000"
-              step="50"
-              [(ngModel)]="generateOptions.calories"
-              class="cal-input"
-            />
-          </div>
-
-          <div class="meal-form__actions">
-            <span class="meal-form__grow"></span>
-            <!-- Un boton apagado sin motivo es una app que no explica: el mensaje vive junto al boton. -->
-            <span
-              class="cal-hint"
-              *ngIf="mealTypesForPicker().length === 0"
-              data-test="gen-blocked-all"
-            >
-              {{ 'calendar.nada_que_planificar' | t }}
-            </span>
-            <button type="button" class="cal-btn" (click)="closeGenerateModal()">
-              {{ 'common.cancel' | t }}
-            </button>
-            <button
-              type="button"
-              class="cal-btn cal-btn--primary"
-              [class.cal-btn--loading]="isGenerating()"
-              [attr.aria-busy]="isGenerating() ? 'true' : null"
-              [attr.aria-label]="isGenerating() ? ('calendar.generating' | t) : null"
-              [disabled]="
-                isGenerating() || mealTypesForPicker().length === 0 || !generateGoalsReady()
-              "
-              (click)="generateWeeklyPlan()"
-            >
-              <span [class.cal-btn__loading-label--hidden]="isGenerating()">
-                {{ 'calendar.generate_plan' | t }}
-              </span>
-              <span class="cal-spinner" *ngIf="isGenerating()" aria-hidden="true"></span>
-            </button>
-          </div>
-        </div>
-      </app-modal>
-
-      <app-calendar-replan
-        *ngIf="isReplanModalOpen()"
-        [weekStart]="replanWeek().start"
-        [weekEnd]="replanWeek().end"
-        (closed)="closeReplanModal()"
-        (applied)="onReplanApplied()"
-      />
     </div>
   `,
   styles: [
@@ -1396,31 +1175,10 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
       }
 
       .meal-replacement {
-        display: grid;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         gap: var(--space-3);
-      }
-
-      .meal-replacement__form,
-      .meal-replacement__candidate {
-        display: grid;
-        gap: var(--space-3);
-      }
-
-      .meal-replacement > .cal-btn,
-      .meal-replacement__candidate > .cal-btn {
-        justify-self: start;
-      }
-
-      .meal-replacement__candidate h3,
-      .meal-replacement__candidate p {
-        margin: 0;
-      }
-
-      .meal-replacement__candidate {
-        padding: var(--space-3);
-        border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
-        background: var(--bg-tertiary);
       }
     `
   ]
@@ -1442,10 +1200,7 @@ export class CalendarComponent implements OnInit {
   private readonly injector = inject(Injector);
   @ViewChild('mealDeletionAlert') private mealDeletionAlert?: ElementRef<HTMLElement>;
   readonly householdService = inject(HouseholdService);
-  private readonly pantryService = inject(PantryService);
   private readonly modules = inject(ModulesService);
-  private readonly aiService = inject(AiService);
-  private replacementSubscription?: Subscription;
 
   /**
    * Si la cuenta tiene encendida «Comidas y recetas». No manda sobre la ruta —la agenda es de la
@@ -1518,81 +1273,9 @@ export class CalendarComponent implements OnInit {
     }
   });
   readonly mealDeletionFailed = signal(false);
-  readonly replacementOpen = signal(false);
-  readonly isReplacingMeal = signal(false);
-  readonly replacementFailed = signal(false);
-  readonly replacementCandidate = signal<AIReplacementCandidate | null>(null);
-  readonly replacementGuests = signal<AIGuestPreferences[]>([]);
-  readonly replacementMemberIds = signal<string[]>([]);
-  readonly replacementParticipantsReady = computed(() => {
-    if (this.householdService.isLoading() || this.householdService.membershipsLoading())
-      return false;
-    const activeId = this.householdService.activeHouseholdId();
-    const household = this.householdService.household();
-    return activeId ? household?.id === activeId : household === null;
-  });
-  readonly replacementMembers = computed(() => {
-    const activeId = this.householdService.activeHouseholdId();
-    const household = this.householdService.household();
-    return household?.id === activeId ? household.members.filter((member) => member.isActive) : [];
-  });
-  private readonly replacementObservedHouseholdId = signal<string | null | undefined>(undefined);
-  private readonly replacementInitializedHouseholdId = signal<string | null | undefined>(undefined);
-  private readonly replacementCandidateContext = signal<{
-    householdId: string | null;
-    revision: number;
-  } | null>(null);
-  private readonly syncReplacementHouseholdParticipants = effect(() => {
-    if (!this.replacementOpen()) return;
-    const activeId = this.householdService.activeHouseholdId();
-    if (this.replacementObservedHouseholdId() !== activeId) {
-      this.replacementObservedHouseholdId.set(activeId);
-      this.replacementInitializedHouseholdId.set(undefined);
-      this.replacementMemberIds.set([]);
-      this.replacementGuests.set([]);
-      this.replacementCandidate.set(null);
-      this.replacementCandidateContext.set(null);
-      this.replacementSubscription?.unsubscribe();
-      this.replacementSubscription = undefined;
-      this.isReplacingMeal.set(false);
-      this.replacementFailed.set(false);
-    }
-    if (!this.replacementParticipantsReady()) return;
-    if (this.replacementInitializedHouseholdId() === activeId) return;
-    this.replacementInitializedHouseholdId.set(activeId);
-    this.replacementMemberIds.set(this.replacementMembers().map((member) => member.id));
-    this.replacementGuests.set([]);
-  });
   readonly isGoalsModalOpen = signal(false);
   readonly isSavingGoals = signal(false);
   readonly goalsSaveError = signal(false);
-  readonly isGenerateModalOpen = signal(false);
-  readonly isGenerating = signal(false);
-  readonly isReplanModalOpen = signal(false);
-  readonly replanWeek = computed(() => {
-    const start = startOfWeek(this.anchor());
-    return { start: toISODate(start), end: toISODate(addDays(start, 6)) };
-  });
-  readonly generateMemberIds = signal<string[]>([]);
-  readonly generateGuests = signal<AIGuestPreferences[]>([]);
-  readonly generateServings = computed(() => {
-    const count = this.generateMemberIds().length + this.generateGuests().length;
-    if (this.householdService.household()) return count || 2;
-    return Math.max(2, count + 1);
-  });
-  private readonly generateContextHouseholdId = signal<string | null | undefined>(undefined);
-  private readonly syncGenerateHouseholdParticipants = effect(() => {
-    if (!this.isGenerateModalOpen()) return;
-    const householdId = this.householdService.activeHouseholdId();
-    const household = this.householdService.household();
-    if (householdId && household?.id !== householdId) return;
-    if (this.generateContextHouseholdId() === householdId) return;
-    this.generateContextHouseholdId.set(householdId);
-    this.generateMemberIds.set(
-      household?.members.filter((member) => member.isActive).map((member) => member.id) ?? []
-    );
-    this.generateGuests.set([]);
-  });
   /** Pestaña del modal de comida: `?mealTab=recipe` mientras está abierto. */
   readonly mealTab = signal<'custom' | 'recipe'>('custom');
   readonly selectedGoal = signal<GoalType | null>(null);
@@ -1603,47 +1286,7 @@ export class CalendarComponent implements OnInit {
     dailyCalories: 2000,
     customInstructions: ''
   };
-  generateOptions = {
-    goalTypes: ['balanced'] as TasteGoal[],
-    calories: 2000,
-    customDescription: '',
-    /**
-     * Que comidas se piden en el plan. Un mapa por clave, no una lista: lo que la plantilla pinta son
-     * cuatro casillas y una lista obligaria a reconstruirla en cada click (y a perder el orden del dia).
-     */
-    mealTypes: { breakfast: true, lunch: true, snack: true, dinner: true } as Record<
-      MealType,
-      boolean
-    >
-  };
   readonly goalOptions = GOAL_OPTIONS;
-  /**
-   * Que comidas se pueden pedir (12t-T): las cuatro menos las bloqueadas en Preferencias.
-   *
-   * Es un `computed` sobre el signal del service, no una constante: si alguien desbloquea la merienda
-   * en otra pestana, el dialog cambia solo. Y no ofrece lo bloqueado —no lo muestra desmarcado— porque
-   * «no te lo ofrezco» y «te lo ofrezco apagado» son dos mensajes distintos, y el primero es el que la
-   * casa eligio.
-   */
-  readonly allowedMeals = computed(() => plannedMealTypes(this.tasteService.mealPlan()));
-  readonly blockedMeals = computed(() =>
-    MEAL_ORDER.filter((type) => !this.allowedMeals().includes(type))
-  );
-
-  /**
-   * ## 12ak: lo que caduca en 7 dias o menos, en orden de prisa, para avisar en el modal de
-   * planificacion. La IA ya recibe el bloque completo en su prompt (servidor); esto es lo que
-   * el usuario ve de eso: transparencia, no magia.
-   */
-  readonly caducanPronto = computed(() =>
-    this.pantryService
-      .caducidades()
-      .filter((fila) => fila.daysLeft !== null && fila.daysLeft <= 7)
-      .slice(0, 5)
-      .map((fila) => fila.name)
-  );
-  /** Lo que recorre la plantilla del dialogo de IA: el orden del dia, sin las bloqueadas. */
-  readonly mealTypesForPicker = this.allowedMeals;
   /** Color y demas meta de cada comida (la plantilla no puede importar el modelo por su cuenta). */
   readonly mealMeta = MEAL_TYPE_META;
 
@@ -2080,7 +1723,6 @@ export class CalendarComponent implements OnInit {
     if (
       this.isMealModalOpen() ||
       this.isGoalsModalOpen() ||
-      this.isGenerateModalOpen() ||
       this.isEventModalOpen() ||
       this.selectedSharedMeal() !== null
     )
@@ -2148,7 +1790,6 @@ export class CalendarComponent implements OnInit {
   }
 
   openAddModal(date: string, mealType: MealType, time?: string): void {
-    this.resetReplacementState();
     this.mealDeletionFailed.set(false);
     this.draft = emptyDraft(date, mealType);
     this.draft.servings = this.householdService.defaultServings();
@@ -2170,7 +1811,6 @@ export class CalendarComponent implements OnInit {
       this.openSharedMealConsumption(meal);
       return;
     }
-    this.resetReplacementState();
     this.mealDeletionFailed.set(false);
     this.draft = {
       id: meal.id,
@@ -2215,148 +1855,26 @@ export class CalendarComponent implements OnInit {
     this.selectedSharedMealHouseholdId.set(null);
   }
 
-  toggleReplacementForm(): void {
-    const opening = !this.replacementOpen();
-    if (opening) this.householdService.ensureHousehold();
-    this.replacementOpen.set(opening);
-    this.replacementFailed.set(false);
-    this.replacementCandidate.set(null);
-    this.replacementCandidateContext.set(null);
-    if (opening && this.replacementParticipantsReady()) {
-      const activeId = this.householdService.activeHouseholdId();
-      this.replacementObservedHouseholdId.set(activeId);
-      this.replacementInitializedHouseholdId.set(activeId);
-      this.replacementMemberIds.set(this.replacementMembers().map((member) => member.id));
-      this.replacementGuests.set([]);
-    }
-    if (!opening) {
-      this.replacementGuests.set([]);
-      this.replacementMemberIds.set([]);
-      this.replacementObservedHouseholdId.set(undefined);
-      this.replacementInitializedHouseholdId.set(undefined);
-    }
-  }
-
-  updateReplacementMembers(memberIds: string[]): void {
-    const allowedIds = new Set(this.replacementMembers().map((member) => member.id));
-    this.replacementMemberIds.set([...new Set(memberIds)].filter((id) => allowedIds.has(id)));
-  }
-
-  updateReplacementGuests(guests: AIGuestPreferences[]): void {
-    this.replacementGuests.set(
-      guests.slice(0, 8).map((guest) => ({
-        allergies: [...guest.allergies],
-        intolerances: [...guest.intolerances],
-        diets: [...guest.diets],
-        likes: [...guest.likes],
-        dislikes: [...guest.dislikes],
-        notes: guest.notes
-      }))
-    );
-  }
-
-  requestMealReplacement(): void {
+  openMealReplan(): void {
     const mealId = this.draft.id;
-    if (!mealId || this.isReplacingMeal()) return;
-    if (!this.replacementParticipantsReady()) {
-      this.replacementFailed.set(true);
-      return;
-    }
-    const householdId = this.householdService.activeHouseholdId();
-    const contextRevision = this.householdService.contextRevision();
-    const allowedIds = new Set(this.replacementMembers().map((member) => member.id));
-    const householdMemberIds = this.replacementMemberIds().filter((id) => allowedIds.has(id));
-    const guests = this.replacementGuests().map((guest) => ({
-      allergies: this.normalizeGuestValues(guest.allergies),
-      intolerances: this.normalizeGuestValues(guest.intolerances),
-      diets: this.normalizeGuestValues(guest.diets),
-      likes: this.normalizeGuestValues(guest.likes),
-      dislikes: this.normalizeGuestValues(guest.dislikes),
-      notes: guest.notes.replace(/\s+/g, ' ').trim()
-    }));
-    this.replacementSubscription?.unsubscribe();
-    this.replacementFailed.set(false);
-    this.replacementCandidate.set(null);
-    this.replacementCandidateContext.set(null);
-    this.isReplacingMeal.set(true);
-    this.replacementSubscription = this.aiService
-      .replaceMeal({ mealId, householdMemberIds, guests })
-      .subscribe({
-        next: (candidate) => {
-          this.isReplacingMeal.set(false);
-          this.replacementSubscription = undefined;
-          if (!this.replacementContextMatches(householdId, contextRevision)) return;
-          if (!candidate) {
-            this.replacementFailed.set(true);
-            return;
-          }
-          this.replacementCandidate.set(candidate);
-          this.replacementCandidateContext.set({ householdId, revision: contextRevision });
-        },
-        error: () => {
-          this.isReplacingMeal.set(false);
-          this.replacementSubscription = undefined;
-          if (this.replacementContextMatches(householdId, contextRevision)) {
-            this.replacementFailed.set(true);
-          }
-        }
-      });
+    if (!mealId) return;
+    const monday = startOfWeek(parseISODate(this.draft.date) ?? this.anchor());
+    const startDate = toISODate(monday);
+    const endDate = toISODate(addDays(monday, 6));
+    void this.router.navigate(['/calendar/planning/replan'], {
+      queryParams: {
+        startDate,
+        endDate,
+        mealIds: mealId,
+        returnUrl: `/calendar/planning/meals/${encodeURIComponent(mealId)}`
+      }
+    });
   }
 
-  applyMealReplacement(): void {
+  openPlanningDetail(): void {
     const mealId = this.draft.id;
-    const candidate = this.replacementCandidate();
-    const context = this.replacementCandidateContext();
-    if (!mealId || !candidate || !context) return;
-    if (!this.replacementContextMatches(context.householdId, context.revision)) {
-      this.replacementCandidate.set(null);
-      this.replacementCandidateContext.set(null);
-      this.replacementFailed.set(true);
-      return;
-    }
-    this.calendarService
-      .updateMeal(mealId, { recipeId: null, customMeal: candidate.name } as never)
-      .subscribe((saved) => {
-        if (!this.replacementContextMatches(context.householdId, context.revision)) return;
-        if (!saved) {
-          this.replacementFailed.set(true);
-          return;
-        }
-        this.toastService.success(this.i18n.t('calendar.replacement_applied'), candidate.name);
-        this.closeMealModal();
-      });
-  }
-
-  private resetReplacementState(): void {
-    this.replacementSubscription?.unsubscribe();
-    this.replacementSubscription = undefined;
-    this.replacementOpen.set(false);
-    this.isReplacingMeal.set(false);
-    this.replacementFailed.set(false);
-    this.replacementCandidate.set(null);
-    this.replacementGuests.set([]);
-    this.replacementMemberIds.set([]);
-    this.replacementObservedHouseholdId.set(undefined);
-    this.replacementInitializedHouseholdId.set(undefined);
-    this.replacementCandidateContext.set(null);
-  }
-
-  private replacementContextMatches(householdId: string | null, revision: number): boolean {
-    return (
-      this.replacementParticipantsReady() &&
-      this.householdService.activeHouseholdId() === householdId &&
-      this.householdService.contextRevision() === revision
-    );
-  }
-
-  private normalizeGuestValues(values: string[]): string[] {
-    const unique = new Map<string, string>();
-    for (const raw of values) {
-      const value = raw.replace(/\s+/g, ' ').trim();
-      const key = value.toLocaleLowerCase();
-      if (value && !unique.has(key)) unique.set(key, value);
-    }
-    return [...unique.values()].slice(0, 20);
+    if (!mealId) return;
+    void this.router.navigate(['/calendar/planning/meals', mealId]);
   }
 
   /** Cambia de pestaña y lo deja reflejado en la URL. */
@@ -2367,7 +1885,6 @@ export class CalendarComponent implements OnInit {
 
   closeMealModal(): void {
     this.mealDeletionFailed.set(false);
-    this.resetReplacementState();
     this.isMealModalOpen.set(false);
     // El modal ya no está: la pestaña deja de tener sentido en la URL.
     clearTabParam(this.router, this.route, 'mealTab');
@@ -2559,197 +2076,19 @@ export class CalendarComponent implements OnInit {
 
   /* ────────────────────────── Plan con IA ────────────────────────── */
 
-  private tasteGoalApplied = false;
-
   openReplanModal(): void {
     this.householdService.ensureHousehold();
-    this.isReplanModalOpen.set(true);
-  }
-
-  closeReplanModal(): void {
-    this.isReplanModalOpen.set(false);
-  }
-
-  onReplanApplied(): void {
-    this.isReplanModalOpen.set(false);
-    this.reload();
+    const start = toISODate(startOfWeek(this.anchor()));
+    void this.router.navigate(['/calendar/planning'], {
+      queryParams: { tab: 'list', startDate: start }
+    });
   }
 
   openGenerateModal(): void {
-    // ## 12ak: al planificar se mira lo que caduca. La peticion es barata (una lectura) y sin
-    // ella el aviso del modal no apareceria nunca: la despensa no se pasa por aqui por defecto.
-    this.pantryService.loadCaducidades();
-    // Las casillas arrancan de lo que la casa dejo abierto: si la cena esta bloqueada esa casilla no
-    // existe, y las demas vuelven a estar marcadas (no guardan la eleccion de la semana pasada).
-    const permitidas = this.allowedMeals();
-    for (const type of MEAL_ORDER) {
-      this.generateOptions.mealTypes[type] = permitidas.includes(type);
-    }
-    this.generateContextHouseholdId.set(undefined);
-    this.generateMemberIds.set([]);
-    this.generateGuests.set([]);
-    this.isGenerateModalOpen.set(true);
-    this.applyTasteGoal();
-  }
-
-  /** Case (o descase) una comida del plan pedido. */
-  toggleGenerateMeal(mealType: MealType, checked: boolean): void {
-    this.generateOptions.mealTypes[mealType] = checked;
-  }
-
-  /**
-   * Lo que se manda: las comidas marcadas, en el orden del dia. Si no se ha marcado ninguna se manda el
-   * dia completo (ver `selectedMealTypes`), pero el «dia completo» de esta casa son **las permitidas**:
-   * filtrar despues y no antes es lo que evita que «no marque nada» acabe planificando lo bloqueado.
-   */
-  get generateMealTypes(): MealType[] {
-    const flags = this.generateOptions.mealTypes;
-    const permitidas = this.allowedMeals();
-    const marcadas = permitidas.filter((type) => flags[type]);
-    return selectedMealTypes(marcadas.length > 0 ? marcadas : permitidas);
-  }
-
-  /** Los nombres de las comidas bloqueadas, para la linea que dice por que no estan ahi. */
-  blockedMealsLabel(): string {
-    const nombres = this.blockedMeals().map((type) => this.mealLabel(type));
-    if (nombres.length < 2) return nombres[0] ?? '';
-    return nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1];
-  }
-
-  trackMeal(_index: number, meal: MealType): MealType {
-    return meal;
-  }
-
-  /**
-   * El objetivo de la configuración inicial es el punto de partida del plan.
-   * Si el perfil aún no ha llegado, se aplica cuando llegue (mientras el
-   * select siga sin tocar): una semana concreta puede usar otro objetivo, y
-   * eso manda sobre lo guardado.
-   */
-  private applyTasteGoal(): void {
-    if (this.tasteGoalApplied) return;
-
-    if (!this.tasteService.isLoaded()) {
-      this.tasteService
-        .load()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: () => this.applyTasteGoal(),
-          error: () => undefined
-        });
-      return;
-    }
-
-    const { goals, goalNotes } = this.tasteService.taste();
-    if (
-      this.generateOptions.goalTypes.length !== 1 ||
-      this.generateOptions.goalTypes[0] !== 'balanced'
-    )
-      return;
-    this.tasteGoalApplied = true;
-    this.generateOptions.goalTypes = [...(goals.length ? goals : (['balanced'] as TasteGoal[]))];
-    if (
-      this.generateOptions.goalTypes.includes('custom') &&
-      !this.generateOptions.customDescription
-    ) {
-      this.generateOptions.customDescription = goalNotes;
-    }
-  }
-
-  closeGenerateModal(): void {
-    this.isGenerateModalOpen.set(false);
-    this.generateMemberIds.set([]);
-    this.generateGuests.set([]);
-    this.generateContextHouseholdId.set(undefined);
-  }
-
-  toggleGenerateGoal(goal: TasteGoal): void {
-    this.generateOptions.goalTypes = toggleTasteGoal(this.generateOptions.goalTypes, goal);
-  }
-
-  generateGoalsReady(): boolean {
-    return (
-      this.generateOptions.goalTypes.length > 0 &&
-      (!this.generateOptions.goalTypes.includes('custom') ||
-        this.generateOptions.customDescription.trim().length > 0)
-    );
-  }
-
-  generateWeeklyPlan(): void {
-    // El boton ya esta apagado en ese caso; esto es por si el bloqueo llego mientras el dialog estaba
-    // abierto (la otra pestana, otro aparato). Nunca se manda una peticion que el server va a tirar.
-    if (this.allowedMeals().length === 0 || !this.generateGoalsReady()) return;
-    this.isGenerating.set(true);
-
-    // La IA planifica la semana del día ancla, vea lo que se vea.
-    const start = startOfWeek(this.anchor());
-    const end = addDays(start, 6);
-
-    const goals: { types: string[]; caloriesTarget?: number; customInstructions?: string } = {
-      types: [...this.generateOptions.goalTypes]
-    };
-    const calories = Number(this.generateOptions.calories);
-    if (calories > 0) goals.caloriesTarget = calories;
-    if (
-      this.generateOptions.goalTypes.includes('custom') &&
-      this.generateOptions.customDescription.trim()
-    ) {
-      goals.customInstructions = this.generateOptions.customDescription.trim();
-    }
-
-    this.calendarService
-      .generateWithAi({
-        startDate: toISODate(start),
-        endDate: toISODate(end),
-        goals,
-        mealTypes: this.generateMealTypes,
-        householdMemberIds: this.generateMemberIds(),
-        guests: this.generateGuests()
-      })
-      .subscribe({
-        next: (data) => {
-          this.isGenerating.set(false);
-          const saved = data?.saved;
-          if (!saved) {
-            this.toastService.error(
-              this.i18n.t('ui.error'),
-              this.i18n.t('calendar.la_ia_no_devolvio')
-            );
-            return;
-          }
-          this.reload();
-          this.closeGenerateModal();
-          this.toastService.success(
-            this.i18n.t('calendar.plan_guardado'),
-            saved.created
-              ? this.i18n.t(
-                  saved.created === 1
-                    ? 'calendar.comidas_generadas_uno'
-                    : 'calendar.comidas_generadas_varios',
-                  { n: saved.created }
-                ) + this.huecosYaOcupados(saved.skipped)
-              : this.i18n.t('calendar.la_semana_ya_estaba')
-          );
-        },
-        error: (err) => {
-          this.isGenerating.set(false);
-          if (err?.original?.error?.code === 'MEAL_PLAN_ALL_BLOCKED') {
-            // El server dijo «no hay nada que planificar» porque las comidas se bloquearon mientras
-            // tanto: se refresca el estado para que el dialog se pinte con la verdad, y el aviso sale
-            // del diccionario en vez de la frase que escribio el server.
-            this.tasteService.load().subscribe({ error: () => undefined });
-            this.toastService.warning(
-              this.i18n.t('calendar.no_se_pudo_generar'),
-              this.i18n.t('calendar.bloqueo_a_medio')
-            );
-            return;
-          }
-          this.toastService.error(
-            this.i18n.t('ui.error'),
-            this.i18n.t('calendar.no_se_pudo_generar')
-          );
-        }
-      });
+    const start = toISODate(startOfWeek(this.anchor()));
+    void this.router.navigate(['/calendar/planning'], {
+      queryParams: { tab: 'plan', startDate: start }
+    });
   }
   // ----------------------------------------------- eventos de la casa (§8f)
 

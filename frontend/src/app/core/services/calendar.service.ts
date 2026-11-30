@@ -33,6 +33,7 @@ interface MealRow {
   completed: number | boolean | null;
   isShared?: number | boolean;
   participantIds?: string[];
+  recipe_snapshot?: unknown;
 }
 
 interface RangeResponse {
@@ -43,6 +44,24 @@ interface RangeResponse {
     meals: MealRow[];
     tasks: HouseholdTaskRow[];
   } | null;
+}
+
+export interface WeeklyPlanGenerationParams {
+  startDate: string;
+  endDate: string;
+  goals: {
+    types?: string[];
+    type?: string;
+    caloriesTarget?: number;
+    customInstructions?: string;
+  };
+  mealTypes?: string[];
+  householdMemberIds?: string[];
+  guests?: AIGuestPreferences[];
+}
+
+export interface WeeklyPlanApplicationParams extends WeeklyPlanGenerationParams {
+  plan: unknown;
 }
 
 interface HouseholdTaskRow {
@@ -64,6 +83,14 @@ export interface CalendarRange {
 const DEFAULT_DAILY_CALORIES = 2000;
 
 function toMeal(row: MealRow): CalendarMeal {
+  let recipeSnapshot = row.recipe_snapshot;
+  if (typeof recipeSnapshot === 'string') {
+    try {
+      recipeSnapshot = JSON.parse(recipeSnapshot);
+    } catch {
+      recipeSnapshot = null;
+    }
+  }
   return {
     id: row.id,
     date: row.date,
@@ -77,7 +104,11 @@ function toMeal(row: MealRow): CalendarMeal {
     completed: row.completed === 1 || row.completed === true,
     calories: typeof row.recipe_calories === 'number' ? row.recipe_calories : null,
     isShared: row.isShared === 1 || row.isShared === true,
-    participantIds: Array.isArray(row.participantIds) ? row.participantIds : []
+    participantIds: Array.isArray(row.participantIds) ? row.participantIds : [],
+    recipeSnapshot:
+      recipeSnapshot && typeof recipeSnapshot === 'object' && !Array.isArray(recipeSnapshot)
+        ? (recipeSnapshot as Record<string, unknown>)
+        : null
   };
 }
 
@@ -260,6 +291,19 @@ export class CalendarService {
       .pipe(map((response) => (response.data?.meals ?? []).map(toMeal)));
   }
 
+  getMealById(id: string): Observable<CalendarMeal | null> {
+    return this.http
+      .get<{ success?: boolean; data?: MealRow }>(
+        `${this.apiUrl}/meals/${encodeURIComponent(id)}`,
+        { context: new HttpContext().set(SILENT_TOAST, true) }
+      )
+      .pipe(
+        map((response) =>
+          response?.success === true && response.data ? toMeal(response.data) : null
+        )
+      );
+  }
+
   /** Vuelve a pedir el rango visible (después de guardar, borrar, generar…). */
   refresh(): void {
     const range = this.rangeSignal();
@@ -312,7 +356,12 @@ export class CalendarService {
 
   /** Confirma una sustitución múltiple en una única transacción del servidor. */
   replaceSelectedMeals(
-    replacements: Array<{ id: string; customMeal: string }>
+    replacements: Array<{
+      id: string;
+      customMeal: string;
+      notes?: string | null;
+      servings?: number;
+    }>
   ): Observable<boolean> {
     return this.http
       .patch<{ success?: boolean }>(`${this.apiUrl}/meals/bulk/replace-selected`, { replacements })
@@ -379,26 +428,46 @@ export class CalendarService {
       .pipe(tap(() => this.refresh()));
   }
 
-  generateWithAi(params: {
-    startDate: string;
-    endDate: string;
-    goals: {
-      types?: string[];
-      type?: string;
-      caloriesTarget?: number;
-      customInstructions?: string;
-    };
-    /**
-     * Que comidas se piden. Vacio = el dia entero (el mismo acuerdo que aplica el server en
-     * `resolveMealTypes`): «no he marcado nada» no puede significar «no quiero plan».
-     */
-    mealTypes?: string[];
-    householdMemberIds?: string[];
-    guests?: AIGuestPreferences[];
-  }): Observable<{ days: unknown[]; saved?: { created: number; skipped: number } } | null> {
+  generateWithAi(
+    params: WeeklyPlanGenerationParams
+  ): Observable<{ days: unknown[]; saved?: { created: number; skipped: number } } | null> {
     return this.http
       .post<any>(`${environment.apiUrl}/ai/plan-week`, params)
       .pipe(map((response) => response?.data ?? null));
+  }
+
+  generateWeeklyPlanPreview(params: WeeklyPlanGenerationParams): Observable<unknown | null> {
+    return this.http
+      .post<{ success?: boolean; data?: unknown }>(
+        `${environment.apiUrl}/ai/plan-week/preview`,
+        params,
+        { context: new HttpContext().set(SILENT_TOAST, true) }
+      )
+      .pipe(map((response) => (response?.success === true ? (response.data ?? null) : null)));
+  }
+
+  applyWeeklyPlanDraft(
+    params: WeeklyPlanApplicationParams
+  ): Observable<{ created: number; skipped: number } | null> {
+    return this.http
+      .post<{
+        success?: boolean;
+        data?: { created?: number; skipped?: number };
+      }>(`${environment.apiUrl}/calendar/weekly-plans/apply`, params, {
+        context: new HttpContext().set(SILENT_TOAST, true)
+      })
+      .pipe(
+        map((response) =>
+          response?.success === true &&
+          typeof response.data?.created === 'number' &&
+          typeof response.data?.skipped === 'number'
+            ? { created: response.data.created, skipped: response.data.skipped }
+            : null
+        ),
+        tap((result) => {
+          if (result) this.refresh();
+        })
+      );
   }
 
   /* ─── Compatibilidad con lo que ya existía (dashboard) ─── */

@@ -147,19 +147,13 @@ test('sustituir una comida usa solo miembros elegidos del hogar activo y persist
     expect(mealResponse.status(), await mealResponse.text()).toBe(201);
     mealId = ((await mealResponse.json()) as { data: { id: string } }).data.id;
 
-    await page.goto('/calendar');
-    await expect(page.locator('h1.calendar__title')).toBeVisible();
-    const meal = page.locator('[data-test="timeline-block-meal"]').filter({
-      hasText: 'Pasta original multicasa QA'
-    });
-    await expect(meal).toHaveCount(1);
-    await page
-      .getByRole('button', { name: 'Editar Pasta original multicasa QA', exact: true })
-      .click();
-    const editor = page.locator('app-modal:has(#meal-custom)');
-    const replacementToggle = editor.locator('[data-test="open-meal-replacement"]');
-    await replacementToggle.click();
-    const participants = editor.locator('[data-test="ai-participants"]');
+    await page.goto(`/calendar/planning/meals/${mealId}`);
+    const detail = page.locator('[data-test="planning-meal-detail"]');
+    await expect(detail.locator('h1')).toHaveText('Pasta original multicasa QA');
+    await detail.getByRole('button', { name: 'Pedir una alternativa a la IA' }).click();
+    const replan = page.locator('[data-test="calendar-replan-modal"]');
+    await expect(replan.locator('[data-test^="replan-meal-"]:checked')).toHaveCount(1);
+    const participants = replan.locator('[data-test="ai-participants"]');
     await expect(
       participants.locator(`[data-test="ai-member-${selectedMember!.id}"]`)
     ).toBeChecked();
@@ -178,7 +172,7 @@ test('sustituir una comida usa solo miembros elegidos del hogar activo y persist
       (response) =>
         response.url().includes('/api/ai/replace-meal') && response.request().method() === 'POST'
     );
-    await editor.locator('[data-test="request-meal-replacement"]').click();
+    await replan.getByTestId('replan-generate').click();
     const request = (await replacementRequest).postDataJSON() as {
       householdMemberIds: string[];
       guests: unknown[];
@@ -190,7 +184,7 @@ test('sustituir una comida usa solo miembros elegidos del hogar activo y persist
     });
     const response = await replacementResponse;
     expect(response.status(), await response.text()).toBe(200);
-    await expect(editor.locator('[data-test="replacement-candidate"]')).toContainText(
+    await expect(replan.locator('[data-test="replan-preview"]')).toContainText(
       'Arroz vegetal multicasa QA'
     );
 
@@ -217,10 +211,9 @@ test('sustituir una comida usa solo miembros elegidos del hogar activo y persist
     ).data.meals.find((item) => item.id === mealId);
     expect(oldMeal?.custom_meal).toBe('Pasta original multicasa QA');
 
-    await editor.locator('[data-test="apply-meal-replacement"]').click();
-    await expect(page.locator('[data-test="timeline-block-meal"]')).toContainText(
-      'Arroz vegetal multicasa QA'
-    );
+    await replan.getByTestId('replan-apply').click();
+    await expect(page).toHaveURL(new RegExp(`/calendar/planning/meals/${mealId}`));
+    await expect(detail.locator('h1')).toHaveText('Arroz vegetal multicasa QA');
     const persistedResponse = await page.request.get(
       `/api/calendar/range?startDate=${today()}&endDate=${today()}`,
       { headers: firstHeaders }

@@ -5,6 +5,7 @@ import { aiHouseholdSettingsGuard } from './core/guards/ai-household-settings.gu
 import { householdRequiredGuard } from './core/guards/household-required.guard';
 import { translationBundlesResolver } from './core/i18n/translation-bundles.resolver';
 import { routeFeatureStylesResolver } from './core/services/route-feature-styles.resolver';
+import { planningNavigationGuard } from './features/calendar/planning-navigation';
 
 export const routes: Routes = [
   // Auth routes (no auth required)
@@ -51,7 +52,7 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./layouts/main-layout/main-layout.component').then((m) => m.MainLayoutComponent),
     canActivate: [authGuard],
-    canActivateChild: [householdRequiredGuard],
+    canActivateChild: [householdRequiredGuard, planningNavigationGuard],
     children: [
       {
         path: '',
