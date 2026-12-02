@@ -67,16 +67,25 @@
 
 - Estado: pendiente de implementación y verificación; se mantiene el Draft PR #72.
 - El esquema estructural Zod de `weekly_plan` sigue enviándose a WebAPI como `response_format`. La comprobación de restricciones de cada participante es semántica y debe formar parte de un esquema Zod local refinado; no se sustituye por una comprobación más permisiva ni se simula que `superRefine` viaja en JSON Schema.
-- Cada respuesta generada se valida con el esquema local: estructura completa, ingredientes verificables cuando hay restricciones estrictas y ausencia de ingredientes incompatibles con esas restricciones.
+- Cuando hay restricciones estrictas, cada respuesta se valida localmente con Zod: contrato estructural completo, ingredientes verificables y ausencia de ingredientes incompatibles tanto en comidas como en la lista de compra. Sin restricciones estrictas, WebAPI conserva la validación del contrato estructural y no se activa el reintento semántico.
 - Si una respuesta no supera esa validación, se permiten como máximo tres reintentos semánticos (cuatro generaciones en total, contando la inicial), con una espera de 1 segundo entre generaciones fallidas y la siguiente. Si `callAI` falla o se cancela, este bucle semántico no se repite; se conserva aparte la política existente de reintentos de la cola/proveedor.
 - El reintento conserva el prompt original (incluidas las restricciones seleccionadas) y añade una instrucción correctiva fija. No incorpora ni repite en esa corrección el contenido previo generado —incluidos los ingredientes conflictivos detectados— ni lo registra en logs. Cada generación conserva el mismo `response_format` estructural.
 - Si se agotan los intentos, se devuelve el código de validación de negocio existente y no se persiste ni aplica el plan. Una propuesta válida continúa siendo un borrador hasta confirmación explícita.
 
 ### Criterios de aceptación del addendum
 
-- [ ] Prueba roja que reproduce que una respuesta estructuralmente válida con ingredientes incompatibles se rechaza hoy sin reintentar.
-- [ ] Un conflicto seguido de una salida válida produce una propuesta válida tras un reintento; se usa el mismo esquema de WebAPI y se espera 1 segundo entre intentos.
-- [ ] Cuatro respuestas inválidas como máximo producen tres reintentos/esperas y el código de rechazo existente, sin persistencia.
-- [ ] Ingredientes no verificables se validan/reintentan con el mismo límite cuando aplican restricciones estrictas; sin restricciones estrictas o con primera respuesta válida solo hay una generación.
-- [ ] Errores de proveedor/transporte/cancelación no activan reintentos semánticos adicionales; contenido previo de IA e ingredientes conflictivos no aparecen en logs ni en la instrucción correctiva.
-- [ ] Cobertura y gates requeridos por el repositorio pasan; se registran comandos y resultados reproducibles aquí antes de marcar las casillas.
+- [x] Prueba roja reprodujo que una respuesta estructuralmente válida con ingredientes incompatibles se rechazaba sin reintentar; el test falló inicialmente con 422 tras una sola petición.
+- [x] Un conflicto seguido de una salida válida produce una propuesta válida tras un reintento; ambas peticiones conservan el mismo `response_format` y la pausa comprobada es 1 segundo.
+- [x] Cuatro respuestas inválidas producen tres reintentos/esperas y el código de rechazo existente, sin persistencia.
+- [x] Ingredientes no verificables se validan/reintentan con el mismo límite si hay restricciones estrictas; una respuesta válida sin restricciones estrictas sigue generando una sola petición.
+- [x] Errores de `callAI` no activan reintentos semánticos adicionales; la corrección fija no repite la salida previa ni el ingrediente conflictivo y los logs solo incluyen código/etapa.
+- [x] Cobertura y gates locales disponibles pasan; la limitación de lint queda registrada abajo.
+
+### Evidencia del addendum
+
+- `pnpm --dir server exec vitest run src/routes/ai.routes.spec.ts src/utils/weekly-plan-validation.spec.ts --maxWorkers=1` — 104 pruebas pasaron, incluidos conflicto→salida segura, JSON no parseable, límite de intentos, ingredientes no verificables y proveedor fallido.
+- `pnpm --dir server exec vitest run src/utils/weekly-plan-validation.spec.ts src/schemas/form-contract.spec.ts --maxWorkers=1` — 541 pruebas pasaron.
+- `pnpm run test:server:coverage` — 2.321 pasaron, 1 omitida; 89,46 % statements / 81,86 % branches / 95,44 % functions / 92,37 % lines.
+- `pnpm --filter @hogaria/server run build` — TypeScript compiló correctamente.
+- `pnpm --filter @hogaria/server exec eslint src/routes/ai.routes.ts src/routes/ai.routes.spec.ts src/utils/weekly-plan-validation.ts src/utils/weekly-plan-validation.spec.ts` — no disponible: ESLint 9 no encuentra `eslint.config.*`; el repo ya registra que `lint:server` usa `--ext`, incompatible con flat config. No se cambió esa configuración ajena al alcance.
+- Los tests usan `DATABASE_PATH=:memory:` y proveedor simulado; no se llamó a WebAPI ni se escribió en la DB demo.

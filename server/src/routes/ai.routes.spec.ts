@@ -2489,6 +2489,133 @@ describe('POST /recommendations y /plan-week', () => {
     expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
   });
 
+  it('reintenta una propuesta con restricción alimentaria y devuelve la siguiente salida válida', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const conflictingPlan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Plato con huevo', ingredients: ['huevo'], time: 20 } },
+          totalCalories: 500
+        }
+      ],
+      shoppingList: []
+    };
+    const validPlan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: ['garbanzo']
+    };
+    const requests = stubRecipeProvider(
+      (callIndex) =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify(callIndex === 1 ? conflictingPlan : validPlan)
+                }
+              }
+            ]
+          }),
+          { status: 200 }
+        )
+    );
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      guests: [{ allergies: ['huevo'], intolerances: [], diets: [], likes: [], dislikes: [] }]
+    });
+
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await data(response)).toEqual(validPlan);
+    expect(requests).toHaveLength(2);
+    expect(providerBodyView(requests[0].body).text.format).toEqual(
+      providerBodyView(requests[1].body).text.format
+    );
+    const correction = inputText(providerBodyView(requests[1].body), 2);
+    expect(correction).toContain('restricciones alimentarias');
+    expect(correction).not.toContain('Plato con huevo');
+    expect(correction).not.toContain('huevo');
+    expect(timeout.mock.calls.filter(([, delay]) => delay === 1000)).toHaveLength(1);
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
+    ).toEqual({ count: 0 });
+  });
+
+  it('no reintenta errores de proveedor como si fueran fallos de validación', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(
+      () => new Response(JSON.stringify({ error: 'provider unavailable' }), { status: 503 })
+    );
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      guests: [{ allergies: ['huevo'], intolerances: [], diets: [], likes: [], dislikes: [] }]
+    });
+
+    expect(response.status).not.toBe(200);
+    expect(requests).toHaveLength(1);
+    expect(timeout.mock.calls.filter(([, delay]) => delay === 1000)).toHaveLength(0);
+  });
+
+  it('reintenta JSON no parseable cuando hay restricciones estrictas', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const validPlan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: ['garbanzo']
+    };
+    const requests = stubRecipeProvider(
+      (callIndex) =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: callIndex === 1 ? 'respuesta no parseable' : JSON.stringify(validPlan)
+                }
+              }
+            ]
+          }),
+          { status: 200 }
+        )
+    );
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      guests: [{ allergies: ['huevo'], intolerances: [], diets: [], likes: [], dislikes: [] }]
+    });
+
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await data(response)).toEqual(validPlan);
+    expect(requests).toHaveLength(2);
+    expect(inputText(providerBodyView(requests[1].body), 2)).not.toContain(
+      'respuesta no parseable'
+    );
+  });
+
   it('mantiene fijo el proveedor de un trabajo admitido si después cambia la asignación', async () => {
     const original = await crearConfig(
       alice,
@@ -2794,7 +2921,8 @@ describe('POST /recommendations y /plan-week', () => {
       days: [
         {
           date: '2026-10-12',
-          meals: { lunch: { name: 'Arroz con verduras', ingredients: ['arroz'] } }
+          meals: { lunch: { name: 'Arroz con verduras', ingredients: ['arroz'], time: 30 } },
+          totalCalories: 550
         }
       ],
       shoppingList: []
@@ -2843,6 +2971,7 @@ describe('POST /recommendations y /plan-week', () => {
 
   it('rechaza un plan semanal que incluya ingredientes incompatibles y no lo persiste', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
     db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
       'weekly-allergy-house',
       'Casa interna',
@@ -2858,7 +2987,7 @@ describe('POST /recommendations y /plan-week', () => {
        VALUES (?, ?, ?, 'admin', '{"settings":true}')`
     ).run('weekly-allergy-alice', 'weekly-allergy-house', alice.id);
     await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
-    stubRecipeProvider(
+    const requests = stubRecipeProvider(
       () =>
         new Response(
           JSON.stringify({
@@ -2869,7 +2998,8 @@ describe('POST /recommendations y /plan-week', () => {
                     days: [
                       {
                         date: '2026-10-12',
-                        meals: { lunch: { name: 'Tortilla', ingredients: ['huevo'] } }
+                        meals: { lunch: { name: 'Tortilla', ingredients: ['huevo'], time: 20 } },
+                        totalCalories: 500
                       }
                     ],
                     shoppingList: []
@@ -2891,6 +3021,8 @@ describe('POST /recommendations y /plan-week', () => {
 
     expect(response.status).toBe(422);
     expect((await json(response)).code).toBe('PARTICIPANT_RESTRICTION_CONFLICT');
+    expect(requests).toHaveLength(4);
+    expect(timeout.mock.calls.filter(([, delay]) => delay === 1000)).toHaveLength(3);
     expect(warn).toHaveBeenCalledWith('[AI] weekly_plan.rejected', {
       code: 'PARTICIPANT_RESTRICTION_CONFLICT',
       stage: 'generated_output'
@@ -2958,7 +3090,7 @@ describe('POST /recommendations y /plan-week', () => {
       expect(response.status).toBe(422);
       expect(result.code).toBe('PARTICIPANT_RESTRICTIONS_UNVERIFIABLE');
       expect(result).not.toHaveProperty('data');
-      expect(requests).toHaveLength(1);
+      expect(requests).toHaveLength(4);
       expect(
         db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
       ).toEqual({ count: 0 });

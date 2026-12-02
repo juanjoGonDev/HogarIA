@@ -3,7 +3,9 @@ import {
   logWeeklyPlanRejection,
   weeklyPlanHasVerifiableMealIngredients,
   weeklyPlanIngredientNames,
-  weeklyPlanRestrictionError
+  weeklyPlanOutputVerificationSchema,
+  weeklyPlanRestrictionError,
+  weeklyPlanRestrictionValidationCode
 } from './weekly-plan-validation.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -46,6 +48,94 @@ describe('weekly plan restriction validation', () => {
         days: [{ meals: { lunch: { name: 'Guiso', ingredients: [' '] } } }]
       })
     ).toBe(false);
+  });
+
+  it('uses a Zod refinement to reject restricted ingredients and unverifiable meals', () => {
+    const schema = weeklyPlanOutputVerificationSchema(['lunch'], ['huevo']);
+    const conflict = schema.safeParse({
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Tortilla', ingredients: ['huevo'], time: 20 } },
+          totalCalories: 500
+        }
+      ],
+      shoppingList: []
+    });
+    const shoppingListConflict = schema.safeParse({
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: ['huevo']
+    });
+    const unverifiable = schema.safeParse({
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Tortilla', ingredients: [], time: 20 } },
+          totalCalories: 500
+        }
+      ],
+      shoppingList: []
+    });
+
+    expect(conflict.success).toBe(false);
+    if (!conflict.success) {
+      expect(weeklyPlanRestrictionValidationCode(conflict.error.issues)).toBe(
+        'PARTICIPANT_RESTRICTION_CONFLICT'
+      );
+    }
+    expect(shoppingListConflict.success).toBe(false);
+    if (!shoppingListConflict.success) {
+      expect(weeklyPlanRestrictionValidationCode(shoppingListConflict.error.issues)).toBe(
+        'PARTICIPANT_RESTRICTION_CONFLICT'
+      );
+    }
+    expect(unverifiable.success).toBe(false);
+    if (!unverifiable.success) {
+      expect(weeklyPlanRestrictionValidationCode(unverifiable.error.issues)).toBe(
+        'PARTICIPANT_RESTRICTIONS_UNVERIFIABLE'
+      );
+    }
+    expect(
+      schema.safeParse({
+        days: [
+          {
+            date: '2026-10-12',
+            meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+            totalCalories: 620
+          }
+        ],
+        shoppingList: ['garbanzo']
+      }).success
+    ).toBe(true);
+  });
+
+  it('keeps the structural output valid without restrictions and safely classifies schema failures', () => {
+    const schema = weeklyPlanOutputVerificationSchema(['lunch'], []);
+    const valid = schema.safeParse({
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: []
+    });
+    const invalid = schema.safeParse({ days: null, shoppingList: [] });
+
+    expect(valid.success).toBe(true);
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      expect(weeklyPlanRestrictionValidationCode(invalid.error.issues)).toBe(
+        'PARTICIPANT_RESTRICTIONS_UNVERIFIABLE'
+      );
+    }
   });
 
   it('logs only fixed business code and stage values, never generated content', () => {

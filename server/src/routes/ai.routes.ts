@@ -44,9 +44,11 @@ import {
 import { persistWeeklyPlan, resolveMealTypes } from '../utils/weekly-plan.js';
 import {
   logWeeklyPlanRejection,
-  weeklyPlanHasVerifiableMealIngredients,
-  weeklyPlanIngredientNames,
-  weeklyPlanRestrictionError
+  WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES,
+  weeklyPlanOutputVerificationSchema,
+  weeklyPlanRestrictionError,
+  weeklyPlanRestrictionValidationCode,
+  type WeeklyPlanRestrictionValidationCode
 } from '../utils/weekly-plan-validation.js';
 import {
   activeHouseholdId,
@@ -1705,6 +1707,11 @@ aiRoutes.post('/plan-week', (c) => handleWeeklyPlan(c, true));
 // POST /api/ai/plan-week/preview — strict, transient proposal for the review-first planner.
 aiRoutes.post('/plan-week/preview', (c) => handleWeeklyPlan(c, false));
 
+const WEEKLY_PLAN_MAX_RETRIES = 3;
+const WEEKLY_PLAN_RETRY_DELAY_MS = 1000;
+const WEEKLY_PLAN_RETRY_CORRECTION =
+  'La salida anterior no superó la validación de restricciones alimentarias seleccionadas. Genera una propuesta semanal nueva desde cero; respeta todas las restricciones del mensaje original. Devuelve únicamente JSON conforme al esquema.';
+
 async function handleWeeklyPlan(c: Context<AppEnv>, persist: boolean) {
   const userId = c.get('userId');
   const body = await c.req.json();
@@ -1792,38 +1799,61 @@ ${mealShape}
 }`;
 
   try {
-    const response = await callAI(
-      userId,
-      [
-        {
-          role: 'system',
-          content: `${languageInstruction} Eres un nutricionista y chef. Responde SOLO con JSON válido.`
-        },
-        { role: 'user', content: prompt }
-      ],
-      db,
-      createWeeklyPlanResponseFormat(mealTypes),
-      'weekly_plan'
+    const baseMessages = [
+      {
+        role: 'system' as const,
+        content: `${languageInstruction} Eres un nutricionista y chef. Responde SOLO con JSON válido.`
+      },
+      { role: 'user' as const, content: prompt }
+    ];
+    const responseFormat = createWeeklyPlanResponseFormat(mealTypes);
+    const planVerifier = weeklyPlanOutputVerificationSchema(
+      mealTypes,
+      participants.strictRestrictions
     );
+    let plan: any;
+    let rejectionCode: WeeklyPlanRestrictionValidationCode | undefined;
 
-    const plan = extractJsonObject(response) as any;
+    for (let retry = 0; retry <= WEEKLY_PLAN_MAX_RETRIES; retry += 1) {
+      const messages =
+        retry === 0
+          ? baseMessages
+          : [...baseMessages, { role: 'user' as const, content: WEEKLY_PLAN_RETRY_CORRECTION }];
+      const response = await callAI(userId, messages, db, responseFormat, 'weekly_plan');
 
-    if (
-      participants.strictRestrictions.length > 0 &&
-      !weeklyPlanHasVerifiableMealIngredients(plan)
-    ) {
-      logWeeklyPlanRejection('PARTICIPANT_RESTRICTIONS_UNVERIFIABLE', 'generated_output');
-      return participantRestrictionsUnverifiableResponse(c);
-    }
+      try {
+        plan = extractJsonObject(response);
+      } catch (error) {
+        if (
+          participants.strictRestrictions.length === 0 ||
+          !(error instanceof AiCallError) ||
+          error.code !== 'BAD_JSON'
+        ) {
+          throw error;
+        }
+        rejectionCode = WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.unverifiable;
+      }
 
-    if (
-      findIngredientRestrictionConflicts(
-        weeklyPlanIngredientNames(plan),
-        participants.strictRestrictions
-      ).length
-    ) {
-      logWeeklyPlanRejection('PARTICIPANT_RESTRICTION_CONFLICT', 'generated_output');
-      return participantRestrictionConflictResponse(c);
+      if (rejectionCode === undefined && participants.strictRestrictions.length > 0) {
+        const validation = planVerifier.safeParse(plan);
+        if (validation.success) {
+          plan = validation.data;
+        } else {
+          rejectionCode = weeklyPlanRestrictionValidationCode(validation.error.issues);
+        }
+      }
+
+      if (rejectionCode === undefined) break;
+
+      if (retry === WEEKLY_PLAN_MAX_RETRIES) {
+        logWeeklyPlanRejection(rejectionCode, 'generated_output');
+        return rejectionCode === WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.conflict
+          ? participantRestrictionConflictResponse(c)
+          : participantRestrictionsUnverifiableResponse(c);
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, WEEKLY_PLAN_RETRY_DELAY_MS));
+      rejectionCode = undefined;
     }
 
     if (!persist) return c.json({ success: true, data: plan });

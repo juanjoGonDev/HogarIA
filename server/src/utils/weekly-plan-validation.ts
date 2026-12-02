@@ -1,3 +1,58 @@
+import { z } from 'zod';
+import type { MealTypeKey } from './taste-profile.js';
+import { weeklyPlanResponseSchema } from '../schemas/ai-generated-output.schema.js';
+import { findIngredientRestrictionConflicts } from './recipe-replacement.js';
+
+export const WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES = {
+  conflict: 'PARTICIPANT_RESTRICTION_CONFLICT',
+  unverifiable: 'PARTICIPANT_RESTRICTIONS_UNVERIFIABLE'
+} as const;
+
+export type WeeklyPlanRestrictionValidationCode =
+  (typeof WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES)[keyof typeof WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES];
+
+/** Local semantic Zod checks; the WebAPI receives the structural JSON-schema equivalent only. */
+export function weeklyPlanOutputVerificationSchema(
+  mealTypes: readonly MealTypeKey[],
+  strictRestrictions: readonly string[]
+) {
+  return weeklyPlanResponseSchema(mealTypes).superRefine((plan, context) => {
+    if (strictRestrictions.length === 0) return;
+
+    if (!weeklyPlanHasVerifiableMealIngredients(plan)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.unverifiable
+      });
+      return;
+    }
+
+    if (
+      findIngredientRestrictionConflicts(weeklyPlanOutputIngredientNames(plan), strictRestrictions)
+        .length > 0
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.conflict
+      });
+    }
+  });
+}
+
+export function weeklyPlanRestrictionValidationCode(
+  issues: readonly { message: string }[]
+): WeeklyPlanRestrictionValidationCode {
+  if (
+    issues.some((issue) => issue.message === WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.unverifiable)
+  ) {
+    return WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.unverifiable;
+  }
+  if (issues.some((issue) => issue.message === WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.conflict)) {
+    return WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.conflict;
+  }
+  return WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.unverifiable;
+}
+
 export function weeklyPlanIngredientNames(plan: unknown): string[] {
   if (!plan || typeof plan !== 'object' || !Array.isArray((plan as { days?: unknown[] }).days)) {
     return [];
@@ -22,6 +77,18 @@ export function weeklyPlanIngredientNames(plan: unknown): string[] {
         .filter(Boolean);
     });
   });
+}
+
+/** Includes both meal ingredients and shopping-list entries in the strict restriction check. */
+export function weeklyPlanOutputIngredientNames(plan: unknown): string[] {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return [];
+  const shoppingList = (plan as { shoppingList?: unknown }).shoppingList;
+  return [
+    ...weeklyPlanIngredientNames(plan),
+    ...(Array.isArray(shoppingList)
+      ? shoppingList.filter((item): item is string => typeof item === 'string')
+      : [])
+  ];
 }
 
 /** Strict-restriction households must get ingredients for every meal, not just a valid JSON shape. */
@@ -66,15 +133,16 @@ export function weeklyPlanHasVerifiableMealIngredients(plan: unknown): boolean {
 
 /** Safe diagnostic: only fixed stage/code values, never request or generated content. */
 export function logWeeklyPlanRejection(
-  code: 'PARTICIPANT_RESTRICTION_CONFLICT' | 'PARTICIPANT_RESTRICTIONS_UNVERIFIABLE',
+  code: WeeklyPlanRestrictionValidationCode,
   stage: 'generated_output' | 'confirmed_draft'
 ): void {
   console.warn('[AI] weekly_plan.rejected', { code, stage });
 }
 
-export function weeklyPlanRestrictionError(
-  code: 'PARTICIPANT_RESTRICTION_CONFLICT' | 'PARTICIPANT_RESTRICTIONS_UNVERIFIABLE'
-): { code: string; message: string } {
+export function weeklyPlanRestrictionError(code: WeeklyPlanRestrictionValidationCode): {
+  code: string;
+  message: string;
+} {
   return code === 'PARTICIPANT_RESTRICTION_CONFLICT'
     ? {
         code,
