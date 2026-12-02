@@ -112,3 +112,23 @@
 - `pnpm --filter @hogaria/server exec vitest run src/routes/auth.routes.spec.ts src/routes/shopping.routes.spec.ts src/schemas/ai-assistant.schema.spec.ts src/utils/ai-queue.spec.ts --maxWorkers=1` — 201 pruebas pasaron.
 - Prettier y `git diff --check` pasaron. No se añadieron dependencias ni se modificó la configuración de Angular.
 - Limitación restante: `pnpm run lint` de todo el monorepo sigue bloqueado por `@angular-eslint/builder:lint` ausente; el lint del servidor ya funciona por separado.
+
+## Addendum activo: recuperar lint Angular y el gate global
+
+- Estado: spec publicada antes de implementar; PR #72 permanece Draft.
+- Reproducción: `pnpm run lint` pasa `check:ui` y falla antes de ejecutar ESLint con `Could not find the '@angular-eslint/builder:lint' builder's node package`. `frontend/angular.json` ya declara el target; `frontend/package.json` no declara el builder ni los plugins que usa `frontend/.eslintrc.json`.
+- El proyecto está en Angular 19.2 y ESLint 9.17. El camino mínimo es declarar en `frontend` los paquetes Angular ESLint 19.8.1 compatibles con Angular CLI 19 y ESLint 9: builder, plugin Angular, plugin de templates y template parser. Se conserva la configuración `.eslintrc.json`, sus reglas, los scripts y la versión de Angular; no se añade otro config ni se debilitan reglas para silenciar hallazgos.
+- Cualquier diagnóstico nuevo del linter se corregirá de forma localizada y sin cambio de comportamiento. No se usará `lint:fix` global si puede reescribir archivos ajenos al alcance.
+
+### Criterios de aceptación del addendum
+
+- [ ] `frontend/package.json` declara únicamente las dependencias Angular ESLint necesarias en versión compatible con Angular 19 / ESLint 9 y el lockfile queda sincronizado.
+- [ ] `pnpm install --frozen-lockfile` termina correctamente.
+- [ ] `pnpm run lint:client` ejecuta el target existente de Angular y termina sin errores, conservando las reglas actuales.
+- [ ] `pnpm run lint` pasa completo: `check:ui`, cliente Angular y servidor ESLint.
+- [ ] Build, pruebas de configuración, Prettier y `git diff --check` pasan.
+- [ ] El comando `HogarAI/start` se inicia mediante DevBar (sin procesos externos) y queda saludable con su endpoint local respondiendo.
+
+### Evidencia
+
+- Pendiente de implementación y verificación; se actualizará cada casilla solo con resultado reproducible.
