@@ -163,3 +163,30 @@
 - `pnpm run test:client:coverage` — 1905 pasaron; 89,95 % statements / 80,37 % branches / 91,50 % functions / 92,64 % lines.
 - `pnpm run test:server:coverage` — 2323 pasaron, 1 omitida; 89,48 % statements / 81,81 % branches / 95,40 % functions / 92,38 % lines. Vitest comprueba `DATABASE_PATH=:memory:`; E2E usa DB temporal y respuestas IA sintéticas.
 - Capturas inspeccionadas: `.e2e-screenshots/weekly-planning/detail-desktop.png` y `detail-mobile.png`.
+
+## Addendum activo: revisión de propuestas semanales en el paso correcto
+
+- Estado: pendiente; el Draft PR #72 permanece abierto.
+- Corrección de alcance: el objetivo es el paso **Revisión** del borrador de planificación (`WeeklyPlanningComponent`, `data-test="planning-step-review"`), no solo el detalle de una comida ya guardada. La implementación anterior cubrió el segundo y dejó intacta la pantalla mostrada en la captura del usuario.
+- La propuesta seguirá siendo temporal hasta Aplicar. En Revisión se presenta como listado de comidas por fecha, con icono y texto accesible del tipo de comida; el listado no expone campos editables directamente. Se podrán seleccionar elementos individuales o todos, quitar propuestas con confirmación y reordenar una propuesta dentro de su rango sin alterar accidentalmente otras comidas.
+- El detalle de cada propuesta reutiliza la ficha completa de recetas y sus tres niveles (básico, intermedio y experto), dificultad, tiempos, ingredientes, utensilios, pasos y orientación disponible. Para no pedir 21 recetas completas al crear un plan, la receta completa se genera cuando el usuario abre el detalle si aún no existe; queda dentro del borrador de sesión y no se persiste hasta Aplicar.
+- El lápiz permite editar los campos en la propia ficha, sin cambiar de vista. El chat de cambios es un modal accesible sobre Revisión, conserva la ruta, selección y scroll; una propuesta de IA solo modifica el borrador tras la acción explícita Aplicar.
+- El chat admite una o varias propuestas seleccionadas y un feedback breve. Ninguna generación puede persistir por sí misma. Cerrar/cancelar el modal conserva el borrador anterior; errores dejan intacta la propuesta.
+- La preparación permite fijar inicio y fin del rango (dentro de los límites aceptados por el servidor); fechas y borrador se restauran al salir y volver o recargar. Aplicar solo planifica las fechas seleccionadas.
+
+### Criterios de aceptación
+
+- [ ] Prueba de regresión reproduce que el paso Revisión muestra el componente correcto y no los inputs directos antiguos; el cambio anterior del detalle guardado no satisface esta casilla.
+- [ ] La vista de revisión es una lista por fecha con tipo de comida distinguible por icono y nombre accesible. Marcar todos, seleccionar/quitar individualmente, eliminar con confirmación y reordenar mantienen coherencia con el rango y el tipo de comida.
+- [ ] Abrir una propuesta muestra una receta completa con dificultad, tiempos, ingredientes, utensilios, pasos y nivel de detalle elegible; una receta aún no generada se obtiene bajo demanda con el contrato canónico y restricciones del hogar.
+- [ ] Editar conserva la misma vista y guarda cambios solo en el borrador; cancelar edición restaura su contenido previo.
+- [ ] El chat modal acepta feedback para una o varias propuestas seleccionadas, no navega ni pierde contexto, muestra carga/error, conserva el borrador en Cancelar/fallo y aplica explícitamente una salida validada.
+- [ ] Inicio/fin de rango son editables y la recuperación de sesión conserva fechas, selección, orden, eliminaciones y cambios de receta.
+- [ ] Aplicar persiste solo la propuesta final explícitamente confirmada; regenerar, abrir detalle, editar o eliminar nunca escribe el calendario.
+- [ ] Tests unitarios/integración cubren selección, rango, orden/eliminación, recetas completas e incompletas, errores/reintentos/cancelación del chat y persistencia de sesión.
+- [ ] Playwright real por DevBar comprueba escritorio, móvil mínimo 320 px, 390 px, 768 px y apaisado 568×320; teclado/foco, modal, scroll, safe-area y sin overflow. Capturas sintéticas comparables en `.e2e-screenshots/weekly-planning/`.
+- [ ] Coverage del alcance probado ≥70 % en statements, branches, functions y lines; build, lint disponible, formato y `git diff --check` pasan.
+
+### Evidencia
+
+- Pendiente; no marcar criterios hasta tener resultados reproducibles. Verificar de nuevo que el E2E usa una base temporal y se lanza solo desde DevBar.
