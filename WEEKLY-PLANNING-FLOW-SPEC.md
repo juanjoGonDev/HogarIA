@@ -89,3 +89,16 @@
 - `pnpm --filter @hogaria/server run build` — TypeScript compiló correctamente.
 - `pnpm --filter @hogaria/server exec eslint src/routes/ai.routes.ts src/routes/ai.routes.spec.ts src/utils/weekly-plan-validation.ts src/utils/weekly-plan-validation.spec.ts` — no disponible: ESLint 9 no encuentra `eslint.config.*`; el repo ya registra que `lint:server` usa `--ext`, incompatible con flat config. No se cambió esa configuración ajena al alcance.
 - Los tests usan `DATABASE_PATH=:memory:` y proveedor simulado; no se llamó a WebAPI ni se escribió en la DB demo.
+
+## Addendum activo: lint local del servidor con ESLint 9
+
+- Estado: pendiente; mantener el PR #72 como Draft.
+- El servidor ya declara `eslint@9` y `@typescript-eslint/parser`/`@typescript-eslint/eslint-plugin`; el fallo local se debe a que no existe configuración flat para el servidor y los scripts pasan `--ext`, incompatible con el flujo actual.
+- Crear `server/eslint.config.js` usando solo dependencias existentes y un conjunto de reglas TS aplicable a `server/src/**/*.ts`; ajustar `lint` y `lint:fix` para ESLint 9. No tocar el lint de Angular ni cambiar dependencias.
+
+### Criterios de aceptación del addendum de lint
+
+- [ ] ESLint encuentra y aplica la configuración flat del servidor al recorrer `src`.
+- [ ] `pnpm --filter @hogaria/server run lint` y el lint de los archivos de planificación pasan localmente sin `--ext`.
+- [ ] `lint:fix`, build, pruebas y formato continúan funcionando; no se modifica la configuración de la app Angular.
+- [ ] Se registra evidencia y cualquier limitación que siga fuera del alcance antes de marcar las casillas.
