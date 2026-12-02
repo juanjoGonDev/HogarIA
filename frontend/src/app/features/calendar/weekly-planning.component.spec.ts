@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
+import { AiService } from '../../core/services/ai.service';
 import { CalendarService } from '../../core/services/calendar.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { HouseholdService } from '../../core/services/household.service';
@@ -80,6 +81,7 @@ describe('WeeklyPlanningComponent', () => {
   async function setup(query: Record<string, string> = { startDate: '2026-11-30' }): Promise<void> {
     clearWeeklyPlanningState('home-a');
     householdId = signal<string | null>('home-a');
+    const contextRevision = signal(0);
     household = signal({
       id: 'home-a',
       members: [
@@ -95,6 +97,7 @@ describe('WeeklyPlanningComponent', () => {
     calendar.getMealsForRange.and.returnValue(of(MEALS));
     calendar.generateWeeklyPlanPreview.and.returnValue(of(PROPOSAL));
     calendar.applyWeeklyPlanDraft.and.returnValue(of({ created: 1, skipped: 0 }));
+    Object.defineProperty(calendar, 'goals', { value: () => null });
     navigate = jasmine.createSpy('navigate').and.returnValue(Promise.resolve(true));
     navigation = {
       begin: jasmine.createSpy('begin'),
@@ -127,9 +130,14 @@ describe('WeeklyPlanningComponent', () => {
           provide: HouseholdService,
           useValue: {
             ensureHousehold: jasmine.createSpy('ensureHousehold'),
+            contextRevision: contextRevision.asReadonly(),
             activeHouseholdId: householdId.asReadonly(),
             household: household.asReadonly()
           }
+        },
+        {
+          provide: AiService,
+          useValue: jasmine.createSpyObj<AiService>('AiService', ['replaceMeal'])
         },
         { provide: TasteProfileService, useValue: taste },
         { provide: PantryService, useValue: pantry },
@@ -240,7 +248,7 @@ describe('WeeklyPlanningComponent', () => {
     expect(component.isApplying()).toBeFalse();
   });
 
-  it('selects only unfinished meals and sends the shared replan route with feedback', () => {
+  it('selects only unfinished meals and opens the shared replan modal with feedback', () => {
     component.selectTab('list');
     fixture.detectChanges();
     component.selectAllMeals();
@@ -253,16 +261,13 @@ describe('WeeklyPlanningComponent', () => {
     ) as NodeListOf<HTMLInputElement>;
     expect(mealCheckboxes[2]?.disabled).toBeTrue();
     component.replanSelected();
+    fixture.detectChanges();
 
-    expect(navigate).toHaveBeenCalledOnceWith(['/calendar/planning/replan'], {
-      queryParams: {
-        startDate: '2026-11-30',
-        endDate: '2026-12-06',
-        mealIds: 'meal-a,meal-b',
-        feedback: 'Más verduras y menos tiempo.',
-        returnUrl: '/calendar/planning?tab=list&startDate=2026-11-30'
-      }
-    });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(component.isReplanModalOpen).toBeTrue();
+    expect(
+      fixture.nativeElement.querySelector('[data-test="calendar-replan-modal"]')
+    ).not.toBeNull();
   });
 
   it('explains participant restriction failures separately from invalid AI proposals', () => {

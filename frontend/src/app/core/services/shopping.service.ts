@@ -136,8 +136,9 @@ export class ShoppingService {
     let params = new HttpParams().set('status', normalized.status ?? 'active');
     if (normalized.q) params = params.set('q', normalized.q);
     if (normalized.store) params = params.set('store', normalized.store);
-    if (normalized.minTotalMinor && normalized.minTotalMinor > 0)
+    if (normalized.minTotalMinor && normalized.minTotalMinor > 0) {
       params = params.set('minTotalMinor', String(normalized.minTotalMinor));
+    }
     if (normalized.from) params = params.set('from', normalized.from);
     if (normalized.to) params = params.set('to', normalized.to);
     if (normalized.sort) params = params.set('sort', normalized.sort);
@@ -517,8 +518,9 @@ export class ShoppingService {
       if (status === 409 && payload.message === 'PRICES_MISSING') {
         return { ok: false, code: 'PRICES_MISSING', missing: payload.data?.missing ?? [] };
       }
-      if (status === 409 && payload.message === 'STORE_REQUIRED')
+      if (status === 409 && payload.message === 'STORE_REQUIRED') {
         return { ok: false, code: 'STORE_REQUIRED' };
+      }
       if (status === 400) return { ok: false, code: 'STALE_LIST' };
       return { ok: false, code: 'ERROR' };
     }

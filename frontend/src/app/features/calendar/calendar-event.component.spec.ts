@@ -76,7 +76,7 @@ describe('CalendarEventComponent shared meal access', () => {
     expect(component.tooltip()).toContain('calendar.hecha');
 
     const open = spyOn(component.open, 'emit');
-    const toggle = spyOn(component.toggle, 'emit');
+    const toggle = spyOn(component.toggled, 'emit');
     const remove = spyOn(component.remove, 'emit');
     const clickButton = (selector: string) => {
       const button = fixture.nativeElement.querySelector(selector) as HTMLButtonElement | null;

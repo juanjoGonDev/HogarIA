@@ -32,6 +32,7 @@ import {
   WeeklyPlanningSession
 } from './weekly-planning.state';
 import { PlanningNavigationService } from './planning-navigation';
+import { CalendarReplanComponent } from './calendar-replan.component';
 
 const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
 
@@ -44,7 +45,8 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
     RouterLink,
     TranslatePipe,
     IconComponent,
-    AiParticipantsComponent
+    AiParticipantsComponent,
+    CalendarReplanComponent
   ],
   template: `
     <main class="weekly-planning" data-test="weekly-planning-page">
@@ -425,18 +427,6 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
             </div>
           </div>
 
-          <label class="planning-field planning-feedback" *ngIf="selectedMealIds.length">
-            <span>{{ 'calendar.planning.feedback' | t }}</span>
-            <textarea
-              rows="3"
-              maxlength="1000"
-              [(ngModel)]="feedback"
-              (ngModelChange)="saveSession()"
-              [placeholder]="'calendar.planning.feedback_hint' | t"
-              data-test="planning-list-feedback"
-            ></textarea>
-          </label>
-
           <p *ngIf="isLoadingMeals()" class="planning-status" role="status">
             {{ 'calendar.planning.loading' | t }}
           </p>
@@ -503,6 +493,17 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
         </div>
       </section>
     </main>
+    <app-calendar-replan
+      *ngIf="isReplanModalOpen"
+      [weekStart]="weekStart"
+      [weekEnd]="weekEnd"
+      [initialSelectedIds]="selectedMealIds"
+      [initialFeedback]="feedback"
+      [navigationReturnUrl]="planningReturnUrl"
+      (feedbackChange)="onReplanFeedbackChange($event)"
+      (closed)="closeReplanModal()"
+      (applied)="onReplanApplied()"
+    />
   `,
   styles: [
     `
@@ -1187,6 +1188,10 @@ export class WeeklyPlanningComponent implements OnDestroy {
   guests: AIGuestPreferences[] = [];
   selectedMealIds: string[] = [];
   feedback = '';
+  isReplanModalOpen = false;
+  get planningReturnUrl(): string {
+    return `/calendar/planning?tab=list&startDate=${encodeURIComponent(this.weekStart)}`;
+  }
   private householdId: string | null = null;
   private initializedHouseholdId: string | null = null;
   private restoredHouseholdId: string | null = null;
@@ -1263,6 +1268,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.guests = [];
     this.selectedMealIds = [];
     this.feedback = '';
+    this.isReplanModalOpen = false;
     this.meals.set([]);
   }
 
@@ -1343,7 +1349,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
 
   toggleMealType(meal: MealType, checked: boolean): void {
     const selected = new Set(this.mealTypes);
-    checked ? selected.add(meal) : selected.delete(meal);
+    if (checked) selected.add(meal);
+    else selected.delete(meal);
     this.mealTypes = [...selected];
     this.saveSession();
   }
@@ -1487,7 +1494,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
     const meal = this.meals().find((item) => item.id === id);
     if (!meal || meal.completed) return;
     const selected = new Set(this.selectedMealIds);
-    checked ? selected.add(id) : selected.delete(id);
+    if (checked) selected.add(id);
+    else selected.delete(id);
     this.selectedMealIds = [...selected];
     this.saveSession();
   }
@@ -1509,16 +1517,26 @@ export class WeeklyPlanningComponent implements OnDestroy {
   replanSelected(): void {
     const ids = this.selectedMealIds.slice(0, 28);
     if (!ids.length) return;
+    this.selectedMealIds = ids;
     this.saveSession();
-    void this.router.navigate(['/calendar/planning/replan'], {
-      queryParams: {
-        startDate: this.weekStart,
-        endDate: this.weekEnd,
-        mealIds: ids.join(','),
-        feedback: this.feedback.trim(),
-        returnUrl: `/calendar/planning?tab=list&startDate=${encodeURIComponent(this.weekStart)}`
-      }
-    });
+    this.isReplanModalOpen = true;
+  }
+
+  onReplanFeedbackChange(feedback: string): void {
+    this.feedback = feedback;
+    this.saveSession();
+  }
+
+  closeReplanModal(): void {
+    this.isReplanModalOpen = false;
+  }
+
+  onReplanApplied(): void {
+    this.isReplanModalOpen = false;
+    this.selectedMealIds = [];
+    this.feedback = '';
+    this.saveSession();
+    this.loadMeals();
   }
 
   private generationParams(): WeeklyPlanGenerationParams {
@@ -1566,8 +1584,9 @@ export class WeeklyPlanningComponent implements OnDestroy {
         !day['meals'] ||
         typeof day['meals'] !== 'object' ||
         Array.isArray(day['meals'])
-      )
+      ) {
         return null;
+      }
       const meals: Record<string, WeeklyPlanProposalMeal> = {};
       for (const [type, rawMeal] of Object.entries(day['meals'])) {
         if (!rawMeal || typeof rawMeal !== 'object' || Array.isArray(rawMeal)) return null;
@@ -1576,8 +1595,9 @@ export class WeeklyPlanningComponent implements OnDestroy {
           typeof meal['name'] !== 'string' ||
           !Array.isArray(meal['ingredients']) ||
           typeof meal['time'] !== 'number'
-        )
+        ) {
           return null;
+        }
         meals[type] = {
           name: meal['name'],
           ingredients: meal['ingredients'].filter(

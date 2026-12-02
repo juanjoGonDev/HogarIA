@@ -2313,7 +2313,7 @@ export class PantryComponent implements OnInit {
         available: this.utensilForm.available
       })
       .subscribe({
-        next: (created) => {
+        next: (_created) => {
           this.toastService.success(
             this.i18n.t('pantry.anadido'),
             this.i18n.t('pantry.utensilio_anadido', { name })
@@ -2346,8 +2346,9 @@ export class PantryComponent implements OnInit {
     if (days === null) return null;
     if (days < 0) return { variant: 'error', label: this.i18n.t('pantry.caducado') };
     if (days === 0) return { variant: 'warning', label: this.i18n.t('pantry.caduca_hoy') };
-    if (days <= 3)
+    if (days <= 3) {
       return { variant: 'warning', label: this.i18n.t('pantry.caduca_en_dias', { days }) };
+    }
     return null;
   }
   trackById(_i: number, item: Ingredient | Utensil): string {

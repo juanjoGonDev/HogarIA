@@ -3652,8 +3652,9 @@ export class ShoppingListDetailComponent implements OnDestroy {
     this.payStoreError.set(false);
     for (const line of missing) {
       const suggested = this.paySuggestion(line.itemId);
-      if (suggested && !this.payValue(line.itemId).trim())
+      if (suggested && !this.payValue(line.itemId).trim()) {
         this.payValues.set(line.itemId, formatMoney(suggested.minor));
+      }
     }
     this.payOpen.set(true);
   }
@@ -3860,7 +3861,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
   readonly categoryOptions = computed<PickerOption[]>(() => {
     const catalogue = this.shopping.categories();
     if (!catalogue.length) {
-      return LIST_CATEGORIES.map((name, index) => ({
+      return LIST_CATEGORIES.map((name, _index) => ({
         value: name,
         label: name,
         color: null as string | null
@@ -4326,8 +4327,9 @@ export class ShoppingListDetailComponent implements OnDestroy {
 
     const saved = await this.shopping.setDiscount(list.id, input);
     this.discountOpen.set(false);
-    if (saved)
+    if (saved) {
       this.toast.success(this.i18n.t('ui.descuento_aplicado'), saved.description ?? undefined);
+    }
   }
 
   async removeDiscount(): Promise<void> {
@@ -4502,7 +4504,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
       typeof (data as { sample?: unknown })?.sample === 'string'
         ? String((data as { sample?: string }).sample)
         : '';
-    if (sample)
+    if (sample) {
       void fetch('/api/logs', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -4513,13 +4515,14 @@ export class ShoppingListDetailComponent implements OnDestroy {
           meta: { sample }
         })
       }).catch(() => undefined);
+    }
   }
 
   keptPhotoLines(): PhotoLine[] {
     return (this.photoResult()?.lines ?? [])
       .filter((line) => line.keep && line.name.trim())
       .map((line) => {
-        const { keep, ...rest } = line;
+        const { keep: _keep, ...rest } = line;
         return rest as PhotoLine;
       });
   }

@@ -1,4 +1,4 @@
-import { runInInjectionContext, signal, type WritableSignal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { ConfirmService } from '../../core/services/confirm.service';

@@ -106,65 +106,68 @@ export class HouseholdService {
     const requestId = ++this.membershipRequestId;
     this.membershipsLoadingSignal.set(true);
 
-    let request$: Observable<HouseholdMembership[]>;
-    request$ = this.http.get<any>(`${this.apiUrl}/memberships`).pipe(
-      map((response) => {
-        const data = response?.data;
-        const memberships = Array.isArray(data?.memberships)
-          ? data.memberships.map((item: any) => this.mapMembership(item))
-          : [];
-        const serverActiveId =
-          typeof data?.activeHouseholdId === 'string' ? data.activeHouseholdId : null;
-        const activeId = memberships.some((item: HouseholdMembership) => item.id === serverActiveId)
-          ? serverActiveId
-          : null;
+    const request$: Observable<HouseholdMembership[]> = this.http
+      .get<any>(`${this.apiUrl}/memberships`)
+      .pipe(
+        map((response) => {
+          const data = response?.data;
+          const memberships = Array.isArray(data?.memberships)
+            ? data.memberships.map((item: any) => this.mapMembership(item))
+            : [];
+          const serverActiveId =
+            typeof data?.activeHouseholdId === 'string' ? data.activeHouseholdId : null;
+          const activeId = memberships.some(
+            (item: HouseholdMembership) => item.id === serverActiveId
+          )
+            ? serverActiveId
+            : null;
 
-        if (requestId === this.membershipRequestId && revision === this.contextRevisionSignal()) {
-          const previousId = this.activeHouseholdIdSignal();
-          this.membershipsSignal.set(
-            memberships.map((item: HouseholdMembership) => ({
-              ...item,
-              active: item.id === activeId
-            }))
-          );
-          this.activeHouseholdIdSignal.set(activeId);
-          if (
-            previousId !== activeId ||
-            (this.householdSignal() && this.householdSignal()?.id !== activeId)
-          ) {
-            this.advanceContextRevision();
+          if (requestId === this.membershipRequestId && revision === this.contextRevisionSignal()) {
+            const previousId = this.activeHouseholdIdSignal();
+            this.membershipsSignal.set(
+              memberships.map((item: HouseholdMembership) => ({
+                ...item,
+                active: item.id === activeId
+              }))
+            );
+            this.activeHouseholdIdSignal.set(activeId);
+            if (
+              previousId !== activeId ||
+              (this.householdSignal() && this.householdSignal()?.id !== activeId)
+            ) {
+              this.advanceContextRevision();
+              this.householdRequestId += 1;
+              this.isLoadingSignal.set(false);
+              this.householdSignal.set(null);
+              this.askedSignal.set(false);
+            }
+            this.membershipsFailedSignal.set(false);
+            this.membershipsLoadedSignal.set(true);
+          }
+          return memberships;
+        }),
+        catchError(() => {
+          if (requestId === this.membershipRequestId && revision === this.contextRevisionSignal()) {
+            this.membershipsFailedSignal.set(true);
+            this.membershipsLoadedSignal.set(false);
+            this.membershipsSignal.set([]);
+            this.activeHouseholdIdSignal.set(null);
             this.householdRequestId += 1;
             this.isLoadingSignal.set(false);
             this.householdSignal.set(null);
             this.askedSignal.set(false);
+            this.advanceContextRevision();
           }
-          this.membershipsFailedSignal.set(false);
-          this.membershipsLoadedSignal.set(true);
-        }
-        return memberships;
-      }),
-      catchError(() => {
-        if (requestId === this.membershipRequestId && revision === this.contextRevisionSignal()) {
-          this.membershipsFailedSignal.set(true);
-          this.membershipsLoadedSignal.set(false);
-          this.membershipsSignal.set([]);
-          this.activeHouseholdIdSignal.set(null);
-          this.householdRequestId += 1;
-          this.isLoadingSignal.set(false);
-          this.householdSignal.set(null);
-          this.askedSignal.set(false);
-          this.advanceContextRevision();
-        }
-        return of([] as HouseholdMembership[]);
-      }),
-      finalize(() => {
-        if (requestId === this.membershipRequestId) this.membershipsLoadingSignal.set(false);
-        if (this.membershipLoadInFlight?.requestId === requestId) {
-          this.membershipLoadInFlight = null;
-        }
-      }),
-      shareReplay({ bufferSize: 1, refCount: true })
-    );
+          return of([] as HouseholdMembership[]);
+        }),
+        finalize(() => {
+          if (requestId === this.membershipRequestId) this.membershipsLoadingSignal.set(false);
+          if (this.membershipLoadInFlight?.requestId === requestId) {
+            this.membershipLoadInFlight = null;
+          }
+        }),
+        shareReplay({ bufferSize: 1, refCount: true })
+      );
     this.membershipLoadInFlight = { requestId, revision, userId, observable: request$ };
     return request$;
   }

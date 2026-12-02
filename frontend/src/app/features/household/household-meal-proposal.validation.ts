@@ -201,8 +201,9 @@ export function validateHouseholdMealProposal(
         return false;
       }
     } else if (event.status === 'unresolved') {
-      if (event.servings !== 0 || event.recipeAlias !== null || !nonEmpty(event.reason))
+      if (event.servings !== 0 || event.recipeAlias !== null || !nonEmpty(event.reason)) {
         return false;
+      }
     } else {
       return false;
     }

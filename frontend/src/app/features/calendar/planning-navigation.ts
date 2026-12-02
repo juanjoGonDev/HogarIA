@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
 import { CanActivateChildFn, CanActivateFn, CanDeactivateFn, Router } from '@angular/router';
 
@@ -8,6 +9,7 @@ export interface PendingPlanningOperation {
 }
 
 const PENDING_KEY = 'hogaria.pending-planning.v1';
+const INTERRUPTED_KEY = 'hogaria.interrupted-planning.v1';
 const PENDING_QUERY_PARAM = 'planningPending';
 
 function sessionStorageOrNull(): Storage | null {
@@ -15,6 +17,30 @@ function sessionStorageOrNull(): Storage | null {
     return typeof window === 'undefined' ? null : window.sessionStorage;
   } catch {
     return null;
+  }
+}
+
+function readInterruptedNotice(): boolean {
+  try {
+    return sessionStorageOrNull()?.getItem(INTERRUPTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveInterruptedNotice(): void {
+  try {
+    sessionStorageOrNull()?.setItem(INTERRUPTED_KEY, '1');
+  } catch {
+    // Keep the in-memory notice when storage is unavailable.
+  }
+}
+
+function clearInterruptedNotice(): void {
+  try {
+    sessionStorageOrNull()?.removeItem(INTERRUPTED_KEY);
+  } catch {
+    // No-op when browser storage is unavailable.
   }
 }
 
@@ -59,6 +85,7 @@ export function clearPendingPlanningOperation(
 ): void {
   try {
     storage?.removeItem(PENDING_KEY);
+    storage?.removeItem(INTERRUPTED_KEY);
   } catch {
     // No-op when browser storage is unavailable.
   }
@@ -77,13 +104,21 @@ export function getPendingPlanningRedirect(
 @Injectable({ providedIn: 'root' })
 export class PlanningNavigationService {
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   readonly pending = signal(readPendingPlanningOperation());
-  private readonly interrupted = signal(false);
+  private readonly interrupted = signal(readInterruptedNotice());
+  private operationActiveInThisPage = false;
+
+  isOperationActive(): boolean {
+    return this.operationActiveInThisPage;
+  }
 
   begin(returnUrl: string): void {
     if (!validReturnUrl(returnUrl)) return;
     const operation = { returnUrl, startedAt: Date.now() };
     savePendingPlanningOperation(operation);
+    clearInterruptedNotice();
+    this.operationActiveInThisPage = true;
     this.interrupted.set(false);
     this.pending.set(operation);
     this.writePendingRouteMarker(operation);
@@ -105,12 +140,14 @@ export class PlanningNavigationService {
     if (!operation) return null;
     this.clearPendingState();
     this.interrupted.set(true);
+    saveInterruptedNotice();
     return operation;
   }
 
   consumeInterruptedOperation(): boolean {
-    if (this.interrupted()) {
-      this.interrupted.set(false);
+    if (this.interrupted() || readInterruptedNotice()) {
+      this.clearPendingState();
+      this.writePendingRouteMarker(null);
       return true;
     }
     if (!this.currentPendingOperation()) return false;
@@ -126,27 +163,63 @@ export class PlanningNavigationService {
 
   private clearPendingState(): void {
     clearPendingPlanningOperation();
+    this.operationActiveInThisPage = false;
     this.pending.set(null);
     this.interrupted.set(false);
   }
 
   private writePendingRouteMarker(operation: PendingPlanningOperation | null): void {
-    if (this.router.url.split(/[?#]/, 1)[0] !== '/calendar/planning/replan') return;
-    const url = this.router.parseUrl(this.router.url);
+    const currentUrl = this.location.path(true) || this.router.url;
+    const currentPath = currentUrl.split(/[?#]/, 1)[0];
+    if (!validReturnUrl(currentUrl)) return;
+    const url = this.router.parseUrl(currentUrl);
     if (operation) {
       url.queryParams[PENDING_QUERY_PARAM] = '1';
       url.queryParams['returnUrl'] = operation.returnUrl;
     } else {
+      const hadPendingMarker = url.queryParams[PENDING_QUERY_PARAM] === '1';
       delete url.queryParams[PENDING_QUERY_PARAM];
+      if (hadPendingMarker && currentPath !== '/calendar/planning/replan') {
+        delete url.queryParams['returnUrl'];
+      }
     }
-    void this.router.navigateByUrl(url, { replaceUrl: true });
+    this.location.replaceState(this.router.serializeUrl(url));
   }
 }
 
 export const planningNavigationGuard: CanActivateChildFn = (_route, state) => {
-  const operation = inject(PlanningNavigationService).pending();
+  const navigation = inject(PlanningNavigationService);
+  const router = inject(Router);
+  const target = router.parseUrl(state.url);
+  const targetPath = state.url.split(/[?#]/, 1)[0];
+  const hasPendingMarker = target.queryParams[PENDING_QUERY_PARAM] === '1';
+  const markerReturnUrl = target.queryParams['returnUrl'];
+  const operation =
+    navigation.pending() ??
+    readPendingPlanningOperation() ??
+    (hasPendingMarker && validReturnUrl(markerReturnUrl)
+      ? { returnUrl: markerReturnUrl, startedAt: Date.now() }
+      : null);
   const returnUrl = getPendingPlanningRedirect(state.url, operation);
-  return returnUrl ? inject(Router).parseUrl(returnUrl) : true;
+  if (returnUrl) {
+    if (!navigation.isOperationActive()) {
+      navigation.recoverInterruptedOperation(operation?.returnUrl);
+    }
+    return router.parseUrl(returnUrl);
+  }
+  if (operation && !navigation.isOperationActive()) {
+    navigation.recoverInterruptedOperation(
+      validReturnUrl(markerReturnUrl) ? markerReturnUrl : operation.returnUrl
+    );
+    if (hasPendingMarker) {
+      delete target.queryParams[PENDING_QUERY_PARAM];
+      if (targetPath !== '/calendar/planning/replan') {
+        delete target.queryParams['returnUrl'];
+      }
+      return target;
+    }
+  }
+  return true;
 };
 
 /** Recover a directly loaded replan route before it can flash or keep the user on a stale screen. */

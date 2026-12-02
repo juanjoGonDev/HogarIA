@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { of } from 'rxjs';
 import { PantryItemComponent } from './pantry-item.component';
 import { PantryService } from '../../core/services/pantry.service';
 import { ShoppingService } from '../../core/services/shopping.service';

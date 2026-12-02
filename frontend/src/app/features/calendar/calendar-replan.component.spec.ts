@@ -8,6 +8,7 @@ import { HouseholdService } from '../../core/services/household.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ToastService } from '../../core/services/toast.service';
 import { CalendarMeal } from '../../shared/models/calendar.model';
+import type { AIReplacementCandidate } from '../../shared/models/ai-config.model';
 import { PlanningNavigationService } from './planning-navigation';
 
 const MEALS: CalendarMeal[] = [
@@ -37,12 +38,71 @@ const MEALS: CalendarMeal[] = [
   }
 ];
 
-const CANDIDATE = {
+const STEP = {
+  stepNumber: 1,
+  instruction: 'Cuece las lentejas hasta que estén tiernas.',
+  duration: 35,
+  temperature: null,
+  timerRequired: true,
+  timerDuration: 35,
+  tips: 'Remueve de vez en cuando.',
+  warning: null,
+  illustration: null
+};
+
+const CANDIDATE: AIReplacementCandidate = {
   name: 'Lentejas',
   description: 'Con verduras de temporada.',
-  ingredients: ['lentejas', 'zanahoria'],
-  estimatedTime: 35,
-  servings: 3
+  difficulty: 'easy',
+  cuisine: 'Mediterránea',
+  totalTime: 35,
+  prepTime: 10,
+  cookTime: 25,
+  restTime: null,
+  baseServings: 1,
+  calories: 420,
+  ingredients: [
+    {
+      name: 'lentejas',
+      quantity: 100,
+      unit: 'g',
+      preparation: null,
+      isOptional: false,
+      substitutes: [],
+      notes: null
+    },
+    {
+      name: 'zanahoria',
+      quantity: 40,
+      unit: 'g',
+      preparation: null,
+      isOptional: false,
+      substitutes: [],
+      notes: null
+    }
+  ],
+  utensils: ['Olla'],
+  guidance: {
+    appliances: ['Fogón'],
+    parallelTasks: [],
+    tipsAndVariations: ['Añade comino.'],
+    batchCookingWarning: null
+  },
+  instructionsByLevel: {
+    basic: [STEP],
+    intermediate: [{ ...STEP, instruction: 'Sofríe y cuece las lentejas.' }],
+    expert: [{ ...STEP, instruction: 'Cuece a hervor suave y controla la textura.' }]
+  },
+  nutrition: { calories: 420, protein: 24, carbs: 60, fat: 8, fiber: 14 },
+  storage: {
+    method: 'Refrigerar',
+    duration: '3 días',
+    reheatingInstructions: 'Calentar.',
+    container: 'Recipiente hermético',
+    freezingPossible: true,
+    freezingDuration: '3 meses'
+  },
+  tags: ['vegetariana']
 };
 
 describe('CalendarReplanComponent', () => {
@@ -171,23 +231,63 @@ describe('CalendarReplanComponent', () => {
       },
       feedback: 'Más verduras y menos frituras.'
     });
-    expect(component.drafts()[0].name).toBe('Nuevo lunch-1');
+    expect(component.drafts()[0].recipe.name).toBe('Nuevo lunch-1');
     expect(calendar.replaceSelectedMeals).not.toHaveBeenCalled();
 
-    component.drafts()[0].name = 'Lentejas editadas';
+    component.drafts()[0].recipe.name = 'Lentejas editadas';
     component.applyAlternatives();
 
-    expect(calendar.replaceSelectedMeals).toHaveBeenCalledOnceWith([
-      {
+    const replacements = calendar.replaceSelectedMeals.calls.mostRecent().args[0];
+    expect(replacements.length).toBe(1);
+    expect(replacements[0]).toEqual(
+      jasmine.objectContaining({
         id: 'lunch-1',
         customMeal: 'Lentejas editadas',
-        notes:
-          'Descripción: Con verduras de temporada.\nIngredientes: lentejas, zanahoria\nTiempo estimado: 35 min.',
-        servings: 3
-      }
-    ]);
+        notes: null,
+        servings: 3,
+        recipeSnapshot: jasmine.objectContaining({
+          name: 'Lentejas editadas',
+          difficulty: 'easy',
+          instructionsByLevel: jasmine.objectContaining({
+            expert: jasmine.arrayContaining([
+              jasmine.objectContaining({
+                instruction: 'Cuece a hervor suave y controla la textura.',
+                duration: 35,
+                timerRequired: true,
+                timerDuration: 35
+              })
+            ])
+          })
+        })
+      })
+    );
     expect(applied).toHaveBeenCalledTimes(1);
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the previous full recipe draft for an in-place chat refinement', () => {
+    component.toggleMeal('lunch-1', true);
+    component.requestAlternatives();
+    component.feedback = 'Más especias y menos caldo.';
+    component.requestAlternatives();
+
+    expect(ai.replaceMeal).toHaveBeenCalledTimes(2);
+    expect(ai.replaceMeal.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({
+        mealId: 'lunch-1',
+        feedback: 'Más especias y menos caldo.',
+        currentRecipe: jasmine.objectContaining({
+          name: 'Nuevo lunch-1',
+          instructionsByLevel: jasmine.objectContaining({ expert: [jasmine.any(Object)] })
+        })
+      })
+    );
+    expect(component.chatMessages.map((message) => message.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+      'assistant'
+    ]);
   });
 
   it('does not generate or apply in a different active household', () => {

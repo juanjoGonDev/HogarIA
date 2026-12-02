@@ -10,7 +10,7 @@ import { BadgeComponent } from '../../shared/components/ui/badge/badge.component
 import { LoadingComponent } from '../../shared/components/ui/loading/loading.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import type { TranslationKey } from '../../core/i18n';
-import type { Receipt, ReceiptStatus } from '../../shared/models/receipt.model';
+import type { ReceiptStatus } from '../../shared/models/receipt.model';
 
 /**
  * La bandeja de tickets (HOGARIA-SPEC ## 12aj).

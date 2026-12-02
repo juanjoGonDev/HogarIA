@@ -14,6 +14,7 @@ export const CALENDAR_ROUTES: Routes = [
   },
   {
     path: 'planning/meals/:mealId',
+    canDeactivate: [planningNavigationDeactivateGuard],
     loadComponent: () =>
       import('./weekly-planning-meal.component').then(
         (module) => module.WeeklyPlanningMealComponent

@@ -361,8 +361,9 @@ export class SettingsComponent {
       (!this.modules.profileLoaded() && this.modules.profileLoading()) ||
       this.modules.isSaving() ||
       !this.modules.canSwitchOff(id)
-    )
+    ) {
       return;
+    }
     this.modules.toggle(id);
   }
 }

@@ -3,6 +3,7 @@ import {
   clearPendingPlanningOperation,
   getPendingPlanningRedirect,
   planningNavigationDeactivateGuard,
+  planningNavigationGuard,
   planningInterruptedRecoveryGuard,
   readPendingPlanningOperation,
   savePendingPlanningOperation
@@ -70,6 +71,25 @@ describe('pending planning navigation', () => {
     expect(afterFinish).toBeTrue();
   });
 
+  it('marks a restored return route as interrupted before activating its detail', () => {
+    const operation = { returnUrl: '/calendar/planning/meals/meal-1', startedAt: 123 };
+    const navigation = {
+      pending: () => operation,
+      isOperationActive: () => false,
+      recoverInterruptedOperation: jasmine.createSpy('recoverInterruptedOperation')
+    } as unknown as PlanningNavigationService;
+    TestBed.configureTestingModule({
+      providers: [{ provide: PlanningNavigationService, useValue: navigation }]
+    });
+
+    const result = TestBed.runInInjectionContext(() =>
+      planningNavigationGuard({} as never, { url: operation.returnUrl } as never)
+    );
+
+    expect(result).toBeTrue();
+    expect(navigation.recoverInterruptedOperation).toHaveBeenCalledOnceWith(operation.returnUrl);
+  });
+
   it('redirects a restored replan route to its return destination and leaves an interruption notice', () => {
     const navigation = jasmine.createSpyObj<PlanningNavigationService>(
       'PlanningNavigationService',
@@ -107,6 +127,62 @@ describe('pending planning navigation', () => {
     );
   });
 
+  it('recovers a reloaded detail from its URL marker when session storage is unavailable', () => {
+    const returnUrl = '/calendar/planning/meals/meal-1';
+    const navigation = {
+      pending: () => null,
+      isOperationActive: () => false,
+      recoverInterruptedOperation: jasmine
+        .createSpy('recoverInterruptedOperation')
+        .and.returnValue({
+          returnUrl,
+          startedAt: 123
+        })
+    } as unknown as PlanningNavigationService;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: PlanningNavigationService, useValue: navigation }]
+    });
+
+    const redirect = TestBed.runInInjectionContext(() =>
+      planningNavigationGuard(
+        {} as never,
+        {
+          url: `${returnUrl}?planningPending=1&returnUrl=${encodeURIComponent(returnUrl)}`
+        } as never
+      )
+    );
+    const router = TestBed.inject(Router);
+
+    expect(redirect instanceof UrlTree).toBeTrue();
+    expect(router.serializeUrl(redirect as UrlTree)).toBe(returnUrl);
+    expect(navigation.recoverInterruptedOperation).toHaveBeenCalledOnceWith(returnUrl);
+  });
+
+  it('does not recover a live operation while adding its return-route marker', () => {
+    const returnUrl = '/calendar/planning/meals/meal-1';
+    const operation = { returnUrl, startedAt: 123 };
+    const navigation = {
+      pending: () => operation,
+      isOperationActive: () => true,
+      recoverInterruptedOperation: jasmine.createSpy('recoverInterruptedOperation')
+    } as unknown as PlanningNavigationService;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: PlanningNavigationService, useValue: navigation }]
+    });
+
+    const result = TestBed.runInInjectionContext(() =>
+      planningNavigationGuard(
+        {} as never,
+        {
+          url: `${returnUrl}?planningPending=1&returnUrl=${encodeURIComponent(returnUrl)}`
+        } as never
+      )
+    );
+
+    expect(result).toBeTrue();
+    expect(navigation.recoverInterruptedOperation).not.toHaveBeenCalled();
+  });
+
   it('recovers an operation even if the navigation service existed before generation started', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const navigation = TestBed.inject(PlanningNavigationService);
@@ -129,5 +205,19 @@ describe('pending planning navigation', () => {
     expect(navigation.recoverInterruptedOperation()).toEqual(operation);
     expect(navigation.pending()).toBeNull();
     expect(navigation.consumeInterruptedOperation()).toBeTrue();
+  });
+
+  it('preserves the interruption notice if route recovery and detail use different injectors', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const navigation = TestBed.inject(PlanningNavigationService);
+    navigation.begin('/calendar/planning/meals/meal-3');
+    expect(navigation.recoverInterruptedOperation()).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const restoredNavigation = TestBed.inject(PlanningNavigationService);
+
+    expect(restoredNavigation.consumeInterruptedOperation()).toBeTrue();
+    expect(restoredNavigation.consumeInterruptedOperation()).toBeFalse();
   });
 });

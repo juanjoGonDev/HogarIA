@@ -137,7 +137,7 @@
 
 ## Addendum activo: detalle de receta completo y replanificación en chat modal
 
-- Estado: especificación publicada antes de implementar; PR #72 permanece Draft.
+- Estado: implementación y verificación local completadas; PR #72 permanece Draft.
 - Discrepancia comprobada: el detalle actual cambia a un formulario separado y solo permite título, hora, raciones y notas; el contenido de receta se limita a descripción, ingredientes, una lista de instrucciones y nutrición. La acción IA navega a `/calendar/planning/replan` y `replace-meal` solo devuelve nombre, descripción, ingredientes, tiempo y raciones.
 - Decisión: preservar el detalle visible y editar sus campos en el sitio, con Cancelar/Guardar; guardar ediciones de receta como snapshot de esa comida, sin alterar la receta canónica compartida. El snapshot se valida con el contrato canónico `aiRecipeOutputSchema`.
 - Decisión: extender `replace-meal` para producir el contrato canónico completo (dificultad, tiempos, ingredientes, utensilios, tres niveles de instrucciones, consejos/avisos, nutrición y conservación). La generación sigue siendo borrador; solo Aplicar la guarda en la planificación.
@@ -146,16 +146,20 @@
 
 ### Criterios de aceptación
 
-- [ ] Editar conserva la misma vista y jerarquía; cada campo de receta queda editable en su sección. Cancelar revierte el borrador y Guardar persiste cambios solo en esa comida.
-- [ ] El detalle muestra receta completa: dificultad; preparación, cocción, reposo y total; raciones; ingredientes y utensilios; niveles básica/intermedia/experta; pasos con duración, temporizadores, consejos y avisos; guía, nutrición y conservación cuando existen.
-- [ ] Comidas heredadas sin snapshot siguen mostrando la receta canónica; comidas sin receta completa ofrecen generarla mediante una acción explícita. No se escriben recetas por abrir el detalle.
-- [ ] Replanificar desde listado o detalle abre el mismo modal/chat sobre la vista actual; prompt, respuesta, borrador, error, cancelar y aplicar funcionan con teclado y móvil sin perder scroll/contexto.
-- [ ] WebAPI de replanificación recibe y devuelve el contrato completo validado; se comprueban restricciones estrictas sobre el nombre, descripción e ingredientes y se rechazan resultados inseguros/incompletos sin mutación.
-- [ ] El borrador completo no altera el calendario hasta Aplicar; aplicación individual/múltiple atómica guarda snapshots completos y no modifica recetas canónicas ni comidas no seleccionadas/completadas.
-- [ ] Tests unitarios/integración cubren datos legacy, snapshot válido/inválido, edición/cancelación/guardado, errores, seguridad de restricciones, múltiples turnos, cancelación, contexto de hogar cambiado y aplicación atómica.
-- [ ] Playwright real contra app y servidor valida listado/detalle, edición, generación y aplicación en escritorio y en 320, 390, 768 px, 568×320 apaisado; sin overflow, con foco, scroll/modal y targets táctiles correctos. Capturas sintéticas PC/móvil guardadas en `.e2e-screenshots/weekly-planning/` ignoradas por Git.
-- [ ] Coverage del alcance probado ≥70 % en statements, branches, functions y lines; build, lint disponible, formato y `git diff --check` pasan. Ningún test usa DB demo, proveedor real o servidor normal.
+- [x] Editar conserva la misma vista y jerarquía; cada campo de receta queda editable en su sección. Cancelar revierte el borrador y Guardar persiste cambios solo en esa comida.
+- [x] El detalle muestra receta completa: dificultad; preparación, cocción, reposo y total; raciones; ingredientes y utensilios; niveles básica/intermedia/experta; pasos con duración, temporizadores, consejos y avisos; guía, nutrición y conservación cuando existen.
+- [x] Comidas heredadas sin snapshot siguen mostrando la receta canónica; comidas sin receta completa ofrecen generarla mediante una acción explícita. No se escriben recetas por abrir el detalle.
+- [x] Replanificar desde listado o detalle abre el mismo modal/chat sobre la vista actual; prompt, respuesta, borrador, error, cancelar y aplicar funcionan con teclado y móvil sin perder scroll/contexto.
+- [x] WebAPI de replanificación recibe y devuelve el contrato completo validado; se comprueban restricciones estrictas sobre el nombre, descripción e ingredientes y se rechazan resultados inseguros/incompletos sin mutación.
+- [x] El borrador completo no altera el calendario hasta Aplicar; aplicación individual/múltiple atómica guarda snapshots completos y no modifica recetas canónicas ni comidas no seleccionadas/completadas.
+- [x] Tests unitarios/integración cubren datos legacy, snapshot válido/inválido, edición/cancelación/guardado, errores, seguridad de restricciones, múltiples turnos, cancelación, contexto de hogar cambiado y aplicación atómica.
+- [x] Playwright real contra app y servidor valida listado/detalle, edición, generación y aplicación en escritorio y en 320, 390, 768 px, 568×320 apaisado; sin overflow, con foco, scroll/modal y targets táctiles correctos. Capturas sintéticas PC/móvil guardadas en `.e2e-screenshots/weekly-planning/` ignoradas por Git.
+- [x] Coverage del alcance probado ≥70 % en statements, branches, functions y lines; build, lint disponible, formato y `git diff --check` pasan. Ningún test usa DB demo, proveedor real o servidor normal.
 
 ### Evidencia
 
-- Pendiente de implementación y verificación. Registrar comandos/resultados y marcar casillas solo después de evidencia reproducible.
+- `pnpm install --frozen-lockfile`, `pnpm run lint`, `pnpm run build`, `pnpm run test:config`, `pnpm run typecheck:e2e`, Prettier para 89 ficheros cambiados y `git diff --check` — pasaron.
+- E2E ejecutado por DevBar: `HogarAI / E2E: planificación semanal (DB temporal)` — exit 0; 37 pasaron, 2 omitidas. Incluye Chromium, Chrome móvil y Safari móvil, medidas 320×568, 390×844, 768×1024 y 568×320 y comprobación de overflow.
+- `pnpm run test:client:coverage` — 1905 pasaron; 89,95 % statements / 80,37 % branches / 91,50 % functions / 92,64 % lines.
+- `pnpm run test:server:coverage` — 2323 pasaron, 1 omitida; 89,48 % statements / 81,81 % branches / 95,40 % functions / 92,38 % lines. Vitest comprueba `DATABASE_PATH=:memory:`; E2E usa DB temporal y respuestas IA sintéticas.
+- Capturas inspeccionadas: `.e2e-screenshots/weekly-planning/detail-desktop.png` y `detail-mobile.png`.

@@ -32,6 +32,7 @@ export interface Meal {
   time?: string | null;
   servings: number;
   notes?: string | null;
+  recipeSnapshot?: Record<string, unknown> | null;
   completed: boolean;
   completedAt?: Date;
 }

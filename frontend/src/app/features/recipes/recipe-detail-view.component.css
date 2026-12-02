@@ -4,6 +4,17 @@
   min-width: 0;
 }
 
+.recipe-detail-page--embedded .recipe-detail {
+  max-width: none;
+}
+
+.recipe-detail__embedded-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+  overflow-wrap: anywhere;
+}
+
 .recipe-detail-page__header {
   display: flex;
   align-items: center;
@@ -141,6 +152,123 @@
   color: var(--text-secondary);
   line-height: 1.65;
   overflow-wrap: anywhere;
+}
+
+.recipe-detail__inline-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+}
+
+.recipe-detail__inline-field input,
+.recipe-detail__inline-field textarea,
+.recipe-detail__timings input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.recipe-detail__inline-field textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.recipe-detail__inline-field input:focus-visible,
+.recipe-detail__inline-field textarea:focus-visible,
+.recipe-detail__timings input:focus-visible,
+.recipe-detail__inline-check input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.recipe-detail__embedded-title-editor {
+  margin-bottom: var(--space-4);
+}
+
+.recipe-detail__inline-grid,
+.recipe-detail__nutrition-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.recipe-detail__inline-groups {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.recipe-detail__ingredient-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.8fr);
+  gap: var(--space-3);
+  min-width: 0;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.recipe-detail__ingredient-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(88px, 0.6fr);
+  gap: var(--space-2);
+}
+
+.recipe-detail__inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.recipe-detail__inline-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
+
+.recipe-detail__inline-add,
+.recipe-detail__inline-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+  color: var(--primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.recipe-detail__inline-remove {
+  color: var(--color-error-700);
+}
+
+.recipe-detail__inline-add:hover,
+.recipe-detail__inline-remove:hover {
+  background: var(--bg-tertiary);
+}
+
+.recipe-detail-page--inline-editing .recipe-detail__timings > span {
+  align-items: stretch;
+  flex-direction: column;
+  min-width: 120px;
 }
 
 .recipe-detail__timings {
@@ -701,6 +829,12 @@
 }
 
 @media (max-width: 760px) {
+  .recipe-detail__ingredient-editor,
+  .recipe-detail__inline-grid,
+  .recipe-detail__nutrition-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .recipe-detail-page__header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

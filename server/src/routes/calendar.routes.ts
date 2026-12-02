@@ -478,6 +478,10 @@ calendarRoutes.patch('/meals/bulk/replace-selected', async (c) => {
         'completed_at = NULL'
       ];
       const values: Array<string | number | null> = [replacement.customMeal];
+      if (replacement.recipeSnapshot) {
+        updates.push('recipe_snapshot = ?');
+        values.push(JSON.stringify(replacement.recipeSnapshot));
+      }
       if (replacement.notes !== undefined) {
         updates.push('notes = ?');
         values.push(replacement.notes);
@@ -571,6 +575,14 @@ calendarRoutes.patch('/meals/:id', async (c) => {
   if (input.notes !== undefined) {
     updates.push('notes = ?');
     values.push(input.notes);
+  }
+  if (input.recipeSnapshot !== undefined) {
+    updates.push('recipe_snapshot = ?');
+    values.push(input.recipeSnapshot ? JSON.stringify(input.recipeSnapshot) : null);
+    if (input.recipeSnapshot) {
+      updates.push('recipe_id = NULL', 'custom_meal = ?');
+      values.push(input.recipeSnapshot.name);
+    }
   }
   if (input.completed !== undefined) {
     updates.push('completed = ?');

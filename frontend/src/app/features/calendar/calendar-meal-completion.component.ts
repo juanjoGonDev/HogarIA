@@ -13,7 +13,7 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
       [attr.aria-label]="(completed ? 'calendar.unmark_done' : 'calendar.mark_done') | t"
       [attr.aria-pressed]="completed"
       [title]="(completed ? 'calendar.unmark_done' : 'calendar.mark_done') | t"
-      (click)="toggle.emit()"
+      (click)="toggled.emit()"
     >
       {{ (completed ? 'calendar.unmark_done' : 'calendar.mark_done') | t }}
     </button>
@@ -38,5 +38,5 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 })
 export class CalendarMealCompletionComponent {
   @Input() completed = false;
-  @Output() toggle = new EventEmitter<void>();
+  @Output() toggled = new EventEmitter<void>();
 }

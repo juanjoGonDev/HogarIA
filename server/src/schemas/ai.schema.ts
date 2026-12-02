@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { formDefault, formField, formPartial } from './form.js';
 import { tasteGoalEnum } from '../utils/taste-profile.js';
 import { AI_TIMEOUT_DEFAULT_MS, AI_TIMEOUT_MAX_MS } from '../utils/ai-timeout.js';
+import { aiRecipeOutputSchema } from './recipe-ai-output.schema.js';
 
 const aiProviderEnum = z.enum(['openai', 'custom']);
 export const aiFunctionProviderAssignmentSchema = z
@@ -70,31 +71,20 @@ export const replaceMealSchema = z
     householdMemberIds: formField(householdMemberIdsSchema),
     goals: formField(weeklyPlanGoalsSchema),
     guests: formDefault(z.array(guestPreferencesSchema).max(8), []),
-    feedback: formField(z.string().trim().max(1000))
+    feedback: formField(z.string().trim().max(1000)),
+    /** Previous transient recipe draft; validated before it is sent back to the model for refinement. */
+    currentRecipe: aiRecipeOutputSchema.optional()
   })
   .strict();
 
+/** Candidate shown in the planner: the canonical, complete recipe draft plus a safety verdict. */
 export const mealReplacementCandidateSchema = z
-  .object({
-    safe: z.literal(true),
-    name: z.string().trim().min(1),
-    description: z.string().trim().min(1),
-    ingredients: z.array(z.string().trim().min(1)).min(1).max(30),
-    estimatedTime: z.number().int().positive().max(360),
-    servings: z.number().int().positive()
-  })
+  .object({ safe: z.literal(true), recipe: aiRecipeOutputSchema })
   .strict();
 
-/** Forma estricta completa que se envía al proveedor, incluida la rama de rechazo. */
+/** Strict WebAPI output contract, including the refusal branch; an object root is required. */
 export const mealReplacementResponseSchema = z
-  .object({
-    safe: z.boolean(),
-    name: z.string().nullable(),
-    description: z.string().nullable(),
-    ingredients: z.array(z.string()).nullable(),
-    estimatedTime: z.number().int().nullable(),
-    servings: z.number().int().nullable()
-  })
+  .object({ safe: z.boolean(), recipe: aiRecipeOutputSchema.nullable() })
   .strict();
 // No product cap: only Node's maximum safe timer range is enforced.
 export const AI_CONFIG_MAX_TIMEOUT_MS = AI_TIMEOUT_MAX_MS;

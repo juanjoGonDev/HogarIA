@@ -1009,7 +1009,10 @@ const ROWS: Row[] = [
   {
     name: 'replaceMealSchema',
     schema: replaceMealSchema,
-    required: { mealId: 'meal-1', guests: [] }
+    required: { mealId: 'meal-1', guests: [] },
+    except: {
+      currentRecipe: 'El borrador anterior se omite si falta; la interfaz nunca envía null.'
+    }
   },
   {
     name: 'generateWeeklyPlanSchema',

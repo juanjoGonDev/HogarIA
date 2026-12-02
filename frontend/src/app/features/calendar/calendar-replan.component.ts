@@ -25,14 +25,21 @@ import type {
   AIGuestPreferences
 } from '../../shared/models/ai-config.model';
 import { CalendarMeal, MealType } from '../../shared/models/calendar.model';
+import type { Recipe } from '../../shared/models/recipe.model';
+import type { RecipeDetailLevel } from '../../shared/models/recipe-instructions';
 import { CheckboxComponent } from '../../shared/components/ui/checkbox/checkbox.component';
 import { AiParticipantsComponent } from '../../shared/components/ai-participants.component';
 import { ModalComponent } from '../../shared/components/ui/modal/modal.component';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
+import {
+  RecipeDetailViewComponent,
+  RecipeDetailSection
+} from '../recipes/recipe-detail-view.component';
+import { DifficultyPipe } from '../../shared/pipes/difficulty.pipe';
 import { GOAL_OPTIONS, TasteGoal, toggleTasteGoal } from '../../shared/models/taste-profile';
 import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
 import { PlanningNavigationService } from './planning-navigation';
-import { formatReplannedMealNotes } from './weekly-replan.util';
+import { recipeFromAiRecipe, recipeSnapshotFromRecipe } from './calendar-recipe.util';
 
 interface ReplanDay {
   date: string;
@@ -44,11 +51,10 @@ interface ReplanDraft {
   date: string;
   mealType: MealType;
   originalTitle: string;
-  name: string;
-  description: string;
-  ingredients: string[];
-  estimatedTime: number;
+  recipe: Recipe;
   servings: number;
+  detailLevel: RecipeDetailLevel;
+  detailSection: RecipeDetailSection;
 }
 
 @Component({
@@ -61,7 +67,9 @@ interface ReplanDraft {
     CheckboxComponent,
     AiParticipantsComponent,
     ModalComponent,
-    IconComponent
+    IconComponent,
+    DifficultyPipe,
+    RecipeDetailViewComponent
   ],
   template: `
     <app-modal
@@ -73,7 +81,26 @@ interface ReplanDraft {
       (onClose)="close()"
     >
       <div class="replan" data-test="calendar-replan-modal">
-        <p class="cal-muted">{{ 'calendar.replan_intro' | t: { period: weekLabel() } }}</p>
+        <section class="replan__conversation" [attr.aria-label]="'calendar.replan_title' | t">
+          <p *ngIf="!chatMessages.length" class="replan__assistant-message">
+            {{ 'calendar.replan_intro' | t: { period: weekLabel() } }}
+          </p>
+          <article
+            *ngFor="let message of chatMessages; let index = index"
+            class="replan__message"
+            [class.replan__message--user]="message.role === 'user'"
+            [class.replan__message--assistant]="message.role === 'assistant'"
+            [attr.data-test]="'replan-message-' + index"
+          >
+            <strong>{{
+              (message.role === 'user'
+                ? 'calendar.replan_chat.user'
+                : 'calendar.replan_chat.assistant'
+              ) | t
+            }}</strong>
+            <p>{{ message.text }}</p>
+          </article>
+        </section>
 
         <label class="replan__field replan__feedback">
           <span>{{ 'calendar.planning.feedback' | t }}</span>
@@ -82,6 +109,7 @@ interface ReplanDraft {
             rows="3"
             maxlength="1000"
             [(ngModel)]="feedback"
+            (ngModelChange)="publishFeedback($event)"
             [disabled]="isGenerating() || isApplying()"
             [placeholder]="'calendar.planning.feedback_hint' | t"
             class="cal-input cal-input--area"
@@ -243,22 +271,17 @@ interface ReplanDraft {
               <strong>{{ formatDate(draft.date) }} · {{ mealLabel(draft.mealType) }}</strong>
               <span>{{ draft.originalTitle }}</span>
             </div>
-            <label class="replan__field">
-              <span>{{ 'calendar.replan_candidate_name' | t }}</span>
-              <input class="cal-input" [(ngModel)]="draft.name" [disabled]="isApplying()" />
-            </label>
-            <p>{{ draft.description }}</p>
-            <p class="cal-hint">
-              {{
-                'calendar.replacement_candidate_details'
-                  | t
-                    : {
-                        ingredients: draft.ingredients.join(', '),
-                        time: draft.estimatedTime,
-                        servings: draft.servings
-                      }
-              }}
-            </p>
+            <app-recipe-detail-view
+              [recipe]="draft.recipe"
+              [embedded]="true"
+              [servings]="draft.servings"
+              [detailLevel]="draft.detailLevel"
+              [detailSection]="draft.detailSection"
+              [difficultyLabel]="draft.recipe.difficulty | difficulty"
+              [steps]="recipeSteps(draft)"
+              (detailLevelChanged)="setDraftLevel(draft, $event)"
+              (detailSectionChanged)="setDraftSection(draft, $event)"
+            />
           </article>
         </section>
 
@@ -290,17 +313,19 @@ interface ReplanDraft {
             (click)="requestAlternatives()"
           >
             {{
-              isGenerating() ? ('calendar.replan_generating' | t) : ('calendar.replan_generate' | t)
+              isGenerating()
+                ? ('calendar.replan_generating' | t)
+                : ('calendar.replan_chat.start' | t)
             }}
           </button>
           <ng-container *ngIf="drafts().length">
             <button
               type="button"
               class="cal-btn"
-              [disabled]="isApplying() || isGenerating()"
+              [disabled]="isApplying() || isGenerating() || !feedback.trim()"
               (click)="requestAlternatives()"
             >
-              {{ 'calendar.replan_generate_again' | t }}
+              {{ 'calendar.replan_chat.send' | t }}
             </button>
             <button
               type="button"
@@ -327,6 +352,46 @@ interface ReplanDraft {
         display: grid;
         gap: var(--space-4);
         min-width: 0;
+      }
+      .replan__conversation {
+        display: grid;
+        gap: var(--space-2);
+        max-height: min(15rem, 32vh);
+        min-width: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: var(--space-3);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-lg);
+        background: var(--bg-secondary);
+      }
+      .replan__assistant-message,
+      .replan__message p {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .replan__message {
+        display: grid;
+        gap: 2px;
+        width: fit-content;
+        max-width: min(88%, 42rem);
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-md);
+        background: var(--bg-primary);
+      }
+      .replan__message strong {
+        color: var(--text-secondary);
+        font-size: var(--text-xs);
+      }
+      .replan__message--user {
+        justify-self: end;
+        border-color: var(--border-strong);
+        background: var(--bg-tertiary);
+      }
+      .replan__message--assistant {
+        justify-self: start;
+        border-inline-start: 3px solid var(--primary);
       }
       .replan__section {
         display: grid;
@@ -453,6 +518,9 @@ interface ReplanDraft {
         padding-top: var(--space-2);
       }
       @media (max-width: 40rem) {
+        .replan__conversation {
+          max-height: 12rem;
+        }
         .replan__heading {
           align-items: flex-start;
           flex-direction: column;
@@ -487,6 +555,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   @Input() fullPage = false;
   @Output() closed = new EventEmitter<void>();
   @Output() applied = new EventEmitter<void>();
+  @Output() feedbackChange = new EventEmitter<string>();
 
   readonly householdService = inject(HouseholdService);
   private readonly calendar = inject(CalendarService);
@@ -530,6 +599,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   readonly isApplying = signal(false);
   readonly failed = signal(false);
   readonly contextChanged = signal(false);
+  chatMessages: Array<{ role: 'user' | 'assistant'; text: string }> = [];
   customInstructions = '';
   feedback = '';
   caloriesTarget: number | null = null;
@@ -649,7 +719,10 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
 
   toggleDay(day: ReplanDay, checked: boolean): void {
     const ids = new Set(this.selectedIds());
-    for (const meal of this.eligibleMeals(day)) checked ? ids.add(meal.id) : ids.delete(meal.id);
+    for (const meal of this.eligibleMeals(day)) {
+      if (checked) ids.add(meal.id);
+      else ids.delete(meal.id);
+    }
     this.selectedIds.set([...ids]);
     this.resetCandidatePreview();
   }
@@ -658,7 +731,8 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     const meal = this.meals().find((item) => item.id === id);
     if (!meal || meal.completed) return;
     const ids = new Set(this.selectedIds());
-    checked ? ids.add(id) : ids.delete(id);
+    if (checked) ids.add(id);
+    else ids.delete(id);
     this.selectedIds.set([...ids]);
     this.resetCandidatePreview();
   }
@@ -667,6 +741,10 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     if (this.isGenerating() || this.isApplying()) return;
     this.selectedMemberIds.set([...ids]);
     this.resetCandidatePreview();
+  }
+  publishFeedback(value: string): void {
+    this.feedback = value;
+    this.feedbackChange.emit(value);
   }
   updateGuests(guests: AIGuestPreferences[]): void {
     if (this.isGenerating() || this.isApplying()) return;
@@ -702,6 +780,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
       this.selectedMeals().length > 0 &&
       this.selectedMeals().length <= 28 &&
       this.goalsReady() &&
+      (!this.drafts().length || Boolean(this.feedback.trim())) &&
       !this.contextChanged()
     );
   }
@@ -713,15 +792,16 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
       !this.contextChanged() &&
       this.drafts().length === this.selectedMeals().length &&
       this.drafts().length > 0 &&
-      this.drafts().every((draft) => draft.name.trim().length > 0)
+      this.drafts().every((draft) => draft.recipe.name.trim().length > 0)
     );
   }
 
   requestAlternatives(): void {
     if (!this.canGenerate()) return;
     if (!this.contextIsCurrent()) return;
+    const previousDrafts = this.drafts();
+    const userMessage = this.feedback.trim();
     this.failed.set(false);
-    this.drafts.set([]);
     this.isGenerating.set(true);
     this.navigation.begin(this.navigationReturnUrl);
     const selected = this.selectedMeals();
@@ -748,7 +828,14 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
           householdMemberIds: [...this.selectedMemberIds()],
           guests,
           goals,
-          ...(this.feedback.trim() ? { feedback: this.feedback.trim() } : {})
+          ...(userMessage ? { feedback: userMessage } : {}),
+          ...(previousDrafts.find((draft) => draft.id === meal.id)
+            ? {
+                currentRecipe: recipeSnapshotFromRecipe(
+                  previousDrafts.find((draft) => draft.id === meal.id)!.recipe
+                )
+              }
+            : {})
         })
       )
     ).subscribe({
@@ -764,6 +851,16 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
           return;
         }
         this.drafts.set(selected.map((meal, index) => this.toDraft(meal, candidates[index]!)));
+        this.chatMessages = [
+          ...this.chatMessages,
+          {
+            role: 'user',
+            text: userMessage || this.i18n.t('calendar.replan_chat.initial_request')
+          },
+          { role: 'assistant', text: this.i18n.t('calendar.replan_chat.ready') }
+        ];
+        this.feedback = '';
+        this.feedbackChange.emit('');
       },
       error: () => {
         this.isGenerating.set(false);
@@ -778,9 +875,10 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     if (!this.contextIsCurrent()) return;
     const replacements = this.drafts().map((draft) => ({
       id: draft.id,
-      customMeal: draft.name.trim(),
-      notes: formatReplannedMealNotes(draft),
-      servings: draft.servings
+      customMeal: draft.recipe.name.trim(),
+      notes: null,
+      servings: draft.servings,
+      recipeSnapshot: recipeSnapshotFromRecipe(draft.recipe)
     }));
     this.isApplying.set(true);
     this.failed.set(false);
@@ -820,6 +918,18 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     this.closed.emit();
   }
 
+  recipeSteps(draft: ReplanDraft) {
+    return draft.recipe.instructionsByLevel?.[draft.detailLevel] ?? draft.recipe.steps ?? [];
+  }
+
+  setDraftLevel(draft: ReplanDraft, level: RecipeDetailLevel): void {
+    draft.detailLevel = level;
+  }
+
+  setDraftSection(draft: ReplanDraft, section: RecipeDetailSection): void {
+    draft.detailSection = section;
+  }
+
   private contextIsCurrent(): boolean {
     if (
       !this.contextChanged() &&
@@ -855,11 +965,10 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
       date: meal.date,
       mealType: meal.mealType,
       originalTitle: meal.title,
-      name: candidate.name,
-      description: candidate.description,
-      ingredients: [...candidate.ingredients],
-      estimatedTime: candidate.estimatedTime,
-      servings: candidate.servings
+      recipe: recipeFromAiRecipe(candidate, `draft-${meal.id}`, meal.mealType),
+      servings: meal.servings,
+      detailLevel: 'intermediate',
+      detailSection: 'preparation'
     };
   }
 }

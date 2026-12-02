@@ -101,8 +101,9 @@ export class SwipeRowDirective implements OnDestroy {
     if (this.disabled || event.button !== 0 || this.pointerId !== null) return;
     // El gesto nace sobre la fila, y la fila puede ser un enlace: solo se cede ante
     // lo que escribe o pulsa por si mismo ([data-gesture-stop]).
-    if ((event.target as HTMLElement).closest('input, select, textarea, [data-gesture-stop]'))
+    if ((event.target as HTMLElement).closest('input, select, textarea, [data-gesture-stop]')) {
       return;
+    }
     this.pointerId = event.pointerId;
     this.startX = event.clientX;
     this.startY = event.clientY;
@@ -228,8 +229,9 @@ export class LongPressDirective {
 
   start(event: PointerEvent): void {
     if (this.longPressDisabled || event.button !== 0) return;
-    if ((event.target as HTMLElement).closest('input, select, textarea, [data-gesture-stop]'))
+    if ((event.target as HTMLElement).closest('input, select, textarea, [data-gesture-stop]')) {
       return;
+    }
     this.fired = false;
     this.startX = event.clientX;
     this.startY = event.clientY;
@@ -241,8 +243,9 @@ export class LongPressDirective {
 
   move(event: PointerEvent): void {
     if (this.timer === null) return;
-    if (Math.abs(event.clientX - this.startX) > 12 || Math.abs(event.clientY - this.startY) > 12)
+    if (Math.abs(event.clientX - this.startX) > 12 || Math.abs(event.clientY - this.startY) > 12) {
       this.stop();
+    }
   }
 
   stop(): void {

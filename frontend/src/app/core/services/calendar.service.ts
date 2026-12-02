@@ -16,7 +16,7 @@ import { I18nService } from '../../core/services/i18n.service';
 import { HouseholdService } from './household.service';
 import { LatestRequest } from '../utils/latest-request';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
-import type { AIGuestPreferences } from '../../shared/models/ai-config.model';
+import type { AIRecipeResponse, AIGuestPreferences } from '../../shared/models/ai-config.model';
 
 /** Fila cruda de `meals` tal y como la devuelve la API (snake_case). */
 interface MealRow {
@@ -62,6 +62,11 @@ export interface WeeklyPlanGenerationParams {
 
 export interface WeeklyPlanApplicationParams extends WeeklyPlanGenerationParams {
   plan: unknown;
+}
+
+interface CalendarApiEnvelope<T> {
+  success?: boolean;
+  data?: T;
 }
 
 interface HouseholdTaskRow {
@@ -318,15 +323,15 @@ export class CalendarService {
     time?: string;
     servings?: number;
     notes?: string;
-  }): Observable<Meal | null> {
-    return this.http.post<any>(`${this.apiUrl}/meals`, meal).pipe(
+  }): Observable<CalendarApiEnvelope<Meal> | null> {
+    return this.http.post<CalendarApiEnvelope<Meal>>(`${this.apiUrl}/meals`, meal).pipe(
       tap(() => this.refresh()),
       catchError(() => of(null))
     );
   }
 
-  updateMeal(id: string, data: Partial<Meal>): Observable<Meal | null> {
-    return this.http.patch<any>(`${this.apiUrl}/meals/${id}`, data).pipe(
+  updateMeal(id: string, data: Partial<Meal>): Observable<CalendarApiEnvelope<Meal> | null> {
+    return this.http.patch<CalendarApiEnvelope<Meal>>(`${this.apiUrl}/meals/${id}`, data).pipe(
       tap(() => this.refresh()),
       catchError(() => of(null))
     );
@@ -361,6 +366,7 @@ export class CalendarService {
       customMeal: string;
       notes?: string | null;
       servings?: number;
+      recipeSnapshot?: AIRecipeResponse;
     }>
   ): Observable<boolean> {
     return this.http
@@ -378,7 +384,7 @@ export class CalendarService {
     // Fuera de la lista antes de responder: la rejilla se vacía al instante.
     this.mealsSignal.update((meals) => meals.filter((meal) => meal.id !== id));
     return this.http
-      .delete<any>(`${this.apiUrl}/meals/${id}`, {
+      .delete<CalendarApiEnvelope<unknown>>(`${this.apiUrl}/meals/${id}`, {
         context: new HttpContext().set(SILENT_TOAST, true)
       })
       .pipe(
@@ -396,7 +402,9 @@ export class CalendarService {
     const next = !meal.completed;
     this.patchMealLocally(meal.id, { completed: next });
     this.http
-      .patch<any>(`${this.apiUrl}/meals/${meal.id}`, { completed: next })
+      .patch<CalendarApiEnvelope<unknown>>(`${this.apiUrl}/meals/${meal.id}`, {
+        completed: next
+      })
       .pipe(
         catchError(() => {
           this.patchMealLocally(meal.id, { completed: meal.completed });
@@ -432,7 +440,10 @@ export class CalendarService {
     params: WeeklyPlanGenerationParams
   ): Observable<{ days: unknown[]; saved?: { created: number; skipped: number } } | null> {
     return this.http
-      .post<any>(`${environment.apiUrl}/ai/plan-week`, params)
+      .post<CalendarApiEnvelope<{ days: unknown[]; saved?: { created: number; skipped: number } }>>(
+        `${environment.apiUrl}/ai/plan-week`,
+        params
+      )
       .pipe(map((response) => response?.data ?? null));
   }
 
@@ -475,9 +486,9 @@ export class CalendarService {
   /** @deprecated Usa `loadRange`; se mantiene porque el dashboard lo llama. */
   loadCalendar(): void {
     this.http
-      .get<any>(this.apiUrl)
+      .get<CalendarApiEnvelope<WeeklyCalendar>>(this.apiUrl)
       .pipe(
-        tap((response) => this.calendarSignal.set(response.data)),
+        tap((response) => this.calendarSignal.set(response.data ?? null)),
         catchError(() => of(null))
       )
       .subscribe();

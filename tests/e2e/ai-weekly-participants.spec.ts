@@ -45,10 +45,25 @@ test('la planificación usa solo miembros activos elegidos e invitados efímeros
                     {
                       date: startDate,
                       meals: {
+                        breakfast: {
+                          name: 'Avena con plátano de prueba',
+                          ingredients: ['avena', 'plátano'],
+                          time: 10
+                        },
                         lunch: {
                           name: 'Garbanzos sintéticos de prueba',
                           ingredients: ['garbanzos'],
                           time: 30
+                        },
+                        snack: {
+                          name: 'Manzana de prueba',
+                          ingredients: ['manzana'],
+                          time: 2
+                        },
+                        dinner: {
+                          name: 'Arroz con calabacín de prueba',
+                          ingredients: ['arroz', 'calabacín'],
+                          time: 25
                         }
                       },
                       totalCalories: 350

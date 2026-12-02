@@ -1584,8 +1584,9 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
     this.id = String(this.route.snapshot.paramMap.get('id') ?? '');
     effect(() => {
       const receipt = this.service.receipt();
-      if (!receipt || receipt.id !== this.id || this.metadatosInicializadosPara === receipt.id)
+      if (!receipt || receipt.id !== this.id || this.metadatosInicializadosPara === receipt.id) {
         return;
+      }
       this.metadatosInicializadosPara = receipt.id;
       this.tiendaDraft.set(receipt.store ?? '');
       this.direccionTiendaDraft.set(receipt.storeAddress ?? '');
@@ -1848,6 +1849,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   private normalizarDireccionTienda(value: string): string | null {
     const normalized = value
       .normalize('NFKC')
+      // eslint-disable-next-line no-control-regex -- Strip control characters from untrusted receipt text.
       .replace(/[\u0000-\u001f\u007f-\u009f]/gu, ' ')
       .replace(/\s+/gu, ' ')
       .trim();

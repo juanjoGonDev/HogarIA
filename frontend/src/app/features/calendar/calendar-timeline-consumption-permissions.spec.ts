@@ -6,7 +6,6 @@ import { CalendarTimelineComponent } from './calendar-timeline.component';
 
 describe('CalendarTimelineComponent shared meal access', () => {
   let fixture: ComponentFixture<CalendarTimelineComponent>;
-  let component: CalendarTimelineComponent;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -20,7 +19,6 @@ describe('CalendarTimelineComponent shared meal access', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(CalendarTimelineComponent);
-    component = fixture.componentInstance;
   });
 
   it('renders a nonparticipant shared meal as a read-only event, not a clickable block', () => {

@@ -837,8 +837,9 @@ export class CalendarTimelineComponent implements AfterViewInit, OnChanges {
   }
 
   protected colorOf(item: TimelineItem): string {
-    if (item.kind === 'event')
+    if (item.kind === 'event') {
       return item.event?.color ?? HOUSEHOLD_EVENT_META[item.event?.kind ?? 'other'].color;
+    }
     return item.mealType ? MEAL_TYPE_META[item.mealType].color : 'var(--primary)';
   }
 
@@ -869,14 +870,17 @@ export class CalendarTimelineComponent implements AfterViewInit, OnChanges {
     if (when) parts.push(when);
     if (item.allDay) parts.push(this.i18n.t('calendar.todo_el_dia'));
     if (item.kind === 'event' && item.event) {
-      if (item.event.authorName)
+      if (item.event.authorName) {
         parts.push(this.i18n.t('calendar.de_persona', { name: item.event.authorName }));
+      }
       const invited = (item.event.attendees ?? []).map((person) => person.name);
-      if (invited.length)
+      if (invited.length) {
         parts.push(this.i18n.t('calendar.con_personas', { names: invited.join(', ') }));
+      }
     }
-    if (item.kind === 'meal' && item.mealType)
+    if (item.kind === 'meal' && item.mealType) {
       parts.push(this.i18n.t(MEAL_LABEL_KEYS[item.mealType]));
+    }
     return parts.filter(Boolean).join(' · ');
   }
 

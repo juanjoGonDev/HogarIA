@@ -946,7 +946,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
           <app-calendar-meal-completion
             *ngIf="editingMeal() as meal"
             [completed]="meal.completed"
-            (toggle)="toggleMeal(meal)"
+            (toggled)="toggleMeal(meal)"
           />
 
           <div class="meal-form__field" *ngIf="mealTab() === 'custom'">
@@ -1050,7 +1050,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
         *ngIf="selectedSharedMeal() as sharedMeal"
         [meal]="sharedMeal"
         [householdId]="selectedSharedMealHouseholdId() ?? ''"
-        (close)="closeSharedMealConsumption()"
+        (closed)="closeSharedMealConsumption()"
       />
 
       <!-- ══ Objetivos ══ -->
@@ -1595,8 +1595,9 @@ export class CalendarComponent implements OnInit {
   }
 
   setViewFromPicker(value: string | null): void {
-    if ((this.viewOptions as readonly string[]).includes(String(value)))
+    if ((this.viewOptions as readonly string[]).includes(String(value))) {
       this.setView(value as CalendarView);
+    }
   }
 
   shift(direction: 1 | -1): void {
@@ -1725,14 +1726,16 @@ export class CalendarComponent implements OnInit {
       this.isGoalsModalOpen() ||
       this.isEventModalOpen() ||
       this.selectedSharedMeal() !== null
-    )
+    ) {
       return;
+    }
 
     const target = event.target as HTMLElement | null;
     if (target) {
       const tag = target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable)
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
         return;
+      }
     }
 
     switch (event.key) {
@@ -2037,8 +2040,9 @@ export class CalendarComponent implements OnInit {
       this.isSavingGoals() ||
       this.goalsDraft.types.length === 0 ||
       (this.goalsDraft.types.includes('custom') && !this.goalsDraft.customInstructions.trim())
-    )
+    ) {
       return;
+    }
     // Se parte de lo guardado: `PATCH /goals` reemplaza el objeto entero, así que
     // las restricciones que ya estuvieran ahí se copian en vez de borrarse.
     const previous = this.calendarService.goals();
@@ -2247,8 +2251,9 @@ export class CalendarComponent implements OnInit {
       this.openCustomRecurrence();
       return;
     }
-    if (!preset || !['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'].includes(preset))
+    if (!preset || !['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'].includes(preset)) {
       return;
+    }
 
     this.eventDraft.repeatPreset = preset;
     this.eventDraft.recurrenceRule = null;
@@ -2648,8 +2653,9 @@ export class CalendarComponent implements OnInit {
     // Con recurrencia se vuelve a leer: lo que el servicio guarda en local es UNA fila, y los dias que
     // ocupa los calcula el servidor. Sin esto, crear «todos los dias» pintaba un dia y pareciera que no
     // se guardo nada. El parpadeo es el precio de no tener dos reglas de expansion (una aqui y otra alla).
-    if (draft.recurrence !== 'none' || draft.recurrenceRule)
+    if (draft.recurrence !== 'none' || draft.recurrenceRule) {
       this.calendarService.refreshHouseholdEvents();
+    }
     this.closeEventModal();
   }
 

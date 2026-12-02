@@ -42,7 +42,6 @@ import type {
   DetailLevel
 } from '../../shared/models/ai-config.model';
 import { recipeInstructionsForLevel } from '../../shared/models/recipe-instructions';
-import type { RecipeInstructionStep } from '../../shared/models/recipe-instructions';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { CatalogLabelPipe } from '../../shared/pipes/catalog-label.pipe';
 import type { TranslationKey } from '../../core/i18n';
@@ -1815,8 +1814,9 @@ export class RecipesComponent implements OnInit {
 
   enterCookingMode(syncUrl = true): boolean {
     const recipe = this.selectedRecipe();
-    if (!recipe || this.getRecipeSteps(recipe, this.selectedRecipeDetailLevel()).length === 0)
+    if (!recipe || this.getRecipeSteps(recipe, this.selectedRecipeDetailLevel()).length === 0) {
       return false;
+    }
     this.hasCookingSession.set(true);
     this.isCookingMode.set(true);
     if (syncUrl) {

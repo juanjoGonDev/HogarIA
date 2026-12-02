@@ -114,9 +114,9 @@ function comparar(a: unknown, b: unknown, tipo: TipoColumna, dir: DireccionOrden
   if (sa === null) return 1;
   if (sb === null) return -1;
   let r = 0;
-  if (tipo === 'numero')
+  if (tipo === 'numero') {
     r = (sa as number) < (sb as number) ? -1 : (sa as number) > (sb as number) ? 1 : 0;
-  else if (tipo === 'booleano') r = Number(sa as boolean) - Number(sb as boolean);
+  } else if (tipo === 'booleano') r = Number(sa as boolean) - Number(sb as boolean);
   else r = colacion.compare(String(sa), String(sb));
   return dir === 'asc' ? r : -r;
 }
@@ -282,7 +282,7 @@ export function pasarFiltros<T>(
 ): T[] {
   if (filtros.length === 0) return [...filas];
   return filas.filter((fila) =>
-    filtros.every(({ columna, tipo, filtro }) => {
+    filtros.every(({ columna, tipo: _tipo, filtro }) => {
       switch (filtro.tipo) {
         case 'valores':
           return pasaValores(filtro, cuboDe(leedor(fila, columna)));
@@ -365,7 +365,8 @@ export function tramoDePaginas(actual: number, ultima: number): (number | 'ini' 
   // «…» mide exactamente lo que un numero, que para eso el CSS la encaja en la misma casilla— y el
   // mismo total en la primera pagina que en la ultima.
   if (centro <= 4) return [1, 2, 3, 4, 5, 'fin', ultima];
-  if (centro >= ultima - 3)
+  if (centro >= ultima - 3) {
     return [1, 'ini', ultima - 4, ultima - 3, ultima - 2, ultima - 1, ultima];
+  }
   return [1, 'ini', centro - 1, centro, centro + 1, 'fin', ultima];
 }

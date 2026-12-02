@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import type { WritableSignal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, ParamMap, Router } from '@angular/router';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { CalendarService } from '../../core/services/calendar.service';
 import { ConfirmService } from '../../core/services/confirm.service';
@@ -117,7 +117,7 @@ describe('CalendarComponent meal deletion feedback', () => {
         )
     });
     calendar.deleteMeal.and.returnValue(of(false));
-    (calendar.updateMeal as jasmine.Spy).and.returnValue(of({}));
+    (calendar.updateMeal as jasmine.Spy).and.returnValue(of({ success: true }));
     (calendar.updateGoals as jasmine.Spy).and.returnValue(of(undefined));
     calendar.addMeal.and.returnValue(of(null));
     calendar.generateRecipeForMeal.and.returnValue(of(null));
@@ -280,7 +280,7 @@ describe('CalendarComponent meal deletion feedback', () => {
     component.draft.servings = 0;
     component.draft.notes = '   ';
     component.draft.time = '';
-    calendar.addMeal.and.returnValue(of({ id: 'meal-new' } as never));
+    calendar.addMeal.and.returnValue(of({ success: true, data: { id: 'meal-new' } as never }));
     component.saveMeal();
 
     expect(calendar.addMeal).toHaveBeenCalledOnceWith({

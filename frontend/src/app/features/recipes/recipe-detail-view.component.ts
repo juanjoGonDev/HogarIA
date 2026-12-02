@@ -1,10 +1,20 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Recipe } from '../../shared/models/recipe.model';
+import type {
+  Difficulty,
+  MeasurementUnit,
+  Recipe,
+  RecipeGuidance,
+  RecipeIngredient
+} from '../../shared/models/recipe.model';
 import type { RecipeInstructionStep } from '../../shared/models/recipe-instructions';
 import type { DetailLevel } from '../../shared/models/ai-config.model';
-import { recipeDetailLevelLabelKey, scaleRecipeQuantity } from './recipe-detail.util';
+import {
+  RECIPE_MEASUREMENT_UNITS,
+  recipeDetailLevelLabelKey,
+  scaleRecipeQuantity
+} from './recipe-detail.util';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import {
   BadgeComponent,
@@ -14,6 +24,11 @@ import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { RecipeCookingViewComponent } from './recipe-cooking-view.component';
 import type { TranslationKey } from '../../core/i18n';
+import { I18nService } from '../../core/services/i18n.service';
+import {
+  PickerComponent,
+  type PickerOption
+} from '../../shared/components/ui/picker/picker.component';
 
 export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | 'storage';
 
@@ -26,6 +41,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
     ButtonComponent,
     BadgeComponent,
     IconComponent,
+    PickerComponent,
     TranslatePipe,
     RecipeCookingViewComponent
   ],
@@ -33,10 +49,18 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
     <section
       class="recipe-detail-page"
       [class.recipe-detail-page--cooking]="isCookingMode"
+      [class.recipe-detail-page--embedded]="embedded"
+      [class.recipe-detail-page--inline-editing]="inlineEditing"
       data-test="recipe-detail-page"
-      [attr.aria-labelledby]="isCookingMode ? 'recipe-cooking-title' : 'recipe-detail-title'"
+      [attr.aria-labelledby]="
+        isCookingMode
+          ? 'recipe-cooking-title'
+          : embedded
+            ? 'recipe-embedded-title'
+            : 'recipe-detail-title'
+      "
     >
-      <header class="recipe-detail-page__header">
+      <header *ngIf="!embedded" class="recipe-detail-page__header">
         <app-button
           class="recipe-detail-page__back"
           variant="ghost"
@@ -92,6 +116,20 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
         "
         data-test="recipe-full-detail"
       >
+        <h2
+          *ngIf="embedded && showEmbeddedTitle && !inlineEditing"
+          id="recipe-embedded-title"
+          class="recipe-detail__embedded-title"
+        >
+          {{ recipe.name }}
+        </h2>
+        <label
+          *ngIf="embedded && showEmbeddedTitle && inlineEditing"
+          class="recipe-detail__inline-field recipe-detail__embedded-title-editor"
+        >
+          <span>{{ 'recipes.editor.name' | t }}</span>
+          <input [(ngModel)]="recipe.name" required maxlength="200" data-test="recipe-name-input" />
+        </label>
         <app-recipe-cooking-view
           *ngIf="hasCookingSession"
           [hidden]="!isCookingMode"
@@ -129,68 +167,116 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
             <div class="recipe-detail__meta">
               <span *ngIf="recipe.countryCode">{{ countryLabel }}</span>
               <span *ngIf="recipe.cuisine">{{ recipe.cuisine }}</span>
-              <app-badge [variant]="difficultyVariant">
+              <app-badge *ngIf="!inlineEditing" [variant]="difficultyVariant">
                 {{ difficultyLabel }}
               </app-badge>
+              <label *ngIf="inlineEditing" class="recipe-detail__inline-field">
+                <span>{{ 'recipes.editor.difficulty' | t }}</span>
+                <app-picker
+                  [options]="difficultyOptions"
+                  [value]="recipe.difficulty"
+                  [label]="'recipes.editor.difficulty' | t"
+                  data-test="recipe-difficulty-input"
+                  (valueChange)="setDifficulty($event)"
+                />
+              </label>
             </div>
-            <p class="recipe-detail__description">{{ recipe.description }}</p>
+            <p *ngIf="!inlineEditing" class="recipe-detail__description">
+              {{ recipe.description }}
+            </p>
+            <label *ngIf="inlineEditing" class="recipe-detail__inline-field">
+              <span>{{ 'recipes.editor.description' | t }}</span>
+              <textarea
+                [(ngModel)]="recipe.description"
+                rows="3"
+                maxlength="4000"
+                required
+                data-test="recipe-description-input"
+              ></textarea>
+            </label>
             <div class="recipe-detail__timings" [attr.aria-label]="'recipes.total_time' | t">
-              <span
-                ><strong
-                  ><span class="recipe-detail__timing-label--full">{{
-                    'recipes.total_time' | t
-                  }}</span
-                  ><span class="recipe-detail__timing-label--compact">{{
-                    'recipes.total_time_compact' | t
-                  }}</span></strong
-                >
-                {{ 'recipes.min' | t: { n: recipe.totalTime } }}</span
-              >
-              <span *ngIf="recipe.prepTime"
-                ><strong
-                  ><span class="recipe-detail__timing-label--full">{{
-                    'recipes.prep_time' | t
-                  }}</span
-                  ><span class="recipe-detail__timing-label--compact">{{
-                    'recipes.prep_time_compact' | t
-                  }}</span></strong
-                >
-                {{ 'recipes.min' | t: { n: recipe.prepTime } }}</span
-              >
-              <span *ngIf="recipe.cookTime"
-                ><strong
-                  ><span class="recipe-detail__timing-label--full">{{
-                    'recipes.cook_time' | t
-                  }}</span
-                  ><span class="recipe-detail__timing-label--compact">{{
-                    'recipes.cook_time_compact' | t
-                  }}</span></strong
-                >
-                {{ 'recipes.min' | t: { n: recipe.cookTime } }}</span
-              >
-              <span *ngIf="recipe.restTime"
-                ><strong
-                  ><span class="recipe-detail__timing-label--full">{{
-                    'recipes.rest_time' | t
-                  }}</span
-                  ><span class="recipe-detail__timing-label--compact">{{
-                    'recipes.rest_time_compact' | t
-                  }}</span></strong
-                >
-                {{ 'recipes.min' | t: { n: recipe.restTime } }}</span
-              >
+              <span>
+                <strong>{{ 'recipes.total_time' | t }}</strong>
+                <input
+                  *ngIf="inlineEditing; else totalTimeValue"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  [(ngModel)]="recipe.totalTime"
+                  [attr.aria-label]="'recipes.editor.total_time' | t"
+                  data-test="recipe-total-time-input"
+                />
+                <ng-template #totalTimeValue>{{
+                  'recipes.min' | t: { n: recipe.totalTime }
+                }}</ng-template>
+              </span>
+              <span *ngIf="inlineEditing || recipe.prepTime">
+                <strong>{{ 'recipes.prep_time' | t }}</strong>
+                <input
+                  *ngIf="inlineEditing; else prepTimeValue"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  [(ngModel)]="recipe.prepTime"
+                  [attr.aria-label]="'recipes.editor.prep_time' | t"
+                  data-test="recipe-prep-time-input"
+                />
+                <ng-template #prepTimeValue>{{
+                  'recipes.min' | t: { n: recipe.prepTime }
+                }}</ng-template>
+              </span>
+              <span *ngIf="inlineEditing || recipe.cookTime">
+                <strong>{{ 'recipes.cook_time' | t }}</strong>
+                <input
+                  *ngIf="inlineEditing; else cookTimeValue"
+                  type="number"
+                  min="0"
+                  max="1440"
+                  [(ngModel)]="recipe.cookTime"
+                  [attr.aria-label]="'recipes.editor.cook_time' | t"
+                  data-test="recipe-cook-time-input"
+                />
+                <ng-template #cookTimeValue>{{
+                  'recipes.min' | t: { n: recipe.cookTime }
+                }}</ng-template>
+              </span>
+              <span *ngIf="inlineEditing || recipe.restTime">
+                <strong>{{ 'recipes.rest_time' | t }}</strong>
+                <input
+                  *ngIf="inlineEditing; else restTimeValue"
+                  type="number"
+                  min="0"
+                  max="1440"
+                  [ngModel]="recipe.restTime ?? 0"
+                  (ngModelChange)="recipe.restTime = $event"
+                  [attr.aria-label]="'recipes.editor.rest_time' | t"
+                  data-test="recipe-rest-time-input"
+                />
+                <ng-template #restTimeValue>{{
+                  'recipes.min' | t: { n: recipe.restTime }
+                }}</ng-template>
+              </span>
             </div>
           </div>
         </header>
 
         <section
-          *ngIf="!isCookingMode && recipe.guidance?.batchCookingWarning"
+          *ngIf="!isCookingMode && (inlineEditing || recipe.guidance?.batchCookingWarning)"
           class="recipe-detail__section recipe-detail__panel recipe-detail__batch-warning"
           data-test="recipe-batch-warning"
           role="note"
         >
           <h3>{{ 'recipes.batch_cooking_warning_heading' | t }}</h3>
-          <p>{{ recipe.guidance?.batchCookingWarning }}</p>
+          <textarea
+            *ngIf="inlineEditing"
+            [ngModel]="recipe.guidance?.batchCookingWarning ?? ''"
+            (ngModelChange)="updateBatchCookingWarning($event)"
+            rows="2"
+            maxlength="1000"
+            [attr.aria-label]="'recipes.batch_cooking_warning_heading' | t"
+            data-test="recipe-batch-warning-input"
+          ></textarea>
+          <p *ngIf="!inlineEditing">{{ recipe.guidance?.batchCookingWarning }}</p>
         </section>
 
         <div *ngIf="!isCookingMode" class="recipe-detail__workspace">
@@ -332,32 +418,130 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                   [class.recipe-detail__step--desktop-preview-extra]="index > 2"
                   [attr.data-step-number]="step.stepNumber"
                 >
-                  <div class="step-card__header">
-                    <span class="step-card__number">{{
-                      'recipes.paso_n' | t: { n: step.stepNumber }
-                    }}</span>
-                    <div class="step-card__metrics">
-                      <span *ngIf="step.duration" class="step-card__time">{{
-                        'recipes.min' | t: { n: step.duration }
-                      }}</span>
-                      <span *ngIf="step.temperature" class="step-card__temperature">
-                        {{
-                          'recipes.step_temperature_value'
-                            | t: { value: step.temperature.value, unit: step.temperature.unit }
-                        }}
-                      </span>
+                  <ng-container *ngIf="inlineEditing; else stepDisplay">
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.step_instruction' | t }}</span>
+                      <textarea
+                        [(ngModel)]="step.instruction"
+                        rows="3"
+                        maxlength="2000"
+                        required
+                        [attr.data-test]="'recipe-step-instruction-' + index"
+                      ></textarea>
+                    </label>
+                    <div class="recipe-detail__inline-grid">
+                      <label class="recipe-detail__inline-field">
+                        <span>{{ 'recipes.editor.step_duration' | t }}</span>
+                        <input type="number" min="1" max="1440" [(ngModel)]="step.duration" />
+                      </label>
+                      <label class="recipe-detail__inline-field">
+                        <span>{{ 'recipes.editor.timer_duration' | t }}</span>
+                        <input
+                          type="number"
+                          min="1"
+                          max="1440"
+                          [ngModel]="step.timerDuration ?? 0"
+                          (ngModelChange)="step.timerDuration = $event"
+                        />
+                      </label>
                     </div>
-                  </div>
-                  <p class="step-card__instruction">{{ step.instruction }}</p>
-                  <div *ngIf="step.tips" class="step-card__tip">
-                    <app-icon name="help_outline" [size]="16" [label]="null" /> {{ step.tips }}
-                  </div>
-                  <div *ngIf="step.warning" class="step-card__warning">
-                    <app-icon name="error_outline" [size]="16" [label]="null" />
-                    {{ step.warning }}
-                  </div>
+                    <label class="recipe-detail__inline-check">
+                      <input type="checkbox" [(ngModel)]="step.timerRequired" />
+                      {{ 'recipes.editor.timer_required' | t }}
+                    </label>
+                    <div class="recipe-detail__inline-grid">
+                      <label class="recipe-detail__inline-field">
+                        <span>{{ 'recipes.editor.step_temperature' | t }}</span>
+                        <input
+                          *ngIf="step.temperature as temperature; else noStepTemperature"
+                          type="number"
+                          min="0"
+                          max="500"
+                          [ngModel]="temperature.value"
+                          (ngModelChange)="setStepTemperature(step, $event)"
+                        />
+                        <ng-template #noStepTemperature>
+                          <button
+                            type="button"
+                            class="recipe-detail__inline-add"
+                            (click)="setStepTemperature(step, 180)"
+                          >
+                            {{ 'recipes.editor.add_temperature' | t }}
+                          </button>
+                        </ng-template>
+                      </label>
+                      <label *ngIf="step.temperature" class="recipe-detail__inline-field">
+                        <span>{{ 'recipes.editor.step_temperature' | t }}</span>
+                        <app-picker
+                          [options]="temperatureUnitOptions"
+                          [value]="step.temperature.unit"
+                          [label]="'recipes.editor.step_temperature' | t"
+                          (valueChange)="setTemperatureUnit(step, $event)"
+                        />
+                      </label>
+                    </div>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.step_tips' | t }}</span>
+                      <textarea
+                        [ngModel]="step.tips ?? ''"
+                        (ngModelChange)="step.tips = $event || null"
+                        rows="2"
+                      ></textarea>
+                    </label>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.step_warning' | t }}</span>
+                      <textarea
+                        [ngModel]="step.warning ?? ''"
+                        (ngModelChange)="step.warning = $event || null"
+                        rows="2"
+                      ></textarea>
+                    </label>
+                    <button
+                      type="button"
+                      class="recipe-detail__inline-remove"
+                      [attr.aria-label]="'recipes.editor.remove_step' | t"
+                      (click)="removeStep(index)"
+                    >
+                      {{ 'recipes.editor.remove_step' | t }}
+                    </button>
+                  </ng-container>
+                  <ng-template #stepDisplay>
+                    <div class="step-card__header">
+                      <span class="step-card__number">{{
+                        'recipes.paso_n' | t: { n: step.stepNumber }
+                      }}</span>
+                      <div class="step-card__metrics">
+                        <span *ngIf="step.duration" class="step-card__time">{{
+                          'recipes.min' | t: { n: step.duration }
+                        }}</span>
+                        <span *ngIf="step.temperature" class="step-card__temperature">
+                          {{
+                            'recipes.step_temperature_value'
+                              | t: { value: step.temperature.value, unit: step.temperature.unit }
+                          }}
+                        </span>
+                      </div>
+                    </div>
+                    <p class="step-card__instruction">{{ step.instruction }}</p>
+                    <div *ngIf="step.tips" class="step-card__tip">
+                      <app-icon name="help_outline" [size]="16" [label]="null" /> {{ step.tips }}
+                    </div>
+                    <div *ngIf="step.warning" class="step-card__warning">
+                      <app-icon name="error_outline" [size]="16" [label]="null" />
+                      {{ step.warning }}
+                    </div>
+                  </ng-template>
                 </article>
               </div>
+              <app-button
+                *ngIf="inlineEditing"
+                variant="outline"
+                [fullWidth]="true"
+                data-test="recipe-add-step"
+                (onClick)="addStep()"
+              >
+                {{ 'recipes.editor.add_step' | t }}
+              </app-button>
               <button
                 *ngIf="steps.length > 1"
                 type="button"
@@ -413,7 +597,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
             >
               <div class="recipe-detail__ingredients-heading">
                 <h3>{{ 'dashboard.ingredients' | t }}</h3>
-                <div class="recipe-detail__servings">
+                <div *ngIf="showServingsControl" class="recipe-detail__servings">
                   <label for="saved-recipe-servings">{{ 'recipes.porciones' | t }}</label>
                   <input
                     id="saved-recipe-servings"
@@ -429,40 +613,111 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
               <span class="recipe-detail__hint">{{ 'recipes.scaled_only' | t }}</span>
               <ul class="recipe-detail__ingredients">
                 <li *ngFor="let ing of recipe.ingredients; let index = index">
-                  <label class="recipe-detail__ingredient-check">
-                    <input
-                      type="checkbox"
-                      [checked]="checkedIngredients.has(index)"
-                      [attr.aria-label]="ing.name"
-                      data-test="recipe-ingredient-check"
-                      (change)="ingredientChecked.emit({ index, event: $event })"
-                    />
-                    <span class="recipe-detail__ingredient-content">
-                      <span class="recipe-detail__ingredient-line">
-                        <strong
-                          >{{ scaledIngredientQuantity(ing.quantity) | number: '1.0-2' }}
-                          {{ ing.unit }}</strong
-                        >
-                        {{ ing.name }}
-                        <span *ngIf="ing.isOptional" class="recipe-detail__optional">{{
-                          'recipes.optional' | t
+                  <div
+                    *ngIf="inlineEditing; else ingredientDisplay"
+                    class="recipe-detail__ingredient-editor"
+                  >
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.ingredient_name' | t }}</span>
+                      <input
+                        [(ngModel)]="ing.name"
+                        required
+                        maxlength="160"
+                        [attr.data-test]="'recipe-ingredient-name-' + index"
+                      />
+                    </label>
+                    <div class="recipe-detail__ingredient-amount">
+                      <label class="recipe-detail__inline-field">
+                        <span>{{ 'recipes.editor.quantity' | t }}</span>
+                        <input type="number" min="0.01" step="0.01" [(ngModel)]="ing.quantity" />
+                      </label>
+                      <label class="recipe-detail__inline-field">
+                        <span>{{ 'recipes.editor.unit' | t }}</span>
+                        <app-picker
+                          [options]="measurementUnitOptions"
+                          [value]="ing.unit"
+                          [label]="'recipes.editor.unit' | t"
+                          (valueChange)="setMeasurementUnit(ing, $event)"
+                        />
+                      </label>
+                    </div>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.preparation' | t }}</span>
+                      <input [(ngModel)]="ing.preparation" maxlength="240" />
+                    </label>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.notes' | t }}</span>
+                      <input [(ngModel)]="ing.notes" maxlength="500" />
+                    </label>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.substitutes' | t }}</span>
+                      <input
+                        [ngModel]="ing.substitutes?.join(', ') ?? ''"
+                        (ngModelChange)="updateSubstitutes(ing, $event)"
+                        maxlength="500"
+                      />
+                    </label>
+                    <label class="recipe-detail__inline-check">
+                      <input type="checkbox" [(ngModel)]="ing.isOptional" />
+                      {{ 'recipes.editor.optional' | t }}
+                    </label>
+                    <button
+                      type="button"
+                      class="recipe-detail__inline-remove"
+                      [attr.aria-label]="'recipes.editor.remove_ingredient' | t"
+                      (click)="removeIngredient(index)"
+                    >
+                      {{ 'recipes.editor.remove_ingredient' | t }}
+                    </button>
+                  </div>
+                  <ng-template #ingredientDisplay>
+                    <label class="recipe-detail__ingredient-check">
+                      <input
+                        type="checkbox"
+                        [checked]="checkedIngredients.has(index)"
+                        [attr.aria-label]="ing.name"
+                        data-test="recipe-ingredient-check"
+                        (change)="ingredientChecked.emit({ index, event: $event })"
+                      />
+                      <span class="recipe-detail__ingredient-content">
+                        <span class="recipe-detail__ingredient-line">
+                          <strong
+                            >{{ scaledIngredientQuantity(ing.quantity) | number: '1.0-2' }}
+                            {{ ing.unit }}</strong
+                          >
+                          {{ ing.name }}
+                          <span *ngIf="ing.isOptional" class="recipe-detail__optional">{{
+                            'recipes.optional' | t
+                          }}</span>
+                        </span>
+                        <span *ngIf="ing.preparation" class="recipe-detail__ingredient-note">{{
+                          ing.preparation
                         }}</span>
+                        <span *ngIf="ing.notes" class="recipe-detail__ingredient-note">{{
+                          ing.notes
+                        }}</span>
+                        <span
+                          *ngIf="ing.substitutes?.length"
+                          class="recipe-detail__ingredient-note"
+                        >
+                          <strong>{{ 'recipes.substitutes' | t }}:</strong>
+                          {{ ing.substitutes?.join(', ') }}
+                        </span>
                       </span>
-                      <span *ngIf="ing.preparation" class="recipe-detail__ingredient-note">{{
-                        ing.preparation
-                      }}</span>
-                      <span *ngIf="ing.notes" class="recipe-detail__ingredient-note">{{
-                        ing.notes
-                      }}</span>
-                      <span *ngIf="ing.substitutes?.length" class="recipe-detail__ingredient-note">
-                        <strong>{{ 'recipes.substitutes' | t }}:</strong>
-                        {{ ing.substitutes?.join(', ') }}
-                      </span>
-                    </span>
-                  </label>
+                    </label>
+                  </ng-template>
                 </li>
               </ul>
-              <div class="recipe-detail__ingredients-actions">
+              <app-button
+                *ngIf="inlineEditing"
+                variant="outline"
+                [fullWidth]="true"
+                data-test="recipe-add-ingredient"
+                (onClick)="addIngredient()"
+              >
+                {{ 'recipes.editor.add_ingredient' | t }}
+              </app-button>
+              <div *ngIf="!embedded" class="recipe-detail__ingredients-actions">
                 <app-button
                   class="recipe-detail__ingredients-start"
                   variant="primary"
@@ -496,7 +751,67 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
               data-test="recipe-guidance"
             >
               <section
-                *ngIf="recipe.guidance?.appliances?.length || recipe.utensils.length"
+                *ngIf="inlineEditing"
+                class="recipe-detail__panel recipe-detail__inline-groups"
+              >
+                <h3>{{ 'recipes.editor.section_equipment' | t }}</h3>
+                <label class="recipe-detail__inline-field">
+                  <span>{{ 'recipes.editor.appliances' | t }}</span>
+                  <textarea
+                    [ngModel]="
+                      recipe.guidance?.appliances?.join(
+                        '
+'
+                      ) ?? ''
+                    "
+                    (ngModelChange)="setGuidanceList('appliances', $event)"
+                    rows="3"
+                  ></textarea>
+                </label>
+                <label class="recipe-detail__inline-field">
+                  <span>{{ 'recipes.utensils' | t }}</span>
+                  <textarea
+                    [ngModel]="
+                      recipe.utensils.join(
+                        '
+'
+                      )
+                    "
+                    (ngModelChange)="setRecipeList('utensils', $event)"
+                    rows="3"
+                  ></textarea>
+                </label>
+                <label class="recipe-detail__inline-field">
+                  <span>{{ 'recipes.editor.parallel_tasks' | t }}</span>
+                  <textarea
+                    [ngModel]="
+                      recipe.guidance?.parallelTasks?.join(
+                        '
+'
+                      ) ?? ''
+                    "
+                    (ngModelChange)="setGuidanceList('parallelTasks', $event)"
+                    rows="3"
+                  ></textarea>
+                </label>
+                <label class="recipe-detail__inline-field">
+                  <span>{{ 'recipes.editor.tips_variations' | t }}</span>
+                  <textarea
+                    [ngModel]="
+                      recipe.guidance?.tipsAndVariations?.join(
+                        '
+'
+                      ) ?? ''
+                    "
+                    (ngModelChange)="setGuidanceList('tipsAndVariations', $event)"
+                    rows="3"
+                  ></textarea>
+                </label>
+              </section>
+              <section
+                *ngIf="
+                  !inlineEditing && (recipe.guidance?.appliances?.length || recipe.utensils.length)
+                "
                 class="recipe-detail__panel"
                 data-test="recipe-equipment"
               >
@@ -510,7 +825,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                 </ul>
               </section>
               <section
-                *ngIf="recipe.guidance?.parallelTasks?.length"
+                *ngIf="!inlineEditing && recipe.guidance?.parallelTasks?.length"
                 class="recipe-detail__panel"
                 data-test="recipe-parallel-tasks"
               >
@@ -520,7 +835,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                 </ul>
               </section>
               <section
-                *ngIf="recipe.guidance?.tipsAndVariations?.length"
+                *ngIf="!inlineEditing && recipe.guidance?.tipsAndVariations?.length"
                 class="recipe-detail__panel"
                 data-test="recipe-tips-variations"
               >
@@ -529,7 +844,10 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                   <li *ngFor="let tip of recipe.guidance?.tipsAndVariations">{{ tip }}</li>
                 </ul>
               </section>
-              <section *ngIf="recipe.sourceAttribution as source" class="recipe-detail__source">
+              <section
+                *ngIf="!inlineEditing && recipe.sourceAttribution as source"
+                class="recipe-detail__source"
+              >
                 <h3>{{ 'recipes.book.source' | t }}</h3>
                 <strong>{{ source.publisher }}</strong>
                 <p *ngIf="source.title">{{ source.title }}</p>
@@ -544,6 +862,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
               </section>
               <p
                 *ngIf="
+                  !inlineEditing &&
                   !recipe.guidance?.appliances?.length &&
                   !recipe.utensils.length &&
                   !recipe.guidance?.parallelTasks?.length &&
@@ -565,72 +884,159 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
               class="recipe-detail__tab-panel recipe-detail__section recipe-detail__panel"
               data-test="recipe-storage"
             >
-              <ng-container *ngIf="recipe.storage; else noRecipeStorage">
+              <ng-container *ngIf="inlineEditing; else storageView">
                 <h3>{{ 'recipes.conservacion' | t }}</h3>
-                <p>
-                  {{ recipe.storage.method }} ·
-                  {{ 'recipes.storage_fridge' | t: { duration: recipe.storage.duration } }}
-                </p>
-                <p *ngIf="recipe.storage.container">
-                  {{ 'recipes.container' | t: { name: recipe.storage.container } }}
-                </p>
-                <p *ngIf="recipe.storage.freezingPossible && recipe.storage.freezingDuration">
-                  {{
-                    'recipes.freezing_duration' | t: { duration: recipe.storage.freezingDuration }
-                  }}
-                </p>
-                <p *ngIf="recipe.storage.freezingPossible === false">
-                  {{ 'recipes.no_freezing' | t }}
-                </p>
-                <p *ngIf="recipe.storage.reheatingInstructions">
-                  {{ 'recipes.recalentar' | t: { text: recipe.storage.reheatingInstructions } }}
-                </p>
+                <button
+                  *ngIf="!recipe.storage"
+                  type="button"
+                  class="recipe-detail__inline-add"
+                  (click)="addStorage()"
+                >
+                  {{ 'recipes.editor.enable_storage' | t }}
+                </button>
+                <div *ngIf="recipe.storage as storage" class="recipe-detail__inline-groups">
+                  <label class="recipe-detail__inline-field">
+                    <span>{{ 'recipes.editor.storage_method' | t }}</span>
+                    <input [(ngModel)]="storage.method" maxlength="300" required />
+                  </label>
+                  <label class="recipe-detail__inline-field">
+                    <span>{{ 'recipes.editor.storage_container' | t }}</span>
+                    <input [(ngModel)]="storage.container" maxlength="160" />
+                  </label>
+                  <label class="recipe-detail__inline-field">
+                    <span>{{ 'recipes.editor.storage_duration' | t }}</span>
+                    <input [(ngModel)]="storage.duration" maxlength="160" required />
+                  </label>
+                  <label class="recipe-detail__inline-field">
+                    <span>{{ 'recipes.editor.storage_reheating' | t }}</span>
+                    <textarea [(ngModel)]="storage.reheatingInstructions" rows="2"></textarea>
+                  </label>
+                  <label class="recipe-detail__inline-check">
+                    <input type="checkbox" [(ngModel)]="storage.freezingPossible" />
+                    {{ 'recipes.editor.storage_freezing' | t }}
+                  </label>
+                  <label *ngIf="storage.freezingPossible" class="recipe-detail__inline-field">
+                    <span>{{ 'recipes.editor.storage_freezing_duration' | t }}</span>
+                    <input [(ngModel)]="storage.freezingDuration" maxlength="160" />
+                  </label>
+                </div>
               </ng-container>
-              <ng-template #noRecipeStorage>
-                <h3>{{ 'recipes.conservacion' | t }}</h3>
-                <p class="recipe-detail__empty">{{ 'recipes.detail.empty_storage' | t }}</p>
+              <ng-template #storageView>
+                <ng-container *ngIf="recipe.storage; else noRecipeStorage">
+                  <h3>{{ 'recipes.conservacion' | t }}</h3>
+                  <p>
+                    {{ recipe.storage.method }} ·
+                    {{ 'recipes.storage_fridge' | t: { duration: recipe.storage.duration } }}
+                  </p>
+                  <p *ngIf="recipe.storage.container">
+                    {{ 'recipes.container' | t: { name: recipe.storage.container } }}
+                  </p>
+                  <p *ngIf="recipe.storage.freezingPossible && recipe.storage.freezingDuration">
+                    {{
+                      'recipes.freezing_duration' | t: { duration: recipe.storage.freezingDuration }
+                    }}
+                  </p>
+                  <p *ngIf="recipe.storage.freezingPossible === false">
+                    {{ 'recipes.no_freezing' | t }}
+                  </p>
+                  <p *ngIf="recipe.storage.reheatingInstructions">
+                    {{ 'recipes.recalentar' | t: { text: recipe.storage.reheatingInstructions } }}
+                  </p>
+                </ng-container>
+                <ng-template #noRecipeStorage>
+                  <h3>{{ 'recipes.conservacion' | t }}</h3>
+                  <p class="recipe-detail__empty">{{ 'recipes.detail.empty_storage' | t }}</p>
+                </ng-template>
               </ng-template>
               <section
-                *ngIf="recipe.nutrition || recipe.calories"
+                *ngIf="inlineEditing || recipe.nutrition || recipe.calories"
                 class="recipe-detail__nutrition-section"
                 data-test="recipe-nutrition"
               >
                 <h4>{{ 'recipes.nutrition' | t }}</h4>
-                <p *ngIf="recipe.calories" class="recipe-detail__calories">
+                <label *ngIf="inlineEditing" class="recipe-detail__inline-field">
+                  <span>{{ 'recipes.editor.calories' | t }}</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    max="10000"
+                    [ngModel]="recipe.calories ?? recipe.nutrition?.calories ?? 0"
+                    (ngModelChange)="setRecipeCalories($event)"
+                  />
+                </label>
+                <p *ngIf="!inlineEditing && recipe.calories" class="recipe-detail__calories">
                   {{ 'recipes.kcal_per_serving' | t: { n: recipe.calories } }}
                 </p>
-                <dl *ngIf="recipe.nutrition as nutrition" class="recipe-detail__nutrition">
-                  <div *ngIf="nutrition.protein !== undefined">
-                    <dt>{{ 'recipes.protein' | t }}</dt>
-                    <dd>{{ nutrition.protein }} g</dd>
+                <ng-container *ngIf="inlineEditing; else nutritionDisplay">
+                  <button
+                    *ngIf="!recipe.nutrition"
+                    type="button"
+                    class="recipe-detail__inline-add"
+                    (click)="addNutrition()"
+                  >
+                    {{ 'recipes.editor.enable_nutrition' | t }}
+                  </button>
+                  <div
+                    *ngIf="recipe.nutrition as editableNutrition"
+                    class="recipe-detail__nutrition-editor"
+                  >
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.protein' | t }}</span>
+                      <input type="number" min="0" [(ngModel)]="editableNutrition.protein" />
+                    </label>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.carbs' | t }}</span>
+                      <input type="number" min="0" [(ngModel)]="editableNutrition.carbs" />
+                    </label>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.fat' | t }}</span>
+                      <input type="number" min="0" [(ngModel)]="editableNutrition.fat" />
+                    </label>
+                    <label class="recipe-detail__inline-field">
+                      <span>{{ 'recipes.editor.fiber' | t }}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        [ngModel]="editableNutrition.fiber ?? 0"
+                        (ngModelChange)="editableNutrition.fiber = $event"
+                      />
+                    </label>
                   </div>
-                  <div *ngIf="nutrition.carbs !== undefined">
-                    <dt>{{ 'recipes.carbs' | t }}</dt>
-                    <dd>{{ nutrition.carbs }} g</dd>
-                  </div>
-                  <div *ngIf="nutrition.fat !== undefined">
-                    <dt>{{ 'recipes.fat' | t }}</dt>
-                    <dd>{{ nutrition.fat }} g</dd>
-                  </div>
-                  <div *ngIf="nutrition.fiber !== undefined && nutrition.fiber !== null">
-                    <dt>{{ 'recipes.fiber' | t }}</dt>
-                    <dd>{{ nutrition.fiber }} g</dd>
-                  </div>
-                  <div *ngIf="nutrition.sugar !== undefined">
-                    <dt>{{ 'recipes.sugar' | t }}</dt>
-                    <dd>{{ nutrition.sugar }} g</dd>
-                  </div>
-                  <div *ngIf="nutrition.sodium !== undefined">
-                    <dt>{{ 'recipes.sodium' | t }}</dt>
-                    <dd>{{ nutrition.sodium }} mg</dd>
-                  </div>
-                </dl>
+                </ng-container>
+                <ng-template #nutritionDisplay>
+                  <dl *ngIf="recipe.nutrition as nutrition" class="recipe-detail__nutrition">
+                    <div *ngIf="nutrition.protein !== undefined">
+                      <dt>{{ 'recipes.protein' | t }}</dt>
+                      <dd>{{ nutrition.protein }} g</dd>
+                    </div>
+                    <div *ngIf="nutrition.carbs !== undefined">
+                      <dt>{{ 'recipes.carbs' | t }}</dt>
+                      <dd>{{ nutrition.carbs }} g</dd>
+                    </div>
+                    <div *ngIf="nutrition.fat !== undefined">
+                      <dt>{{ 'recipes.fat' | t }}</dt>
+                      <dd>{{ nutrition.fat }} g</dd>
+                    </div>
+                    <div *ngIf="nutrition.fiber !== undefined && nutrition.fiber !== null">
+                      <dt>{{ 'recipes.fiber' | t }}</dt>
+                      <dd>{{ nutrition.fiber }} g</dd>
+                    </div>
+                    <div *ngIf="nutrition.sugar !== undefined">
+                      <dt>{{ 'recipes.sugar' | t }}</dt>
+                      <dd>{{ nutrition.sugar }} g</dd>
+                    </div>
+                    <div *ngIf="nutrition.sodium !== undefined">
+                      <dt>{{ 'recipes.sodium' | t }}</dt>
+                      <dd>{{ nutrition.sodium }} mg</dd>
+                    </div>
+                  </dl>
+                </ng-template>
               </section>
             </section>
           </div>
         </div>
 
-        <footer *ngIf="!isCookingMode" class="recipe-detail__actions">
+        <footer *ngIf="!isCookingMode && !embedded" class="recipe-detail__actions">
           <app-button
             variant="primary"
             [fullWidth]="true"
@@ -647,6 +1053,8 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
   styleUrls: ['./recipe-detail-view.component.css']
 })
 export class RecipeDetailViewComponent {
+  private readonly i18n = inject(I18nService);
+
   @Input({ required: true }) recipe!: Recipe;
   @Input() isCookingMode = false;
   @Input() hasCookingSession = false;
@@ -656,12 +1064,33 @@ export class RecipeDetailViewComponent {
   @Input() detailLevel: DetailLevel = 'intermediate';
   @Input() cookingRecipeId: string | null = null;
   @Input() canEdit = false;
+  @Input() embedded = false;
+  @Input() showEmbeddedTitle = true;
+  @Input() showServingsControl = true;
+  @Input() inlineEditing = false;
   @Input() imageUrl: string | null = null;
   @Input() difficultyLabel = '';
   @Input() difficultyVariant: BadgeVariant = 'warning';
   @Input() countryLabel = '';
   @Input() sourceUrl: string | null = null;
   @Input() steps: RecipeInstructionStep[] = [];
+
+  readonly measurementUnitOptions: PickerOption[] = RECIPE_MEASUREMENT_UNITS.map((value) => ({
+    value,
+    label: value
+  }));
+  readonly temperatureUnitOptions: PickerOption[] = [
+    { value: 'C', label: '°C' },
+    { value: 'F', label: '°F' }
+  ];
+
+  get difficultyOptions(): PickerOption[] {
+    return [
+      { value: 'easy', label: this.i18n.t('recipes.facil') },
+      { value: 'medium', label: this.i18n.t('recipes.medio') },
+      { value: 'hard', label: this.i18n.t('recipes.dificil') }
+    ];
+  }
 
   showAllPreparationSteps = false;
 
@@ -692,5 +1121,129 @@ export class RecipeDetailViewComponent {
 
   scaledIngredientQuantity(quantity: number): number {
     return scaleRecipeQuantity(quantity, this.recipe.servings || 2, this.servings);
+  }
+
+  updateSubstitutes(ingredient: RecipeIngredient, value: string): void {
+    ingredient.substitutes = value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  addIngredient(): void {
+    this.recipe.ingredients.push({
+      name: '',
+      quantity: 1,
+      unit: 'g',
+      preparation: null,
+      isOptional: false,
+      substitutes: [],
+      notes: null
+    });
+  }
+
+  removeIngredient(index: number): void {
+    this.recipe.ingredients.splice(index, 1);
+  }
+
+  addStep(): void {
+    const steps = this.mutableSteps();
+    steps.push({
+      stepNumber: steps.length + 1,
+      instruction: '',
+      duration: null,
+      tips: null,
+      warning: null,
+      timerRequired: false,
+      timerDuration: null
+    });
+    this.steps = steps;
+  }
+
+  removeStep(index: number): void {
+    const steps = this.mutableSteps();
+    steps.splice(index, 1);
+    steps.forEach((step, stepIndex) => (step.stepNumber = stepIndex + 1));
+    this.steps = steps;
+  }
+
+  setStepTemperature(step: RecipeInstructionStep, value: number): void {
+    step.temperature = { value: Number(value) || 0, unit: step.temperature?.unit ?? 'C' };
+  }
+
+  setGuidanceList(key: 'appliances' | 'parallelTasks' | 'tipsAndVariations', value: string): void {
+    const guidance = this.mutableGuidance();
+    guidance[key] = value
+      .split('\n')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  setRecipeList(key: 'utensils', value: string): void {
+    this.recipe[key] = value
+      .split('\n')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  setDifficulty(value: string | null): void {
+    if (value === 'easy' || value === 'medium' || value === 'hard') {
+      const difficulty: Difficulty = value;
+      this.recipe.difficulty = difficulty;
+    }
+  }
+
+  setMeasurementUnit(ingredient: RecipeIngredient, value: string | null): void {
+    if (value && RECIPE_MEASUREMENT_UNITS.includes(value as MeasurementUnit)) {
+      ingredient.unit = value as MeasurementUnit;
+    }
+  }
+
+  setTemperatureUnit(step: RecipeInstructionStep, value: string | null): void {
+    if (step.temperature && (value === 'C' || value === 'F')) {
+      step.temperature.unit = value;
+    }
+  }
+
+  updateBatchCookingWarning(value: string): void {
+    this.mutableGuidance().batchCookingWarning = value.trim() ? value : null;
+  }
+
+  addStorage(): void {
+    this.recipe.storage = {
+      method: '',
+      duration: '',
+      freezingPossible: false
+    };
+  }
+
+  addNutrition(): void {
+    this.recipe.nutrition = {
+      calories: Number(this.recipe.calories ?? 0),
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      fiber: 0
+    };
+  }
+
+  setRecipeCalories(value: number): void {
+    this.recipe.calories = Number(value) || 0;
+    if (this.recipe.nutrition) this.recipe.nutrition.calories = this.recipe.calories;
+  }
+
+  private mutableSteps(): RecipeInstructionStep[] {
+    if (this.recipe.instructionsByLevel) return this.recipe.instructionsByLevel[this.detailLevel];
+    this.recipe.steps ??= [];
+    return this.recipe.steps;
+  }
+
+  private mutableGuidance(): RecipeGuidance {
+    this.recipe.guidance ??= {
+      appliances: [],
+      parallelTasks: [],
+      tipsAndVariations: []
+    };
+    return this.recipe.guidance;
   }
 }

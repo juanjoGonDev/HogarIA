@@ -607,10 +607,9 @@ describe('CalendarService visible range concurrency', () => {
     generate.flush({ data: { days: [{ date: RANGE_A.start }] } });
     expect(generated).toEqual({ days: [{ date: RANGE_A.start }] });
 
-    let legacyLoaded: unknown;
     service.loadCalendar();
     http.expectOne('/api/calendar').flush({ data: { id: 'legacy-calendar' } });
-    legacyLoaded = service.calendar();
+    const legacyLoaded: unknown = service.calendar();
     expect(legacyLoaded).toEqual({ id: 'legacy-calendar' });
 
     let created: unknown;

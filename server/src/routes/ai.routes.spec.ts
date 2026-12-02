@@ -854,6 +854,27 @@ const recetaConInstruccionesPorNivel = {
   }
 };
 
+function mealReplacementPayload(
+  name: string,
+  description: string,
+  ingredients: string[],
+  totalTime = 30
+) {
+  return {
+    safe: true,
+    recipe: {
+      ...recetaGenerada,
+      name,
+      description,
+      totalTime,
+      ingredients: ingredients.map((ingredientName) => ({
+        ...recetaGenerada.ingredients[0],
+        name: ingredientName
+      }))
+    }
+  };
+}
+
 const peticionGeneracion = {
   ingredients: [{ id: 'lentils', name: 'lentejas', quantity: 200, unit: 'g' }],
   utensils: [{ id: 'pot', name: 'Olla', available: true }],
@@ -1724,14 +1745,13 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: 'Arroz de verduras',
-                    description: 'Una alternativa vegetal sencilla.',
-                    ingredients: ['arroz', 'calabacín', 'tomate'],
-                    estimatedTime: 30,
-                    servings: 2
-                  })
+                  content: JSON.stringify(
+                    mealReplacementPayload(
+                      'Arroz de verduras',
+                      'Una alternativa vegetal sencilla.',
+                      ['arroz', 'calabacín', 'tomate']
+                    )
+                  )
                 }
               }
             ]
@@ -1747,6 +1767,7 @@ describe('POST /replace-meal', () => {
       {
         mealId: 'replace-meal-safe',
         feedback: 'Prioriza recetas vegetarianas y fáciles de preparar.',
+        currentRecipe: recetaGenerada,
         guests: [
           {
             ...guest,
@@ -1766,9 +1787,12 @@ describe('POST /replace-meal', () => {
 
     expect(response.status).toBe(200);
     expect(result.data.name).toBe('Arroz de verduras');
+    expect(result.data.instructionsByLevel.expert).toHaveLength(1);
     expect(prompt).toContain('cacahuete');
     expect(prompt).toContain('English (United Kingdom)');
     expect(prompt).toContain('Prioriza recetas vegetarianas y fáciles de preparar.');
+    expect(prompt).toContain('Receta borrador que se debe revisar');
+    expect(prompt).toContain('"name":"Lentejas de prueba"');
     expect(prompt).toContain('lactosa');
     expect(prompt).toContain('vegetariana');
     expect(prompt).toContain('calabacín');
@@ -1791,14 +1815,7 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: longText,
-                    description: longText,
-                    ingredients: [longText],
-                    estimatedTime: 30,
-                    servings: 2
-                  })
+                  content: JSON.stringify(mealReplacementPayload(longText, longText, [longText]))
                 }
               }
             ]
@@ -1817,7 +1834,7 @@ describe('POST /replace-meal', () => {
     expect(result.data).toMatchObject({
       name: longText,
       description: longText,
-      ingredients: [longText]
+      ingredients: [{ name: longText }]
     });
     expect(JSON.stringify(body.text.format.schema)).not.toContain('"maxLength"');
     expect(
@@ -1837,11 +1854,7 @@ describe('POST /replace-meal', () => {
                 message: {
                   content: JSON.stringify({
                     safe: true,
-                    name: 'Crema de verduras',
-                    description: 'Una alternativa ligera.',
-                    ingredients: [],
-                    estimatedTime: 25,
-                    servings: 2
+                    recipe: { ...recetaGenerada, name: 'Crema de verduras', ingredients: [] }
                   })
                 }
               }
@@ -1876,11 +1889,7 @@ describe('POST /replace-meal', () => {
                 message: {
                   content: JSON.stringify({
                     safe: false,
-                    name: null,
-                    description: null,
-                    ingredients: null,
-                    estimatedTime: null,
-                    servings: null
+                    recipe: null
                   })
                 }
               }
@@ -1928,14 +1937,14 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: 'Lentejas con verduras',
-                    description: 'Un plato de cuchara.',
-                    ingredients: ['lentejas', 'zanahoria'],
-                    estimatedTime: 35,
-                    servings: 2
-                  })
+                  content: JSON.stringify(
+                    mealReplacementPayload(
+                      'Lentejas con verduras',
+                      'Un plato de cuchara.',
+                      ['lentejas', 'zanahoria'],
+                      35
+                    )
+                  )
                 }
               }
             ]
@@ -2019,14 +2028,14 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: 'Puré cremoso',
-                    description: 'Una alternativa sencilla.',
-                    ingredients: ['patata', 'leche'],
-                    estimatedTime: 25,
-                    servings: 2
-                  })
+                  content: JSON.stringify(
+                    mealReplacementPayload(
+                      'Puré cremoso',
+                      'Una alternativa sencilla.',
+                      ['patata', 'leche'],
+                      25
+                    )
+                  )
                 }
               }
             ]

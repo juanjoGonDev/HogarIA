@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
-import { CalendarMeal, MEAL_TYPE_META } from '../../shared/models/calendar.model';
+import { CalendarMeal } from '../../shared/models/calendar.model';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
 
@@ -88,7 +88,7 @@ import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
             meal?.completed ? ('calendar.unmark_done' | t) : ('calendar.mark_done' | t)
           "
           [title]="meal?.completed ? ('calendar.unmark_done' | t) : ('calendar.mark_done' | t)"
-          (click)="$event.stopPropagation(); toggle.emit()"
+          (click)="$event.stopPropagation(); toggled.emit()"
         >
           <app-icon
             [name]="meal?.completed ? 'check_circle' : 'check'"
@@ -361,7 +361,7 @@ export class CalendarEventComponent {
 
   @Output() open = new EventEmitter<void>();
   @Output() edit = new EventEmitter<void>();
-  @Output() toggle = new EventEmitter<void>();
+  @Output() toggled = new EventEmitter<void>();
   @Output() remove = new EventEmitter<void>();
 
   kcalLabel(): string {
