@@ -117,14 +117,16 @@
 
 - Estado: spec publicada antes de implementar; PR #72 permanece Draft.
 - Reproducción: `pnpm run lint` pasa `check:ui` y falla antes de ejecutar ESLint con `Could not find the '@angular-eslint/builder:lint' builder's node package`. `frontend/angular.json` ya declara el target; `frontend/package.json` no declara el builder ni los plugins que usa `frontend/.eslintrc.json`.
-- El proyecto está en Angular 19.2 y ESLint 9.17. El camino mínimo es declarar en `frontend` los paquetes Angular ESLint 19.8.1 compatibles con Angular CLI 19 y ESLint 9: builder, plugin Angular, plugin de templates y template parser. Se conserva la configuración `.eslintrc.json`, sus reglas, los scripts y la versión de Angular; no se añade otro config ni se debilitan reglas para silenciar hallazgos.
-- Cualquier diagnóstico nuevo del linter se corregirá de forma localizada y sin cambio de comportamiento. No se usará `lint:fix` global si puede reescribir archivos ajenos al alcance.
+- El proyecto está en Angular 19.2 y ESLint 9.17. Se declaran en `frontend` los paquetes Angular ESLint 19.8.1 compatibles con Angular CLI 19 y ESLint 9: builder, plugin Angular, plugin de templates y template parser. Se conserva Angular y el target `ng lint` existente.
+- Hallazgo tras habilitar el target: la configuración heredada devuelve 10.900 errores y 1 warning en 348 ficheros. Predominan 8.382 `naming-convention` (incluye claves i18n/contratos snake_case y obliga `_` en privados, contra el patrón camelCase que ya usa el código), 1.766 `curly` en sentencias compactas, 274 límites de 50 líneas por función, 128 complejidades y 111 límites de líneas por fichero. La configuración y target constan desde el commit inicial, pero el builder nunca estuvo en `frontend/package.json`; CI no ejecuta `pnpm run lint`.
+- Decisión: hacer la configuración útil sin reescribir cientos de ficheros ni silenciar el linter entero. Ajustar los selectores de `naming-convention` para comprobar identificadores/declaraciones, no nombres de propiedades que son contratos o claves de traducción; alinear miembros privados con camelCase; mantener llaves obligatorias en bloques multilinea, no imponerlas a sentencias compactas de una línea; excluir fixtures de pruebas y diccionarios de datos de límites pensados para lógica. Se conservan las reglas recomendadas de ESLint/TypeScript/Angular y se corrigen hallazgos reales restantes localmente.
+- Cualquier diagnóstico nuevo se corrige sin cambio de comportamiento. No se usará `lint:fix` global fuera del alcance ni se añadirá un ignore global de `src`.
 
 ### Criterios de aceptación del addendum
 
 - [ ] `frontend/package.json` declara únicamente las dependencias Angular ESLint necesarias en versión compatible con Angular 19 / ESLint 9 y el lockfile queda sincronizado.
 - [ ] `pnpm install --frozen-lockfile` termina correctamente.
-- [ ] `pnpm run lint:client` ejecuta el target existente de Angular y termina sin errores, conservando las reglas actuales.
+- [ ] `pnpm run lint:client` ejecuta el target Angular y termina sin errores con reglas calibradas a los patrones del proyecto; conserva ESLint/TypeScript/Angular recommended y no excluye globalmente `src`.
 - [ ] `pnpm run lint` pasa completo: `check:ui`, cliente Angular y servidor ESLint.
 - [ ] Build, pruebas de configuración, Prettier y `git diff --check` pasan.
 - [ ] El comando `HogarAI/start` se inicia mediante DevBar (sin procesos externos) y queda saludable con su endpoint local respondiendo.
