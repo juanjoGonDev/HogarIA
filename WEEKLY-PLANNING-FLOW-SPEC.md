@@ -62,3 +62,21 @@
 - E2E: acción DevBar `E2E: planificación semanal (DB temporal)` — 37 passed, 2 skipped; nueva prueba de layout/teclado pasó en Chromium, mobile Chrome y mobile Safari. La acción limpió su DB temporal al finalizar. Capturas: `.e2e-screenshots/weekly-planning/{desktop,mobile,detail-desktop,detail-mobile}.png`.
 - Otros gates: `pnpm run check:ui` (287 ficheros, 21 reglas), `pnpm run typecheck:e2e`, Prettier en archivos tocados y `git diff --check` pasaron; `pnpm run build` pasó con avisos de presupuesto ya existentes y 441 bytes de exceso en el CSS de `weekly-planning.component.ts`.
 - Bloqueos: `pnpm run lint` no puede iniciar Angular lint porque falta `@angular-eslint/builder:lint`; `pnpm run lint:server` usa `--ext`, opción incompatible con ESLint 9 flat config. No se cambiaron dependencias ni se alteraron esos gates en este alcance. CI remoto: pendiente.
+
+## Addendum activo: validación semántica y reintentos de restricciones
+
+- Estado: pendiente de implementación y verificación; se mantiene el Draft PR #72.
+- El esquema estructural Zod de `weekly_plan` sigue enviándose a WebAPI como `response_format`. La comprobación de restricciones de cada participante es semántica y debe formar parte de un esquema Zod local refinado; no se sustituye por una comprobación más permisiva ni se simula que `superRefine` viaja en JSON Schema.
+- Cada respuesta generada se valida con el esquema local: estructura completa, ingredientes verificables cuando hay restricciones estrictas y ausencia de ingredientes incompatibles con esas restricciones.
+- Si una respuesta no supera esa validación, se permiten como máximo tres reintentos (cuatro generaciones en total, contando la inicial), con una espera de 1 segundo entre generaciones fallidas y la siguiente. No se reintentan errores de proveedor, transporte o cancelación.
+- El reintento conserva el prompt original y añade una instrucción correctiva fija, sin incluir la salida previa ni ingredientes conflictivos en el prompt o en logs. Cada generación conserva el mismo `response_format` estructural.
+- Si se agotan los intentos, se devuelve el código de validación de negocio existente y no se persiste ni aplica el plan. Una propuesta válida continúa siendo un borrador hasta confirmación explícita.
+
+### Criterios de aceptación del addendum
+
+- [ ] Prueba roja que reproduce que una respuesta estructuralmente válida con ingredientes incompatibles se rechaza hoy sin reintentar.
+- [ ] Un conflicto seguido de una salida válida produce una propuesta válida tras un reintento; se usa el mismo esquema de WebAPI y se espera 1 segundo entre intentos.
+- [ ] Cuatro respuestas inválidas como máximo producen tres reintentos/esperas y el código de rechazo existente, sin persistencia.
+- [ ] Ingredientes no verificables se validan/reintentan con el mismo límite cuando aplican restricciones estrictas; sin restricciones estrictas o con primera respuesta válida solo hay una generación.
+- [ ] Errores de proveedor/transporte/cancelación no activan reintentos semánticos; contenido previo de IA e ingredientes conflictivos no aparecen en logs ni en la instrucción correctiva.
+- [ ] Cobertura y gates requeridos por el repositorio pasan; se registran comandos y resultados reproducibles aquí antes de marcar las casillas.
