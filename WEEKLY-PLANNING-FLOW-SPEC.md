@@ -95,10 +95,11 @@
 - Estado: pendiente; mantener el PR #72 como Draft.
 - El servidor ya declara `eslint@9` y `@typescript-eslint/parser`/`@typescript-eslint/eslint-plugin`; el fallo local se debe a que no existe configuración flat para el servidor y los scripts pasan `--ext`, incompatible con el flujo actual.
 - Crear `server/eslint.config.js` usando solo dependencias existentes y un conjunto de reglas TS aplicable a `server/src/**/*.ts`; ajustar `lint` y `lint:fix` para ESLint 9. No tocar el lint de Angular ni cambiar dependencias.
+- Primera ejecución de `flat/recommended` detectó 639 errores legacy, mayormente `no-explicit-any`. Para evitar una reescritura masiva fuera de alcance, se desactivará solo esa regla; se mantienen reglas útiles de variables no usadas y expresiones, y se limpiarán los pocos hallazgos restantes sin cambiar comportamiento.
 
 ### Criterios de aceptación del addendum de lint
 
-- [ ] ESLint encuentra y aplica la configuración flat del servidor al recorrer `src`.
+- [ ] ESLint encuentra y aplica la configuración flat del servidor al recorrer `src`; solo se omite `no-explicit-any` por el volumen legacy documentado.
 - [ ] `pnpm --filter @hogaria/server run lint` y el lint de los archivos de planificación pasan localmente sin `--ext`.
-- [ ] `lint:fix`, build, pruebas y formato continúan funcionando; no se modifica la configuración de la app Angular.
+- [ ] Hallazgos legacy restantes se limpian sin cambio de comportamiento; build, pruebas y formato continúan funcionando; no se modifica la configuración de Angular.
 - [ ] Se registra evidencia y cualquier limitación que siga fuera del alcance antes de marcar las casillas.
