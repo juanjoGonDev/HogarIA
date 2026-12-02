@@ -68,7 +68,7 @@
 - Estado: pendiente de implementación y verificación; se mantiene el Draft PR #72.
 - El esquema estructural Zod de `weekly_plan` sigue enviándose a WebAPI como `response_format`. La comprobación de restricciones de cada participante es semántica y debe formar parte de un esquema Zod local refinado; no se sustituye por una comprobación más permisiva ni se simula que `superRefine` viaja en JSON Schema.
 - Cada respuesta generada se valida con el esquema local: estructura completa, ingredientes verificables cuando hay restricciones estrictas y ausencia de ingredientes incompatibles con esas restricciones.
-- Si una respuesta no supera esa validación, se permiten como máximo tres reintentos (cuatro generaciones en total, contando la inicial), con una espera de 1 segundo entre generaciones fallidas y la siguiente. No se reintentan errores de proveedor, transporte o cancelación.
+- Si una respuesta no supera esa validación, se permiten como máximo tres reintentos semánticos (cuatro generaciones en total, contando la inicial), con una espera de 1 segundo entre generaciones fallidas y la siguiente. Si `callAI` falla o se cancela, este bucle semántico no se repite; se conserva aparte la política existente de reintentos de la cola/proveedor.
 - El reintento conserva el prompt original (incluidas las restricciones seleccionadas) y añade una instrucción correctiva fija. No incorpora ni repite en esa corrección el contenido previo generado —incluidos los ingredientes conflictivos detectados— ni lo registra en logs. Cada generación conserva el mismo `response_format` estructural.
 - Si se agotan los intentos, se devuelve el código de validación de negocio existente y no se persiste ni aplica el plan. Una propuesta válida continúa siendo un borrador hasta confirmación explícita.
 
@@ -78,5 +78,5 @@
 - [ ] Un conflicto seguido de una salida válida produce una propuesta válida tras un reintento; se usa el mismo esquema de WebAPI y se espera 1 segundo entre intentos.
 - [ ] Cuatro respuestas inválidas como máximo producen tres reintentos/esperas y el código de rechazo existente, sin persistencia.
 - [ ] Ingredientes no verificables se validan/reintentan con el mismo límite cuando aplican restricciones estrictas; sin restricciones estrictas o con primera respuesta válida solo hay una generación.
-- [ ] Errores de proveedor/transporte/cancelación no activan reintentos semánticos; contenido previo de IA e ingredientes conflictivos no aparecen en logs ni en la instrucción correctiva.
+- [ ] Errores de proveedor/transporte/cancelación no activan reintentos semánticos adicionales; contenido previo de IA e ingredientes conflictivos no aparecen en logs ni en la instrucción correctiva.
 - [ ] Cobertura y gates requeridos por el repositorio pasan; se registran comandos y resultados reproducibles aquí antes de marcar las casillas.
