@@ -69,7 +69,7 @@
 - El esquema estructural Zod de `weekly_plan` sigue enviándose a WebAPI como `response_format`. La comprobación de restricciones de cada participante es semántica y debe formar parte de un esquema Zod local refinado; no se sustituye por una comprobación más permisiva ni se simula que `superRefine` viaja en JSON Schema.
 - Cada respuesta generada se valida con el esquema local: estructura completa, ingredientes verificables cuando hay restricciones estrictas y ausencia de ingredientes incompatibles con esas restricciones.
 - Si una respuesta no supera esa validación, se permiten como máximo tres reintentos (cuatro generaciones en total, contando la inicial), con una espera de 1 segundo entre generaciones fallidas y la siguiente. No se reintentan errores de proveedor, transporte o cancelación.
-- El reintento conserva el prompt original y añade una instrucción correctiva fija, sin incluir la salida previa ni ingredientes conflictivos en el prompt o en logs. Cada generación conserva el mismo `response_format` estructural.
+- El reintento conserva el prompt original (incluidas las restricciones seleccionadas) y añade una instrucción correctiva fija. No incorpora ni repite en esa corrección el contenido previo generado —incluidos los ingredientes conflictivos detectados— ni lo registra en logs. Cada generación conserva el mismo `response_format` estructural.
 - Si se agotan los intentos, se devuelve el código de validación de negocio existente y no se persiste ni aplica el plan. Una propuesta válida continúa siendo un borrador hasta confirmación explícita.
 
 ### Criterios de aceptación del addendum
