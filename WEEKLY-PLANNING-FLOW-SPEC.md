@@ -134,3 +134,28 @@
 ### Evidencia
 
 - Pendiente de implementación y verificación; se actualizará cada casilla solo con resultado reproducible.
+
+## Addendum activo: detalle de receta completo y replanificación en chat modal
+
+- Estado: especificación publicada antes de implementar; PR #72 permanece Draft.
+- Discrepancia comprobada: el detalle actual cambia a un formulario separado y solo permite título, hora, raciones y notas; el contenido de receta se limita a descripción, ingredientes, una lista de instrucciones y nutrición. La acción IA navega a `/calendar/planning/replan` y `replace-meal` solo devuelve nombre, descripción, ingredientes, tiempo y raciones.
+- Decisión: preservar el detalle visible y editar sus campos en el sitio, con Cancelar/Guardar; guardar ediciones de receta como snapshot de esa comida, sin alterar la receta canónica compartida. El snapshot se valida con el contrato canónico `aiRecipeOutputSchema`.
+- Decisión: extender `replace-meal` para producir el contrato canónico completo (dificultad, tiempos, ingredientes, utensilios, tres niveles de instrucciones, consejos/avisos, nutrición y conservación). La generación sigue siendo borrador; solo Aplicar la guarda en la planificación.
+- Decisión: usar el mismo componente/servicio de replanificación como modal sobre el listado y el detalle, sin abandonar la ruta activa. Mantener intactos el calendario global y la ruta de recuperación ante recarga/interrupción.
+- El detalle reutilizará la presentación de recetas existente y mostrará niveles básica, intermedia y experta. Si una comida aún no tiene receta completa, la vista debe ofrecer su generación explícita, sin inventar campos ausentes ni mutar al abrir el detalle.
+
+### Criterios de aceptación
+
+- [ ] Editar conserva la misma vista y jerarquía; cada campo de receta queda editable en su sección. Cancelar revierte el borrador y Guardar persiste cambios solo en esa comida.
+- [ ] El detalle muestra receta completa: dificultad; preparación, cocción, reposo y total; raciones; ingredientes y utensilios; niveles básica/intermedia/experta; pasos con duración, temporizadores, consejos y avisos; guía, nutrición y conservación cuando existen.
+- [ ] Comidas heredadas sin snapshot siguen mostrando la receta canónica; comidas sin receta completa ofrecen generarla mediante una acción explícita. No se escriben recetas por abrir el detalle.
+- [ ] Replanificar desde listado o detalle abre el mismo modal/chat sobre la vista actual; prompt, respuesta, borrador, error, cancelar y aplicar funcionan con teclado y móvil sin perder scroll/contexto.
+- [ ] WebAPI de replanificación recibe y devuelve el contrato completo validado; se comprueban restricciones estrictas sobre el nombre, descripción e ingredientes y se rechazan resultados inseguros/incompletos sin mutación.
+- [ ] El borrador completo no altera el calendario hasta Aplicar; aplicación individual/múltiple atómica guarda snapshots completos y no modifica recetas canónicas ni comidas no seleccionadas/completadas.
+- [ ] Tests unitarios/integración cubren datos legacy, snapshot válido/inválido, edición/cancelación/guardado, errores, seguridad de restricciones, múltiples turnos, cancelación, contexto de hogar cambiado y aplicación atómica.
+- [ ] Playwright real contra app y servidor valida listado/detalle, edición, generación y aplicación en escritorio y en 320, 390, 768 px, 568×320 apaisado; sin overflow, con foco, scroll/modal y targets táctiles correctos. Capturas sintéticas PC/móvil guardadas en `.e2e-screenshots/weekly-planning/` ignoradas por Git.
+- [ ] Coverage del alcance probado ≥70 % en statements, branches, functions y lines; build, lint disponible, formato y `git diff --check` pasan. Ningún test usa DB demo, proveedor real o servidor normal.
+
+### Evidencia
+
+- Pendiente de implementación y verificación. Registrar comandos/resultados y marcar casillas solo después de evidencia reproducible.
