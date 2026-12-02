@@ -1788,7 +1788,6 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
   );
   const listStore = String(list.store ?? '').trim();
 
-  let totalMinor = 0;
   const priced: {
     item: any;
     unitMinor: number | null;
@@ -1851,8 +1850,6 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
       otherStore: Boolean(found.__otherStore)
     });
   }
-  void totalMinor;
-
   const discount = readDiscount(db, list.id);
   const money = basketMoney({
     lines: priced.map((entry) => ({

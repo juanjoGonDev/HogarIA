@@ -2535,11 +2535,15 @@ export function pararTodo(userId: string): { cancelados: number; detenidos: numb
           liberarRuntime(job.id, true);
         }
       }
-      if (changed) job.status === 'running' ? (cancelados += 1) : (detenidos += 1);
+      if (changed) {
+        if (job.status === 'running') cancelados += 1;
+        else detenidos += 1;
+      }
       continue;
     }
     if (cancelarTrabajo(db, userId, job.config_id, job.id)) {
-      job.status === 'running' ? (cancelados += 1) : (detenidos += 1);
+      if (job.status === 'running') cancelados += 1;
+      else detenidos += 1;
     }
   }
   return { cancelados, detenidos };

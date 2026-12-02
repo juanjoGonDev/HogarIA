@@ -61,7 +61,7 @@
 - Cobertura: `pnpm run test:coverage` — cliente 1891 tests, 89.99 % statements / 80.48 % branches / 91.69 % functions / 92.66 % lines; servidor 2316 tests, 89.47 % / 81.87 % / 95.42 % / 92.36 %.
 - E2E: acción DevBar `E2E: planificación semanal (DB temporal)` — 37 passed, 2 skipped; nueva prueba de layout/teclado pasó en Chromium, mobile Chrome y mobile Safari. La acción limpió su DB temporal al finalizar. Capturas: `.e2e-screenshots/weekly-planning/{desktop,mobile,detail-desktop,detail-mobile}.png`.
 - Otros gates: `pnpm run check:ui` (287 ficheros, 21 reglas), `pnpm run typecheck:e2e`, Prettier en archivos tocados y `git diff --check` pasaron; `pnpm run build` pasó con avisos de presupuesto ya existentes y 441 bytes de exceso en el CSS de `weekly-planning.component.ts`.
-- Bloqueos: `pnpm run lint` no puede iniciar Angular lint porque falta `@angular-eslint/builder:lint`; `pnpm run lint:server` usa `--ext`, opción incompatible con ESLint 9 flat config. No se cambiaron dependencias ni se alteraron esos gates en este alcance. CI remoto: pendiente.
+- Bloqueos al cierre de la implementación inicial: `pnpm run lint` no iniciaba Angular lint porque falta `@angular-eslint/builder:lint`; el lint del servidor se desbloquea en el addendum de ESLint 9 de abajo. No se cambiaron dependencias. CI remoto: pendiente.
 
 ## Addendum activo: validación semántica y reintentos de restricciones
 
@@ -87,19 +87,28 @@
 - `pnpm --dir server exec vitest run src/utils/weekly-plan-validation.spec.ts src/schemas/form-contract.spec.ts --maxWorkers=1` — 541 pruebas pasaron.
 - `pnpm run test:server:coverage` — 2.321 pasaron, 1 omitida; 89,46 % statements / 81,86 % branches / 95,44 % functions / 92,37 % lines.
 - `pnpm --filter @hogaria/server run build` — TypeScript compiló correctamente.
-- `pnpm --filter @hogaria/server exec eslint src/routes/ai.routes.ts src/routes/ai.routes.spec.ts src/utils/weekly-plan-validation.ts src/utils/weekly-plan-validation.spec.ts` — no disponible: ESLint 9 no encuentra `eslint.config.*`; el repo ya registra que `lint:server` usa `--ext`, incompatible con flat config. No se cambió esa configuración ajena al alcance.
+- Diagnóstico histórico: el lint del servidor no estaba disponible antes del addendum siguiente porque faltaba la config flat y el script usaba `--ext`; esa limitación quedó resuelta abajo.
 - Los tests usan `DATABASE_PATH=:memory:` y proveedor simulado; no se llamó a WebAPI ni se escribió en la DB demo.
 
 ## Addendum activo: lint local del servidor con ESLint 9
 
-- Estado: pendiente; mantener el PR #72 como Draft.
+- Estado: implementación local completada; PR #72 permanece Draft mientras corren sus checks.
 - El servidor ya declara `eslint@9` y `@typescript-eslint/parser`/`@typescript-eslint/eslint-plugin`; el fallo local se debe a que no existe configuración flat para el servidor y los scripts pasan `--ext`, incompatible con el flujo actual.
-- Crear `server/eslint.config.js` usando solo dependencias existentes y un conjunto de reglas TS aplicable a `server/src/**/*.ts`; ajustar `lint` y `lint:fix` para ESLint 9. No tocar el lint de Angular ni cambiar dependencias.
-- Primera ejecución de `flat/recommended` detectó 639 errores legacy, mayormente `no-explicit-any`. Para evitar una reescritura masiva fuera de alcance, se desactivará solo esa regla; se mantienen reglas útiles de variables no usadas y expresiones, y se limpiarán los pocos hallazgos restantes sin cambiar comportamiento.
+- Se creó `server/eslint.config.js` con dependencias existentes y reglas TS para `server/src/**/*.ts`; `lint` y `lint:fix` ya usan ESLint 9 sin `--ext`. No se tocó el lint de Angular ni se cambiaron dependencias.
+- Primera ejecución de `flat/recommended` detectó 639 errores legacy, mayormente `no-explicit-any`. Para evitar una reescritura masiva fuera de alcance, se desactivó solo esa regla; se mantienen reglas útiles de variables no usadas y expresiones, y se limpiaron los pocos hallazgos restantes sin cambiar comportamiento.
 
 ### Criterios de aceptación del addendum de lint
 
-- [ ] ESLint encuentra y aplica la configuración flat del servidor al recorrer `src`; solo se omite `no-explicit-any` por el volumen legacy documentado.
-- [ ] `pnpm --filter @hogaria/server run lint` y el lint de los archivos de planificación pasan localmente sin `--ext`.
-- [ ] Hallazgos legacy restantes se limpian sin cambio de comportamiento; build, pruebas y formato continúan funcionando; no se modifica la configuración de Angular.
-- [ ] Se registra evidencia y cualquier limitación que siga fuera del alcance antes de marcar las casillas.
+- [x] ESLint encuentra y aplica la configuración flat del servidor al recorrer `src`; solo se omite `no-explicit-any` por el volumen legacy documentado.
+- [x] `pnpm --filter @hogaria/server run lint` y el lint de los archivos de planificación pasan localmente sin `--ext`.
+- [x] Hallazgos legacy restantes se limpian sin cambio de comportamiento; build, pruebas y formato continúan funcionando; no se modifica la configuración de Angular.
+- [x] Se registra evidencia y cualquier limitación que siga fuera del alcance antes de marcar las casillas.
+
+### Evidencia del addendum de lint
+
+- `pnpm run lint:server` — pasó sobre todo `server/src`; lint específico de los cuatro ficheros de planificación — pasó.
+- `pnpm --filter @hogaria/server run lint:fix` — pasó sin modificar archivos adicionales.
+- `pnpm --filter @hogaria/server run build` — TypeScript compiló correctamente.
+- `pnpm --filter @hogaria/server exec vitest run src/routes/auth.routes.spec.ts src/routes/shopping.routes.spec.ts src/schemas/ai-assistant.schema.spec.ts src/utils/ai-queue.spec.ts --maxWorkers=1` — 201 pruebas pasaron.
+- Prettier y `git diff --check` pasaron. No se añadieron dependencias ni se modificó la configuración de Angular.
+- Limitación restante: `pnpm run lint` de todo el monorepo sigue bloqueado por `@angular-eslint/builder:lint` ausente; el lint del servidor ya funciona por separado.

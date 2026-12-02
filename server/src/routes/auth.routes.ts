@@ -86,7 +86,7 @@ function generateTokens(userId: string, email: string) {
 
 // Helper to get user without password and convert snake_case DB columns to camelCase
 function sanitizeUser(raw: any) {
-  const { password_hash, ...u } = raw;
+  const { password_hash: _passwordHash, ...u } = raw;
   return {
     id: u.id,
     email: u.email,
