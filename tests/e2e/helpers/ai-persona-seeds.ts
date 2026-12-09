@@ -46,6 +46,7 @@ interface PersistedTasteResponse {
     allergies: string[];
     likes: string[];
     dislikes: string[];
+    diets?: string[];
     notes: string;
   };
   profile: { cookingLevel: string; modules: string[] };
@@ -257,6 +258,7 @@ export async function seedAiPersonaMatrix(page: Page, runId: string): Promise<Se
       !sameStrings(persisted.taste.allergies, persona.taste.allergies) ||
       !sameStrings(persisted.taste.likes, persona.taste.likes) ||
       !sameStrings(persisted.taste.dislikes, persona.taste.dislikes) ||
+      !sameStrings(persisted.taste.diets ?? [], persona.taste.diets) ||
       persisted.taste.notes !== persona.taste.notes ||
       persisted.profile.cookingLevel !== persona.cookingLevel ||
       !sameStrings(persisted.profile.modules, persona.modules)

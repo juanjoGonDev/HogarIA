@@ -10,6 +10,7 @@ interface TasteFields {
   allergies: string[];
   likes: string[];
   dislikes: string[];
+  diets: string[];
 }
 
 export interface AiParticipantContext {
@@ -36,10 +37,11 @@ function parseTaste(preferences: string | null): TasteFields {
     return {
       allergies: taste.allergies,
       likes: taste.likes,
-      dislikes: taste.dislikes
+      dislikes: taste.dislikes,
+      diets: taste.diets
     };
   } catch {
-    return { allergies: [], likes: [], dislikes: [] };
+    return { allergies: [], likes: [], dislikes: [], diets: [] };
   }
 }
 
@@ -107,6 +109,7 @@ export function resolveAiParticipantContext(
   const selectedAllergies = uniqueSafe(profiles.flatMap((profile) => profile.allergies));
   const selectedLikes = uniqueSafe(profiles.flatMap((profile) => profile.likes));
   const selectedDislikes = uniqueSafe(profiles.flatMap((profile) => profile.dislikes));
+  const selectedDiets = uniqueSafe(profiles.flatMap((profile) => profile.diets));
   const guestAllergies = uniqueSafe(guests.flatMap((guest) => guest.allergies));
   const guestIntolerances = uniqueSafe(guests.flatMap((guest) => guest.intolerances));
   const strictRestrictions = uniqueSafe([
@@ -135,6 +138,7 @@ export function resolveAiParticipantContext(
     listLine('Alergias/intolerancias estrictas', strictRestrictions),
     listLine('Gustos', [...selectedLikes, ...guests.flatMap((guest) => guest.likes)]),
     listLine('Aversiones', [...selectedDislikes, ...guests.flatMap((guest) => guest.dislikes)]),
+    selectedDiets.length ? listLine('Dietas de los participantes', selectedDiets) : '',
     guests.flatMap((guest) => guest.diets).length
       ? listLine(
           'Dietas de invitados',

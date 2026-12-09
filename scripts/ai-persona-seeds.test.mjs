@@ -148,4 +148,16 @@ describe('AI persona seed generator', () => {
       rmSync(runDirectory, { recursive: true, force: true });
     }
   });
+
+  it('writes each member diet into the structured taste diets the planner reads', () => {
+    const { users } = createAiPersonaSeedPlan('demo');
+    const byKey = Object.fromEntries(users.map((user) => [user.key, user]));
+
+    assert.deepEqual(byKey['couple-owner'].taste.diets, ['vegetariana']);
+    for (const user of users) {
+      const dietType = user.memberProfile?.dietType;
+      if (!dietType || dietType === 'omnivore') assert.deepEqual(user.taste.diets, []);
+      else assert.equal(user.taste.diets.length, 1);
+    }
+  });
 });

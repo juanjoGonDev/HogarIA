@@ -26,6 +26,7 @@ export interface AiPersonaSeedUser {
     allergies: string[];
     likes: string[];
     dislikes: string[];
+    diets: string[];
     notes: string;
     goalNotes: string;
   };

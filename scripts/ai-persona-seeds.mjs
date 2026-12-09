@@ -216,6 +216,21 @@ function assertRunId(runId) {
   return runId.toLowerCase();
 }
 
+/** Member diet types mapped to the planner's diet vocabulary (same as guest diets). */
+const DIET_LABELS = {
+  omnivore: null,
+  vegetarian: 'vegetariana',
+  vegan: 'vegana',
+  pescatarian: 'pescetariana',
+  keto: 'keto',
+  paleo: 'paleo'
+};
+
+function tasteDiets(memberProfile) {
+  const label = memberProfile ? DIET_LABELS[memberProfile.dietType] : null;
+  return label ? [label] : [];
+}
+
 function toUser(persona, runId) {
   return {
     key: persona.key,
@@ -228,6 +243,7 @@ function toUser(persona, runId) {
       allergies: [...persona.allergies],
       likes: [...persona.likes],
       dislikes: [...persona.dislikes],
+      diets: tasteDiets(persona.memberProfile),
       notes: persona.memberProfile
         ? 'Preferencias sintéticas: dieta ' +
           persona.memberProfile.dietType +
