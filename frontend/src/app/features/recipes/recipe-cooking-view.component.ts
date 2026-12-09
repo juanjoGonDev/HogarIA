@@ -1118,7 +1118,13 @@ export class RecipeCookingViewComponent implements OnChanges {
       this.mobilePanel.set('steps');
     }
 
-    if (!changes['steps'] || changes['steps'].firstChange) return;
+    const stepsChange = changes['steps'];
+    if (!stepsChange || stepsChange.firstChange) return;
+    // Parents may hand over a fresh array with the same sequence (e.g. after re-scaling servings);
+    // only a different instruction sequence invalidates the checklist and timers.
+    const sequence = (steps: readonly RecipeInstructionStep[] | undefined) =>
+      (steps ?? []).map((step) => step.instruction).join('|');
+    if (sequence(stepsChange.previousValue) === sequence(stepsChange.currentValue)) return;
     // A level switch supplies a different instruction sequence. Its step indexes must not inherit
     // checklist/timer state from the previous sequence; hiding and reopening the same input keeps it.
     this.focusedStepIndex.set(0);

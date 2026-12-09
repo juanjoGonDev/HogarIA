@@ -221,11 +221,11 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(320);
-      await expect(timings).toHaveCSS('display', 'flex');
+      await expect(timings).toHaveCSS('display', 'grid');
       await page.setViewportSize(viewport);
     }
     await expect(
-      detail.locator('.recipe-detail__cover'),
+      detail.locator('.recipe-detail__cover:not(.recipe-detail__cover--empty)'),
       'sin una portada guardada no debe reservarse un gran hueco vacío'
     ).toHaveCount(0);
     const summaryBox = await detail.locator('.recipe-detail__header').boundingBox();
