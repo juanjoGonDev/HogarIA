@@ -165,6 +165,13 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
               }}</a>
             </p>
           </div>
+          <div
+            *ngIf="!imageUrl && !inlineEditing"
+            class="recipe-detail__cover recipe-detail__cover--empty"
+            aria-hidden="true"
+          >
+            <app-icon name="kitchen" [size]="56" [label]="null" />
+          </div>
           <div class="recipe-detail__header">
             <div class="recipe-detail__meta">
               <span *ngIf="recipe.countryCode">{{ countryLabel }}</span>

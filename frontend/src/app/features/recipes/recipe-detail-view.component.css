@@ -95,6 +95,10 @@
   flex-direction: column;
 }
 
+.recipe-detail__cover--empty {
+  display: none;
+}
+
 .recipe-detail__cover img {
   display: block;
   width: 100%;
@@ -1005,48 +1009,36 @@
     display: block;
   }
 
-  .recipe-detail--preparation {
+  .recipe-detail--preparation,
+  .recipe-detail--preparation.recipe-detail--no-cover {
     display: grid;
-    max-width: 1090px;
+    max-width: 1180px;
     margin-inline-start: 0;
     margin-inline-end: auto;
-    grid-template-columns: minmax(0, 1fr) 326px;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) 326px;
     grid-template-areas:
-      'summary .'
-      'controls .'
-      'tabs .'
-      'cover ingredients'
-      'preparation ingredients';
-    column-gap: 18px;
+      'cover summary summary'
+      'cover controls controls'
+      'tabs tabs tabs'
+      'preparation preparation ingredients';
+    column-gap: var(--space-6);
     row-gap: var(--space-3);
     align-items: start;
   }
 
-  .recipe-detail--preparation.recipe-detail--no-cover {
-    grid-template-areas:
-      'summary summary'
-      'controls controls'
-      'tabs tabs'
-      'preparation ingredients';
-  }
-
   .recipe-detail--preparation.recipe-detail--has-batch-warning {
     grid-template-areas:
-      'summary .'
-      'warning warning'
-      'controls .'
-      'tabs .'
-      'cover ingredients'
-      'preparation ingredients';
+      'cover summary summary'
+      'cover controls controls'
+      'warning warning warning'
+      'tabs tabs tabs'
+      'preparation preparation ingredients';
   }
 
-  .recipe-detail--preparation.recipe-detail--no-cover.recipe-detail--has-batch-warning {
-    grid-template-areas:
-      'summary summary'
-      'warning warning'
-      'controls controls'
-      'tabs tabs'
-      'preparation ingredients';
+  .recipe-detail__cover--empty {
+    display: grid !important;
+    place-items: center;
+    color: var(--primary);
   }
 
   .recipe-detail--preparation .recipe-detail__hero,
@@ -1072,9 +1064,10 @@
 
   .recipe-detail--preparation .recipe-detail__cover {
     grid-area: cover;
-    height: 190px;
-    min-height: 190px;
-    margin: 0 0 var(--space-1);
+    align-self: stretch;
+    height: auto;
+    min-height: 240px;
+    margin: 0;
   }
 
   .recipe-detail--preparation [data-test='recipe-preparation'] {
@@ -1089,10 +1082,6 @@
 
   .recipe-detail--preparation .recipe-detail__batch-warning {
     grid-area: warning;
-  }
-
-  .recipe-detail--preparation.recipe-detail--no-cover {
-    grid-template-columns: minmax(0, 1fr) 326px;
   }
 }
 
