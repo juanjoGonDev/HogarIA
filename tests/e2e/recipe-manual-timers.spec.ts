@@ -49,8 +49,10 @@ test('temporizadores manuales admiten varios relojes, confirmaciones y lista des
       await addTimer.click();
       const form = cookingView.locator('[data-test="cooking-new-timer-form"]');
       await form.getByRole('textbox', { name: 'Nombre' }).fill(name);
-      await form.getByRole('spinbutton', { name: 'Minutos' }).fill('0');
-      await form.getByRole('spinbutton', { name: 'Segundos' }).fill(String(seconds));
+      await form
+        .getByRole('spinbutton', { name: 'Minutos' })
+        .fill(String(Math.floor(seconds / 60)));
+      await form.getByRole('spinbutton', { name: 'Segundos' }).fill(String(seconds % 60));
       await form.getByRole('button', { name: 'Crear temporizador' }).click();
       await expect(form).toHaveCount(0);
     };
