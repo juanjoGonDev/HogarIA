@@ -404,4 +404,51 @@ describe('RecipeCookingViewComponent', () => {
     await component.enableTimerNotifications();
     expect(component.notificationPermission()).toBe('denied');
   });
+
+  describe('dirección A · barra del pulgar y píldora', () => {
+    it('«Paso listo» marca el paso enfocado y avanza al siguiente', () => {
+      component.focusStep(0);
+      component.completeFocusedStepAndAdvance();
+
+      expect(component.isStepComplete(0)).toBeTrue();
+      expect(component.focusedStepIndex()).toBe(1);
+    });
+
+    it('en el último paso lo marca sin salirse de la receta', () => {
+      component.focusStep(1);
+      component.completeFocusedStepAndAdvance();
+      component.completeFocusedStepAndAdvance();
+
+      expect(component.isStepComplete(1)).toBeTrue();
+      expect(component.focusedStepIndex()).toBe(1);
+      expect(component.completedSteps().size).toBe(1);
+    });
+
+    it('no hace nada si la receta no tiene pasos', () => {
+      component.steps = [];
+      component.completeFocusedStepAndAdvance();
+
+      expect(component.completedSteps().size).toBe(0);
+    });
+
+    it('la píldora muestra el temporizador en marcha antes que uno en pausa', () => {
+      expect(component.primaryActiveTimer()).toBeNull();
+
+      component.timerProgress.set({
+        0: { state: 'paused', currentTime: 50 },
+        1: { state: 'running', currentTime: 42 }
+      } as never);
+
+      expect(component.primaryActiveTimer()).toEqual(
+        jasmine.objectContaining({ index: 1, stepNumber: 2, currentTime: 42 })
+      );
+      expect(component.formatTime(42)).toBe('00:42');
+    });
+
+    it('con solo un temporizador en pausa, la píldora lo muestra igualmente', () => {
+      component.timerProgress.set({ 0: { state: 'paused', currentTime: 50 } } as never);
+
+      expect(component.primaryActiveTimer()?.index).toBe(0);
+    });
+  });
 });

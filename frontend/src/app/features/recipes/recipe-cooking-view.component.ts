@@ -252,6 +252,23 @@ type CookingMobilePanel = 'steps' | 'timers';
         </ul>
       </section>
 
+      <button
+        *ngIf="primaryActiveTimer() as pillTimer"
+        type="button"
+        class="recipe-cooking__timer-pill"
+        data-test="cooking-active-timer-pill"
+        (click)="selectMobilePanel('timers')"
+      >
+        <app-icon name="schedule" [size]="20" [label]="null" />
+        <span class="recipe-cooking__timer-pill-label">{{
+          'recipes.paso_n' | t: { n: pillTimer.stepNumber }
+        }}</span>
+        <strong>{{ formatTime(pillTimer.currentTime) }}</strong>
+        <span class="recipe-cooking__visually-hidden">{{
+          'recipes.cooking.timer_pill_open' | t
+        }}</span>
+      </button>
+
       <div class="recipe-cooking__layout">
         <section
           id="recipe-cooking-panel-steps"
@@ -393,6 +410,7 @@ type CookingMobilePanel = 'steps' | 'timers';
 
           <nav
             class="recipe-cooking__step-navigation"
+            data-test="cooking-thumb-bar"
             [attr.aria-label]="'recipes.cooking.step_navigation' | t"
           >
             <app-button
@@ -407,6 +425,21 @@ type CookingMobilePanel = 'steps' | 'timers';
               <span class="recipe-cooking__visually-hidden">{{
                 'recipes.cooking.previous_step' | t
               }}</span>
+            </app-button>
+            <app-button
+              class="recipe-cooking__thumb-done"
+              [variant]="isStepComplete(focusedStepIndex()) ? 'outline' : 'primary'"
+              [touchTarget]="true"
+              data-test="cooking-thumb-done"
+              (onClick)="completeFocusedStepAndAdvance()"
+            >
+              <app-icon name="check" [size]="20" [label]="null" />
+              {{
+                (isStepComplete(focusedStepIndex())
+                  ? 'recipes.cooking.step_completed'
+                  : 'recipes.cooking.step_done'
+                ) | t
+              }}
             </app-button>
             <app-button
               variant="outline"
@@ -1232,6 +1265,11 @@ type CookingMobilePanel = 'steps' | 'timers';
         min-width: 0;
       }
 
+      .recipe-cooking__thumb-done,
+      .recipe-cooking__timer-pill {
+        display: none;
+      }
+
       @media (max-width: 1024px) {
         .recipe-cooking__layout {
           grid-template-columns: minmax(0, 1fr);
@@ -1268,23 +1306,65 @@ type CookingMobilePanel = 'steps' | 'timers';
         }
 
         .recipe-cooking {
-          padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+          padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
         }
 
         .recipe-cooking__mobile-tabs {
-          position: fixed;
-          inset-inline: 0;
-          bottom: 0;
-          z-index: 20;
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: var(--space-2);
+          gap: var(--space-1);
           box-sizing: border-box;
-          width: auto;
-          padding: var(--space-2) var(--container-padding)
-            calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-          border-top: 1px solid var(--border-default);
-          background: var(--bg-primary);
+          margin-top: var(--space-3);
+          padding: 3px;
+          border: 1px solid var(--border-default);
+          border-radius: var(--radius-lg);
+          background: var(--bg-tertiary);
+        }
+
+        .recipe-cooking__timer-pill {
+          display: flex;
+          align-items: center;
+          gap: var(--space-2);
+          width: 100%;
+          min-height: 48px;
+          margin-top: var(--space-3);
+          padding: 0 var(--space-3);
+          border: 1px solid var(--color-primary-200);
+          border-radius: var(--radius-lg);
+          background: var(--primary-subtle);
+          color: var(--color-primary-900);
+          font: inherit;
+          cursor: pointer;
+        }
+
+        .recipe-cooking__timer-pill:hover {
+          border-color: var(--color-primary-300);
+          background: var(--color-primary-100);
+        }
+
+        .recipe-cooking__timer-pill:focus-visible {
+          outline: 2px solid var(--primary-dark);
+          outline-offset: 2px;
+        }
+
+        .recipe-cooking__timer-pill-label {
+          flex: 1;
+          min-width: 0;
+          overflow: hidden;
+          font-size: var(--text-sm);
+          font-weight: var(--font-medium);
+          text-align: left;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .recipe-cooking__timer-pill strong {
+          font-family: var(--font-mono);
+          font-size: var(--text-lg);
+        }
+
+        .recipe-cooking--timers .recipe-cooking__timer-pill {
+          display: none;
         }
 
         .recipe-cooking__mobile-tabs button {
@@ -1367,16 +1447,29 @@ type CookingMobilePanel = 'steps' | 'timers';
         }
 
         .recipe-cooking__step-navigation {
+          position: fixed;
+          inset-inline: 0;
+          bottom: 0;
+          z-index: 20;
           display: flex;
-          justify-content: space-between;
+          align-items: center;
           gap: var(--space-2);
-          margin: var(--space-4) 0 0;
-          padding-top: var(--space-3);
+          box-sizing: border-box;
+          margin: 0;
+          padding: var(--space-2) var(--container-padding)
+            calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
           border-top: 1px solid var(--border-default);
+          background: var(--bg-primary);
         }
 
         .recipe-cooking__step-navigation app-button {
           flex: 0 0 44px;
+        }
+
+        .recipe-cooking__step-navigation .recipe-cooking__thumb-done {
+          display: block;
+          flex: 1 1 auto;
+          min-width: 0;
         }
 
         .recipe-cooking__manual-timer-list {
@@ -1487,6 +1580,21 @@ export class RecipeCookingViewComponent implements OnChanges {
   focusStep(index: number): void {
     if (!Number.isInteger(index) || index < 0 || index >= this.steps.length) return;
     this.focusedStepIndex.set(index);
+  }
+
+  /** Acción principal de la barra del pulgar (dirección A): da el paso por hecho y pasa al siguiente. */
+  completeFocusedStepAndAdvance(): void {
+    const index = this.focusedStepIndex();
+    if (index < 0 || index >= this.steps.length) return;
+    this.completedSteps.set(new Set(this.completedSteps()).add(index));
+    this.focusStep(index + 1);
+  }
+
+  /** Temporizador que resume la píldora: el primero en marcha; si no, el primero en pausa. */
+  primaryActiveTimer(): ActiveRecipeTimer | null {
+    const timers = this.activeRecipeTimers();
+    const progress = this.timerProgress();
+    return timers.find((timer) => progress[timer.index]?.state === 'running') ?? timers[0] ?? null;
   }
 
   focusTimerStep(index: number): void {
