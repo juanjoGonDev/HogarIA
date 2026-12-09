@@ -137,6 +137,8 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
           [recipe]="recipe"
           [steps]="steps"
           [servings]="servings"
+          [detailLevel]="detailLevel"
+          (detailLevelChange)="selectDetailLevel($event)"
           (servingsChange)="servingsChanged.emit($event)"
           (exit)="cookingModeExited.emit()"
         />

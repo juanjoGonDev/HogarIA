@@ -55,9 +55,9 @@ test('modo cocina móvil: barra del pulgar, pestañas arriba y píldora del temp
 
     const done = view.locator('[data-test="cooking-thumb-done"]');
     if (desktop) {
-      // En escritorio no cambia nada: sin botón principal extra ni píldora.
-      await expect(done).toBeHidden();
-      await expect(view.locator('[data-test="cooking-active-timer-pill"]')).toHaveCount(0);
+      // En escritorio se usa la misma barra y la misma píldora que en móvil.
+      await expect(done).toBeVisible();
+      await expect(view.locator('[data-test="cooking-active-timer-pill"]')).toBeVisible();
       return;
     }
 
@@ -76,15 +76,8 @@ test('modo cocina móvil: barra del pulgar, pestañas arriba y píldora del temp
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
 
-    // Las pestañas Paso / Temporizadores ya no ocupan la zona del pulgar.
-    const tabs = view.locator('[data-test="cooking-mobile-tabs"]');
-    await expect(tabs).not.toHaveCSS('position', 'fixed');
-    const tabsBox = await tabs.boundingBox();
-    expect(tabsBox!.y).toBeLessThan(barBox!.y);
-    await tabs.getByRole('tab', { name: 'Paso' }).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(tabs.getByRole('tab', { name: 'Temporizadores' })).toBeFocused();
-    await page.keyboard.press('ArrowLeft');
+    // Sin pestañas: la vista muestra solo el paso enfocado.
+    await expect(view.locator('[data-test="recipe-cooking-step"]:visible')).toHaveCount(1);
 
     // «Paso listo» marca y avanza.
     await done.click();
@@ -121,12 +114,11 @@ test('modo cocina móvil: barra del pulgar, pestañas arriba y píldora del temp
     }
 
     await pill.click();
-    await expect(tabs.getByRole('tab', { name: 'Temporizadores' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    const sheet = view.getByRole('dialog', { name: 'Temporizadores' });
+    await expect(sheet).toBeVisible();
     await expect(view.locator('[data-test="cooking-active-timers"]')).toBeVisible();
-    await expect(pill).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
   } finally {
     await deleteSyntheticRecipe(page, created);
   }

@@ -1066,3 +1066,8 @@ app-recipes {
     border-radius: 0;
   }
 }
+
+/* Keep the assistant launcher above the cooking-mode thumb bar. */
+body:has(app-recipe-cooking-view:not([hidden])) app-ai-action-assistant-launcher {
+  bottom: calc(max(var(--space-5), env(safe-area-inset-bottom, 0px)) + 72px);
+}

@@ -33,15 +33,8 @@ test('temporizadores manuales admiten varios relojes, confirmaciones y lista des
     await page.goto(`/recipes?collection=all&page=1&recipe=${recipe.id}`);
     await page.getByRole('button', { name: 'Empezar a cocinar' }).click();
     const cookingView = page.locator('[data-test="recipe-cooking-view"]');
-    const timerTab = cookingView.getByRole('tab', { name: 'Temporizadores' });
-    if (testInfo.project.name === 'mobile-chrome') {
-      const stepsTab = cookingView.getByRole('tab', { name: 'Paso' });
-      await stepsTab.focus();
-      await page.keyboard.press('ArrowRight');
-      await expect(timerTab).toBeFocused();
-      await expect(timerTab).toHaveAttribute('aria-selected', 'true');
-      await timerTab.click();
-    }
+    await cookingView.locator('[data-test="cooking-active-timer-pill"]').click();
+    await expect(cookingView.getByRole('dialog', { name: 'Temporizadores' })).toBeVisible();
 
     const timerPanel = cookingView.locator('[data-test="cooking-timer-panel"]');
     const addTimer = cookingView.getByRole('button', { name: 'Añadir temporizador' });
@@ -130,12 +123,10 @@ test('temporizadores manuales admiten varios relojes, confirmaciones y lista des
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(760);
-    await expect(cookingView.getByRole('tab', { name: 'Temporizadores' })).toBeVisible();
     await page.setViewportSize({ width: 761, height: 900 });
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(761);
-    await expect(cookingView.getByRole('tab', { name: 'Temporizadores' })).toBeHidden();
     await page.setViewportSize({ width: 1024, height: 900 });
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))

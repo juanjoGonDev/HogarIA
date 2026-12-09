@@ -157,36 +157,6 @@ describe('RecipeCookingViewComponent', () => {
     expect(component.mobileIngredientsExpanded()).toBeFalse();
   });
 
-  it('ignores unrelated tab keys and uses ArrowLeft to return to the step panel', () => {
-    const tabList = document.createElement('div');
-    const stepsTab = document.createElement('button');
-    stepsTab.dataset['test'] = 'cooking-tab-steps';
-    tabList.append(stepsTab);
-    document.body.append(tabList);
-    component.selectMobilePanel('timers');
-    const ignoredEvent = {
-      key: 'Enter',
-      currentTarget: tabList,
-      preventDefault: jasmine.createSpy('preventDefault')
-    } as unknown as KeyboardEvent;
-
-    component.onMobileTabKeydown(ignoredEvent);
-    expect(component.mobilePanel()).toBe('timers');
-    expect(ignoredEvent.preventDefault).not.toHaveBeenCalled();
-
-    const leftEvent = {
-      key: 'ArrowLeft',
-      currentTarget: tabList,
-      preventDefault: jasmine.createSpy('preventDefault')
-    } as unknown as KeyboardEvent;
-    component.onMobileTabKeydown(leftEvent);
-
-    expect(component.mobilePanel()).toBe('steps');
-    expect(leftEvent.preventDefault).toHaveBeenCalledOnceWith();
-    expect(document.activeElement).toBe(stepsTab);
-    tabList.remove();
-  });
-
   it('tracks failed video fallbacks per recipe step and clears only the retried clip', () => {
     const firstVideoStep = { ...steps[0], videoId: 'video-a' };
     const secondVideoStep = { ...steps[1], videoId: 'video-b' };

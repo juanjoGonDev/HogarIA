@@ -45,6 +45,21 @@ Evidencia (2026-12-09):
 - Capturas: `.e2e-screenshots/recipe-view-a/cocina-<proyecto>-<ancho>.png`.
 - Decisión: los botones de la barra usan el token compartido de 44 px y no 52 px, por la regla de uniformidad geométrica.
 
+### Unidad 3 · Modo cocina A en PC y móvil (`A-cocina-movil`)
+
+- [x] Barra superior compacta: salir, nombre de la receta, «Paso n de N» y botón «Ingredientes» (`aria-pressed`). Debajo, la barra de progreso.
+- [x] Sin pestañas «Paso / Temporizadores». Se muestra solo el paso enfocado, con el texto grande como protagonista.
+- [x] Píldora de temporizadores siempre visible: el temporizador activo o «Temporizadores» y el total. Abre una hoja modal (`role="dialog"`). El foco entra al abrirla, Escape la cierra y el foco vuelve a la píldora.
+- [x] El selector de nivel (Principiante / Intermedio / Experto) está en el modo cocina y emite `detailLevelChange` hacia el detalle.
+- [x] Las raciones y la lista de ingredientes van en el panel «Ingredientes».
+- [x] Barra inferior en PC y móvil: «‹», «Paso listo» y «›» primario. El botón del asistente sube por encima de la barra.
+- [x] La misma maquetación en PC y móvil, centrada con 760 px de ancho máximo.
+- [ ] E2E y unit tests: los specs están adaptados y los ejecuta CI, por indicación del usuario.
+
+### Unidad 4 · Detalle A en escritorio (`A-escritorio`)
+
+- [ ] Cabecera en dos columnas (foto | chips, título, descripción, tiempos, raciones y nivel, CTA) y lista de pasos con ingredientes laterales fijos.
+
 ## Fallos E2E preexistentes (no causados por este refactor)
 
 - `recipe-full-detail.spec.ts:162` (mobile-chrome) espera `.recipe-detail__timing-label--compact`, pero el template de `HEAD` (commit 960234c5) ya no las pinta.
@@ -66,6 +81,6 @@ Evidencia (2026-12-09):
 
 ## Pendiente (fuera de esta iteración)
 
-- Ingredientes «para este paso» en el modo cocina; requiere relacionar los pasos con los ingredientes en el modelo.
+- Ingredientes «para este paso» en el modo cocina: requiere relacionar los pasos con los ingredientes en el modelo. Hasta entonces el panel muestra la lista completa.
 - Unificar un componente de tabs compartido.
 - Revisar el contraste del botón primario global.
