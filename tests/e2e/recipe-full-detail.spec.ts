@@ -188,7 +188,7 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
     await expect(detail.locator('[data-test="recipe-serving-count"]')).toHaveValue('1');
     await expect(detail.locator('.recipe-detail__header app-badge')).toHaveText('Fácil');
     const timings = detail.locator('.recipe-detail__timings');
-    await expect(timings).toHaveCSS('display', 'flex');
+    await expect(timings).toHaveCSS('display', 'grid');
     await expect(timings).not.toContainText('porciones');
     await expect(timings.locator(':scope > span')).toHaveCount(4);
     if (testInfo.project.name === 'mobile-chrome') {

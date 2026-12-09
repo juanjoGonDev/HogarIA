@@ -252,6 +252,7 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     await page.clock.runFor(1_000);
     await expect(firstTimer).toContainText('00:59');
     await cookingView.locator('[data-test="cooking-thumb-done"]').click();
+    await page.clock.runFor(100);
     await expect(completion).toHaveText('1 de 3 pasos completados');
     await expect(cookingView.locator('[data-test="cooking-step-progress"]')).toHaveText(
       'Paso 2 de 3'
@@ -485,7 +486,8 @@ test('los pasos sin temporizador ni temperatura no reservan huecos vacíos', asy
     );
     await expect(cookingView.locator('.recipe-cooking__temperature')).toHaveCount(0);
     await expect(cookingView.locator('[data-test="cooking-timer-step-3"]')).toHaveCount(0);
-    await expect(cookingView.locator('.recipe-cooking__ingredients')).toBeVisible();
+    await cookingView.locator('[data-test="cooking-ingredients-toggle"]').click();
+    await expect(cookingView.locator('[data-test="cooking-ingredients"]')).toBeVisible();
   } finally {
     await deleteSyntheticRecipe(page, recipe);
   }
