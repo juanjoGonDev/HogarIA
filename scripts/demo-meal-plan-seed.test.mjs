@@ -4,7 +4,9 @@ import { describe, it } from 'node:test';
 import {
   applyDemoMealPlanSeed,
   createDemoMealPlanSeed,
-  demoTodayInMadrid
+  DEMO_PLAN_DAYS,
+  demoTodayInMadrid,
+  isDemoPlanningActive
 } from './demo-meal-plan-seed.mjs';
 
 const CATALOG = [
@@ -19,13 +21,20 @@ describe('demo meal plan seed', () => {
     assert.equal(demoTodayInMadrid(new Date('2026-03-28T23:30:00.000Z')), '2026-03-29');
   });
 
-  it('builds 21 local dates with lunch and dinner, using only compatible recipes', () => {
+  it('treats the meals module as planning active', () => {
+    assert.equal(isDemoPlanningActive(['pantry', 'meals']), true);
+    assert.equal(isDemoPlanningActive(['pantry']), false);
+    assert.equal(isDemoPlanningActive(undefined), false);
+  });
+
+  it('builds 14 local dates with lunch and dinner, using only compatible recipes', () => {
     const plan = createDemoMealPlanSeed('2026-11-28', CATALOG);
 
-    assert.equal(plan.length, 42);
+    assert.equal(plan.length, DEMO_PLAN_DAYS * 2);
+    assert.equal(DEMO_PLAN_DAYS, 14);
     assert.deepEqual(
       [...new Set(plan.map(({ date }) => date))],
-      Array.from({ length: 21 }, (_, day) => {
+      Array.from({ length: DEMO_PLAN_DAYS }, (_, day) => {
         const date = new Date('2026-11-28T00:00:00.000Z');
         date.setUTCDate(date.getUTCDate() + day);
         return date.toISOString().slice(0, 10);

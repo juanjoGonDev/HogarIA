@@ -2,7 +2,11 @@ import { closeSync, lstatSync, openSync, readFileSync, writeSync } from 'node:fs
 import Database from 'better-sqlite3';
 
 import { createAiPersonaSeedPlan } from '../../../scripts/ai-persona-seeds.mjs';
-import { isValidDemoPlanDate } from '../../../scripts/demo-meal-plan-seed.mjs';
+import {
+  DEMO_PLAN_DAYS,
+  isDemoPlanningActive,
+  isValidDemoPlanDate
+} from '../../../scripts/demo-meal-plan-seed.mjs';
 import {
   DEMO_AI_CONFIG_NAME,
   DEMO_AI_FUNCTION_KEYS
@@ -13,7 +17,14 @@ import { acquireDemoDatabaseLock, resolveDemoDatabasePath } from './demo-mode.js
 export const DEMO_SEED_RUN_ID = 'demo';
 export const DEMO_SEED_MARKER_CONTENT =
   JSON.stringify({ version: 1, runId: DEMO_SEED_RUN_ID, personaCount: 10 }) + '\n';
-export const DEMO_PLAN_SEED_SLOT_COUNT = 21 * 2;
+const DEMO_PLAN_MEALS_PER_DAY = 2;
+/** Calendars are per user, so every planning-active persona receives its own lunch+dinner slots. */
+export const DEMO_PLAN_SEED_SLOT_COUNT =
+  DEMO_PLAN_DAYS *
+  DEMO_PLAN_MEALS_PER_DAY *
+  createAiPersonaSeedPlan(DEMO_SEED_RUN_ID).users.filter(({ modules }) =>
+    isDemoPlanningActive(modules)
+  ).length;
 type DemoSeedState = 'empty' | 'seeded';
 
 function assertRegularArtifact(path: string): boolean {

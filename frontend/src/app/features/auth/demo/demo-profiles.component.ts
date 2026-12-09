@@ -8,7 +8,8 @@ import { AuthService } from '../../../core/services/auth.service';
 import { HouseholdService } from '../../../core/services/household.service';
 import { I18nService } from '../../../core/services/i18n.service';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
-import type { DemoProfile } from '../../../shared/models/demo-profile.model';
+import { formatShortDay } from '../../../core/time';
+import type { DemoPlanning, DemoProfile } from '../../../shared/models/demo-profile.model';
 import {
   COOKING_LEVEL_LABEL_KEYS,
   HOME_MODULE_OPTIONS,
@@ -139,6 +140,10 @@ const ROLE_LABEL_KEYS: Record<string, TranslationKey> = {
                   <div *ngIf="profile.modules.length">
                     <dt>{{ 'auth.demo_modules' | t }}</dt>
                     <dd>{{ moduleLabels(profile.modules) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'auth.demo_planning' | t }}</dt>
+                    <dd>{{ planningLabel(profile.planning) }}</dd>
                   </div>
                   <div *ngIf="profile.goals.length">
                     <dt>{{ 'auth.demo_goals' | t }}</dt>
@@ -494,6 +499,22 @@ export class DemoProfilesComponent implements OnInit {
       .filter((key): key is TranslationKey => key !== undefined)
       .map((key) => this.i18n.t(key))
       .join(', ');
+  }
+
+  planningLabel(planning: DemoPlanning): string {
+    if (!planning.active) return this.i18n.t('auth.demo_planning_none');
+    if (!planning.from || !planning.to || planning.days < 1) {
+      return this.i18n.t('auth.demo_planning_active_empty');
+    }
+    const range =
+      planning.from === planning.to
+        ? formatShortDay(planning.from)
+        : `${formatShortDay(planning.from)} – ${formatShortDay(planning.to)}`;
+    const days = this.i18n.t(
+      planning.days === 1 ? 'auth.demo_planning_days_one' : 'auth.demo_planning_days',
+      { count: planning.days }
+    );
+    return this.i18n.t('auth.demo_planning_active', { range, days });
   }
 
   goalLabels(goals: string[]): string {

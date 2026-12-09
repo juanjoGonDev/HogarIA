@@ -1,5 +1,6 @@
 const DEMO_TIME_ZONE = 'Europe/Madrid';
-const PLAN_DAYS = 21;
+export const DEMO_PLAN_DAYS = 14;
+const PLANNING_MODULE = 'meals';
 const MEAL_TYPES = ['lunch', 'dinner'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -21,6 +22,11 @@ export function isValidDemoPlanDate(date) {
   } catch {
     return false;
   }
+}
+
+/** Planning is active for a persona when its modules include the meals module. */
+export function isDemoPlanningActive(modules) {
+  return Array.isArray(modules) && modules.includes(PLANNING_MODULE);
 }
 
 function stableRecipeOrder(left, right) {
@@ -45,7 +51,7 @@ export function demoTodayInMadrid(now = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-/** Build a repeatable 21-day plan, cycling through catalog recipes valid for each meal type. */
+/** Build a repeatable 14-day plan, cycling through catalog recipes valid for each meal type. */
 export function createDemoMealPlanSeed(anchorDate, catalogRecipes) {
   const anchor = requireDate(anchorDate);
   if (!Array.isArray(catalogRecipes)) throw new Error('El catálogo demo debe ser una lista.');
@@ -74,7 +80,7 @@ export function createDemoMealPlanSeed(anchorDate, catalogRecipes) {
   }
 
   const plan = [];
-  for (let day = 0; day < PLAN_DAYS; day += 1) {
+  for (let day = 0; day < DEMO_PLAN_DAYS; day += 1) {
     const date = new Date(anchor + day * DAY_MS).toISOString().slice(0, 10);
     const dateOrdinal = Math.floor((anchor + day * DAY_MS) / DAY_MS);
     for (const mealType of MEAL_TYPES) {

@@ -276,6 +276,30 @@ describe('demo seed lifecycle', () => {
     expect(marker).not.toMatch(/password|token|prompt|response/i);
   });
 
+  it('records 14 days of lunch and dinner for every planning-active persona', () => {
+    createDatabase(10);
+    writeDemoSeedMarker({ projectRoot });
+    writeDemoPlanSeedMarker({ projectRoot, anchorDate: '2026-11-28' });
+    const marker = JSON.parse(
+      readFileSync(resolveDemoDatabasePath(projectRoot) + '.planning-seeded', 'utf8')
+    );
+    const planningPersonas = createAiPersonaSeedPlan('demo').users.filter(({ modules }) =>
+      modules.includes('meals')
+    );
+    expect(planningPersonas.length).toBeGreaterThan(1);
+    expect(marker.slotCount).toBe(14 * 2 * planningPersonas.length);
+  });
+
+  it('rejects a legacy single-persona 21-day plan marker', () => {
+    createDatabase(10);
+    writeDemoSeedMarker({ projectRoot });
+    writeFileSync(
+      resolveDemoDatabasePath(projectRoot) + '.planning-seeded',
+      JSON.stringify({ version: 1, runId: 'demo', anchorDate: '2026-11-28', slotCount: 42 })
+    );
+    expect(() => getDemoPlanSeedDate({ projectRoot })).toThrow(/marker/i);
+  });
+
   it('fails closed when the demo plan marker is malformed', () => {
     createDatabase(10);
     writeFileSync(resolveDemoDatabasePath(projectRoot) + '.planning-seeded', '{bad-json');

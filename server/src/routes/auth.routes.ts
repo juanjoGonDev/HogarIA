@@ -5,6 +5,7 @@ import { nanoid } from 'nanoid';
 import { config } from '../config/app.config.js';
 import { getDatabase } from '../config/database.js';
 import { isDemoProfileAccessEnabled } from '../config/demo-mode.js';
+import { demoTodayInMadrid, isDemoPlanningActive } from '../config/demo-planning.js';
 import { readForm } from '../utils/form-body.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
 import {
@@ -32,6 +33,34 @@ interface DemoProfileRow {
   household_size: number;
 }
 
+interface DemoPlanningRow {
+  user_id: string;
+  first_date: string;
+  last_date: string;
+  days: number;
+}
+
+/** Personal planned days from today on, per user, in one grouped query. */
+function readDemoPlanningByUser(
+  db: ReturnType<typeof getDatabase>,
+  userIds: string[]
+): Map<string, DemoPlanningRow> {
+  if (userIds.length === 0) return new Map();
+  const rows = db
+    .prepare(
+      `SELECT wc.user_id, MIN(m.date) AS first_date, MAX(m.date) AS last_date,
+         COUNT(DISTINCT m.date) AS days
+       FROM meals m
+       JOIN weekly_calendars wc ON wc.id = m.calendar_id
+       JOIN users u ON u.id = wc.user_id AND wc.household_id IS u.household_id
+       WHERE m.date >= ? AND m.source_proposal_id IS NULL
+         AND wc.user_id IN (${userIds.map(() => '?').join(', ')})
+       GROUP BY wc.user_id`
+    )
+    .all(demoTodayInMadrid(), ...userIds) as DemoPlanningRow[];
+  return new Map(rows.map((row) => [row.user_id, row]));
+}
+
 function listDemoProfiles() {
   const db = getDatabase();
   const rows = db
@@ -50,8 +79,15 @@ function listDemoProfiles() {
     )
     .all() as DemoProfileRow[];
 
+  const planningByUser = readDemoPlanningByUser(
+    db,
+    rows.map(({ id }) => id)
+  );
+
   return rows.map((row) => {
     const profile = readTasteResponse(db, row.id);
+    const active = isDemoPlanningActive(profile.profile.modules);
+    const planning = active ? planningByUser.get(row.id) : undefined;
     return {
       id: row.id,
       name: row.name,
@@ -60,6 +96,12 @@ function listDemoProfiles() {
       role: row.role,
       cookingLevel: profile.profile.cookingLevel,
       modules: profile.profile.modules,
+      planning: {
+        active,
+        from: planning?.first_date ?? null,
+        to: planning?.last_date ?? null,
+        days: planning?.days ?? 0
+      },
       goals: profile.taste.goals,
       allergies: profile.taste.allergies,
       likes: profile.taste.likes,

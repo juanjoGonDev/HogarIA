@@ -180,7 +180,7 @@ async function seedDemoDatabase({
         )
       );
       writePlanSeedMarker(anchorDate);
-      console.log(`[demo] planificación de 21 días con recetas sembrada desde ${anchorDate}.`);
+      console.log(`[demo] planificación de 14 días con recetas sembrada desde ${anchorDate}.`);
     } else if (initialState === 'seeded') {
       console.log('[demo] perfiles y planificación sintéticos ya presentes para hoy; sin cambios.');
     }

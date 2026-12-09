@@ -18,6 +18,7 @@ const PROFILES: DemoProfile[] = [
     role: 'admin',
     cookingLevel: 'beginner',
     modules: ['meals', 'shopping'],
+    planning: { active: true, from: '2026-12-10', to: '2026-12-23', days: 14 },
     goals: ['balanced'],
     allergies: ['Cacahuete'],
     likes: ['Arroz'],
@@ -32,6 +33,7 @@ const PROFILES: DemoProfile[] = [
     role: null,
     cookingLevel: 'none',
     modules: ['pantry'],
+    planning: { active: false, from: null, to: null, days: 0 },
     goals: [],
     allergies: [],
     likes: [],
@@ -90,6 +92,30 @@ describe('DemoProfilesComponent', () => {
     expect(view.querySelector('table')).not.toBeNull();
     expect(view.textContent).not.toContain('hogaria.test');
     expect(view.querySelectorAll('button').length).toBe(2);
+  });
+
+  it('shows the planned range for active planning and none for inactive profiles', () => {
+    fixture.detectChanges();
+
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLElement>;
+    expect(rows[0].textContent).toContain('auth.demo_planning');
+    expect(translate).toHaveBeenCalledWith(
+      'auth.demo_planning_active',
+      jasmine.objectContaining({ days: 'auth.demo_planning_days' })
+    );
+    expect(rows[1].textContent).toContain('auth.demo_planning_none');
+    expect(rows[0].textContent).not.toContain('auth.demo_planning_none');
+  });
+
+  it('labels active planning without planned days and singular day counts', () => {
+    expect(component.planningLabel({ active: true, from: null, to: null, days: 0 })).toBe(
+      'auth.demo_planning_active_empty'
+    );
+    component.planningLabel({ active: true, from: '2026-12-10', to: '2026-12-10', days: 1 });
+    expect(translate).toHaveBeenCalledWith(
+      'auth.demo_planning_active',
+      jasmine.objectContaining({ days: 'auth.demo_planning_days_one' })
+    );
   });
 
   it('shows a loading status while the profile request is pending', () => {

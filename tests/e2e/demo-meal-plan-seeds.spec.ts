@@ -5,8 +5,11 @@ import { expect, test } from './fixtures';
 import { createAiPersonaSeedPlan } from '../../scripts/ai-persona-seeds.mjs';
 import {
   applyDemoMealPlanSeed,
-  createDemoMealPlanSeed
+  createDemoMealPlanSeed,
+  DEMO_PLAN_DAYS,
+  isDemoPlanningActive
 } from '../../scripts/demo-meal-plan-seed.mjs';
+import type { DemoPlanMeal } from '../../scripts/demo-meal-plan-seed.mjs';
 import { loginUser } from './helpers/auth';
 import { selectCalendarView } from './helpers/calendar-ui';
 
@@ -32,32 +35,12 @@ async function bearerToken(page: import('@playwright/test').Page): Promise<strin
   return token;
 }
 
-test('siembra y muestra planificación demo enlazada a recetas de catálogo', async ({
-  page
-}, testInfo) => {
-  test.setTimeout(120_000);
-  test.skip(
-    process.env.HOGARIA_DEMO_PLAN_SEED !== '1',
-    'El fixture persistente solo se escribe mediante el comando explícito demo:seed.'
-  );
-  test.skip(
-    testInfo.project.name !== 'chromium',
-    'Las escrituras se hacen una vez; la misma sesión captura escritorio y móvil.'
-  );
-
-  const anchorDate = process.env.HOGARIA_DEMO_PLAN_ANCHOR;
-  expect(anchorDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  const generationRequests: string[] = [];
-  page.on('request', (request) => {
-    const url = new URL(request.url());
-    if (request.method() === 'POST' && url.pathname.startsWith('/api/ai/')) {
-      generationRequests.push(url.pathname);
-    }
-  });
-  const persona = createAiPersonaSeedPlan('demo').users.find(({ key }) => key === 'solo-beginner');
-  if (!persona) throw new Error('Falta la persona sintética demo solo-beginner.');
-
-  await loginUser(page, persona.email);
+async function seedPersonaPlan(
+  page: import('@playwright/test').Page,
+  email: string,
+  anchorDate: string
+): Promise<DemoPlanMeal[]> {
+  await loginUser(page, email);
   const headers = { authorization: `Bearer ${await bearerToken(page)}` };
   const catalogResponse = await page.request.get(
     '/api/recipes?catalogOnly=true&page=1&pageSize=100&sortBy=name&sortOrder=asc',
@@ -72,8 +55,8 @@ test('siembra y muestra planificación demo enlazada a recetas de catálogo', as
   const recipes = catalogPayload.data?.recipes ?? [];
   expect(recipes.length).toBeGreaterThan(0);
 
-  const plan = createDemoMealPlanSeed(anchorDate!, recipes);
-  expect(plan).toHaveLength(42);
+  const plan = createDemoMealPlanSeed(anchorDate, recipes);
+  expect(plan).toHaveLength(DEMO_PLAN_DAYS * 2);
   const firstDate = plan[0].date;
   const lastDate = plan.at(-1)!.date;
   const rangePath = `/api/calendar/range?startDate=${firstDate}&endDate=${lastDate}`;
@@ -131,7 +114,58 @@ test('siembra y muestra planificación demo enlazada a recetas de catálogo', as
       expect(slotMeals[0].recipe_id).toBe(planned.recipe.id);
     }
   }
+  return plan;
+}
+
+test('siembra y muestra planificación demo enlazada a recetas de catálogo', async ({
+  page
+}, testInfo) => {
+  test.setTimeout(240_000);
+  test.skip(
+    process.env.HOGARIA_DEMO_PLAN_SEED !== '1',
+    'El fixture persistente solo se escribe mediante el comando explícito demo:seed.'
+  );
+  test.skip(
+    testInfo.project.name !== 'chromium',
+    'Las escrituras se hacen una vez; la misma sesión captura escritorio y móvil.'
+  );
+
+  const anchorDate = process.env.HOGARIA_DEMO_PLAN_ANCHOR;
+  expect(anchorDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  const generationRequests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (request.method() === 'POST' && url.pathname.startsWith('/api/ai/')) {
+      generationRequests.push(url.pathname);
+    }
+  });
+  const personas = createAiPersonaSeedPlan('demo').users.filter(({ modules }) =>
+    isDemoPlanningActive(modules)
+  );
+  if (personas.length === 0) throw new Error('No hay personas demo con planificación activa.');
+
+  // Los calendarios son por usuario: cada persona con planificación activa recibe su propio plan.
+  const plans: DemoPlanMeal[][] = [];
+  for (const persona of personas) {
+    await page.goto('/');
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await page.context().clearCookies();
+    plans.push(await seedPersonaPlan(page, persona.email, anchorDate!));
+  }
   expect(generationRequests).toEqual([]);
+
+  // La sesión queda en la última persona: se vuelve a la primera para la revisión visual.
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await page.context().clearCookies();
+  await loginUser(page, personas[0].email);
+  const plan = plans[0];
 
   await page.goto('/calendar');
   await expect(page.locator('h1.calendar__title')).toBeVisible();
@@ -162,6 +196,6 @@ test('siembra y muestra planificación demo enlazada a recetas de catálogo', as
 
   testInfo.annotations.push({
     type: 'demo-plan-seed',
-    description: '21 días, 42 huecos; recetas de catálogo y fechas Europe/Madrid.'
+    description: `${DEMO_PLAN_DAYS} días, ${DEMO_PLAN_DAYS * 2} huecos por persona con planificación (${personas.length}); recetas de catálogo y fechas Europe/Madrid.`
   });
 });

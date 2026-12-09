@@ -129,6 +129,7 @@ describe('AuthService', () => {
       role: 'member',
       cookingLevel: 'expert',
       modules: ['shopping'],
+      planning: { active: false, from: null, to: null, days: 0 },
       goals: ['variety'],
       allergies: ['cacahuete'],
       likes: ['arroz'],

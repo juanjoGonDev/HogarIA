@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/app.config.js';
+import { demoTodayInMadrid } from '../../../scripts/demo-meal-plan-seed.mjs';
 
 /**
  * La cuenta de la persona: su nombre, su foto y su contrasena. Era el hueco que la app tenia —el
@@ -404,6 +405,73 @@ describe('acceso de perfiles demo', () => {
     expect(JSON.stringify(payload)).not.toMatch(
       /password_hash|refreshToken|accessToken|@hogaria\.test/i
     );
+  });
+
+  it('resume la planificación guardada desde hoy solo para perfiles con comidas activas', async () => {
+    const suffix = Math.random().toString(36).slice(2, 9);
+    const planned = await register(`Planifica ${suffix}`, `ai-plan-${suffix}@hogaria.test`);
+    const empty = await register(`Sin plan ${suffix}`, `ai-empty-${suffix}@hogaria.test`);
+    const inactive = await register(`Inactivo ${suffix}`, `ai-off-${suffix}@hogaria.test`);
+    const db = (await import('../config/database.js')).getDatabase();
+    const addDays = (date: string, days: number): string =>
+      new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const today = demoTodayInMadrid();
+
+    for (const [user, modules] of [
+      [planned, ['meals']],
+      [empty, ['meals', 'pantry']],
+      [inactive, ['pantry']]
+    ] as const) {
+      const patched = await app.request(
+        '/api/auth/taste',
+        withAuth(user.token, {
+          method: 'PATCH',
+          body: JSON.stringify({ cookingLevel: 'none', modules })
+        })
+      );
+      expect(patched.status).toBe(200);
+    }
+
+    const insertMeals = (userId: string, dates: Array<[string, string]>) => {
+      const householdId = `auth-spec-home-${userId}`;
+      const calendarId = `plan-cal-${userId}`;
+      db.prepare(
+        `INSERT INTO weekly_calendars (id, household_id, user_id, week_start, week_end, goals)
+         VALUES (?, ?, ?, ?, ?, '{}')`
+      ).run(calendarId, householdId, userId, addDays(today, -40), addDays(today, 40));
+      dates.forEach(([date, mealType], index) => {
+        db.prepare(
+          `INSERT INTO meals (id, calendar_id, date, meal_type, custom_meal, servings)
+           VALUES (?, ?, ?, ?, 'Plato', 1)`
+        ).run(`plan-meal-${userId}-${index}`, calendarId, date, mealType);
+      });
+    };
+    insertMeals(planned.userId, [
+      [addDays(today, -3), 'lunch'],
+      [addDays(today, 0), 'lunch'],
+      [addDays(today, 0), 'dinner'],
+      [addDays(today, 5), 'dinner'],
+      [addDays(today, 13), 'lunch']
+    ]);
+    insertMeals(inactive.userId, [[addDays(today, 1), 'lunch']]);
+
+    const response = await withDemoProfileTestAccess(async () =>
+      app.request('/api/auth/demo/profiles')
+    );
+    const profiles = (await json(response)).data.profiles as Array<{
+      id: string;
+      planning: unknown;
+    }>;
+    const planningOf = (userId: string) => profiles.find(({ id }) => id === userId)?.planning;
+
+    expect(planningOf(planned.userId)).toEqual({
+      active: true,
+      from: today,
+      to: addDays(today, 13),
+      days: 3
+    });
+    expect(planningOf(empty.userId)).toEqual({ active: true, from: null, to: null, days: 0 });
+    expect(planningOf(inactive.userId)).toEqual({ active: false, from: null, to: null, days: 0 });
   });
 
   it('cambia sesión con un perfil sintético, pero nunca admite una cuenta normal', async () => {

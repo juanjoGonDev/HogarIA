@@ -15,6 +15,8 @@ export interface ExistingDemoMealSlot {
   mealType: string;
 }
 
+export const DEMO_PLAN_DAYS: number;
+export function isDemoPlanningActive(modules: unknown): boolean;
 export function isValidDemoPlanDate(date: unknown): date is string;
 export function demoTodayInMadrid(now?: Date): string;
 export function createDemoMealPlanSeed(
