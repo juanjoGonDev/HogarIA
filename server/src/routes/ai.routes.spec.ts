@@ -1002,6 +1002,23 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     expect(recipeCount()).toBe(0);
   });
 
+  it('mantiene el nombre del plato al completar una receta desde una propuesta semanal', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider();
+
+    const response = await call(alice, 'POST', '/generate-recipe', {
+      ...peticionGeneracion,
+      recipeName: 'Lentejas estofadas con verduras'
+    });
+    const prompt = inputText(providerBodyView(requests[0].body), 1);
+
+    expect(response.status).toBe(200);
+    expect(prompt).toContain(
+      'La receta solicitada debe desarrollar esta propuesta: Lentejas estofadas con verduras'
+    );
+    expect(recipeCount()).toBe(0);
+  });
+
   it('rechaza una respuesta que no esté normalizada a una ración sin guardar nada', async () => {
     await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
     const requests = stubRecipeProvider(
@@ -2561,6 +2578,45 @@ describe('POST /recommendations y /plan-week', () => {
     ).toEqual({ count: 0 });
   });
 
+  it('traduce un 413 del proveedor a un error explícito sin filtrar su mensaje', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    stubRecipeProvider(
+      () => new Response(JSON.stringify({ error: 'Request too large' }), { status: 413 })
+    );
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch']
+    });
+
+    expect(response.status).toBe(502);
+    const body = await response.json();
+    expect(body).toMatchObject({ success: false, code: 'AI_REQUEST_TOO_LARGE' });
+    expect(JSON.stringify(body)).not.toContain('HTTP 413');
+    expect(logged.mock.calls.flat().join(' ')).toContain('AI_REQUEST_TOO_LARGE');
+  });
+
+  it('traduce otros fallos del proveedor a 502 AI_PROVIDER_ERROR', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    stubRecipeProvider(
+      () => new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 })
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch']
+    });
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ code: 'AI_PROVIDER_ERROR' });
+  });
+
   it('no reintenta errores de proveedor como si fueran fallos de validación', async () => {
     await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
     const requests = stubRecipeProvider(
@@ -3387,6 +3443,32 @@ describe('POST /recommendations y /plan-week', () => {
       expect(Object.keys(result.data.patch).sort()).toEqual(
         ['cookTime', 'guidance', 'prepTime', 'restTime', 'totalTime', 'utensils'].sort()
       );
+      expect(recipeCount()).toBe(0);
+    });
+
+    it('incluye el feedback del chat en una propuesta completa sin persistir la receta', async () => {
+      await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+      const requests = stubRecipeProvider();
+
+      const response = await call(alice, 'POST', '/improve-recipe', {
+        recipe: recetaGenerada,
+        scopes: [
+          'details',
+          'ingredients',
+          'timing',
+          'preparation',
+          'guidance',
+          'nutrition',
+          'storage'
+        ],
+        feedback: 'Añade más verduras y reduce la sal.'
+      });
+      const prompt = inputText(providerBodyView(requests[0].body), 1);
+
+      expect(response.status).toBe(200);
+      expect(prompt).toContain('Petición de cambios culinarios de la persona');
+      expect(prompt).toContain('Añade más verduras y reduce la sal.');
+      expect((await json(response)).data.proposal).toBeTruthy();
       expect(recipeCount()).toBe(0);
     });
 
