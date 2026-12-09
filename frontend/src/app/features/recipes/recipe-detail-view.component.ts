@@ -366,6 +366,17 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                 {{ detailLevelLabel('expert') | t }}
               </button>
             </div>
+            <app-button
+              *ngIf="!embedded && !inlineEditing"
+              class="recipe-detail__ingredients-start recipe-detail__hero-cta"
+              variant="primary"
+              [fullWidth]="true"
+              data-test="recipe-cooking-open-sidebar"
+              (onClick)="cookingModeEntered.emit()"
+            >
+              <app-icon name="kitchen" [size]="16" [label]="null" />
+              {{ (hasCookingSession ? 'recipes.cooking.mode_open' : 'recipes.cooking.start') | t }}
+            </app-button>
           </section>
           <nav
             class="recipe-detail__tabs"
@@ -758,18 +769,6 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                 {{ 'recipes.editor.add_ingredient' | t }}
               </app-button>
               <div *ngIf="!embedded" class="recipe-detail__ingredients-actions">
-                <app-button
-                  class="recipe-detail__ingredients-start"
-                  variant="primary"
-                  [fullWidth]="true"
-                  data-test="recipe-cooking-open-sidebar"
-                  (onClick)="cookingModeEntered.emit()"
-                >
-                  <app-icon name="kitchen" [size]="16" [label]="null" />
-                  {{
-                    (hasCookingSession ? 'recipes.cooking.mode_open' : 'recipes.cooking.start') | t
-                  }}
-                </app-button>
                 <app-button
                   variant="outline"
                   [fullWidth]="true"

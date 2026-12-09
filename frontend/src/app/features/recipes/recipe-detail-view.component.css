@@ -99,6 +99,10 @@
   display: none;
 }
 
+.recipe-detail__hero-cta {
+  flex-basis: 100%;
+}
+
 .recipe-detail__cover img {
   display: block;
   width: 100%;

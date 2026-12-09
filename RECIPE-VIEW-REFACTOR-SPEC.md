@@ -60,7 +60,8 @@ Evidencia (2026-12-09):
 
 - [x] Tiempos como tarjetas en cuadrícula y número de paso en círculo naranja (sin superar el presupuesto CSS de 20 kB).
 - [x] Desde 1200 px, cabecera en dos columnas: foto, o un marcador si no hay, a la izquierda; datos, tiempos, raciones y nivel a la derecha. Debajo, pestañas, pasos e ingredientes laterales. Presupuesto CSS por componente subido a 32 kB.
-- [ ] (pendiente) CTA «Empezar a cocinar» dentro de la cabecera; hoy sigue en la columna de ingredientes. Cabecera en dos columnas (foto | chips, título, descripción, tiempos, raciones y nivel, CTA) y lista de pasos con ingredientes laterales fijos.
+- [x] CTA «Empezar a cocinar» dentro de la cabecera (mismo `data-test`, oculto en ≤1024 px como antes).
+- [ ] Cabecera en dos columnas (foto | chips, título, descripción, tiempos, raciones y nivel, CTA) y lista de pasos con ingredientes laterales fijos.
 
 ## Fallos E2E preexistentes (no causados por este refactor)
 
