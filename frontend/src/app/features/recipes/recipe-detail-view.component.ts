@@ -552,7 +552,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                   </ng-container>
                   <ng-template #stepDisplay>
                     <div class="step-card__header">
-                      <span class="step-card__number">{{
+                      <span class="step-card__number" [attr.data-n]="step.stepNumber">{{
                         'recipes.paso_n' | t: { n: step.stepNumber }
                       }}</span>
                       <div class="step-card__metrics">

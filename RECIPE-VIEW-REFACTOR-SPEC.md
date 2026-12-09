@@ -58,6 +58,7 @@ Evidencia (2026-12-09):
 
 ### Unidad 4 · Detalle A en escritorio (`A-escritorio`)
 
+- [x] Tiempos como tarjetas en cuadrícula y número de paso en círculo naranja (sin superar el presupuesto CSS de 20 kB).
 - [ ] Cabecera en dos columnas (foto | chips, título, descripción, tiempos, raciones y nivel, CTA) y lista de pasos con ingredientes laterales fijos.
 
 ## Fallos E2E preexistentes (no causados por este refactor)

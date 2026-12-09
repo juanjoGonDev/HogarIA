@@ -258,37 +258,25 @@
   background: var(--bg-tertiary);
 }
 
-.recipe-detail-page--inline-editing .recipe-detail__timings > span {
-  align-items: stretch;
-  flex-direction: column;
-  min-width: 120px;
-}
-
 .recipe-detail__timings {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: var(--space-2);
 }
 
 .recipe-detail__timings > span {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-full);
-  background: var(--bg-tertiary);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  font-weight: var(--font-semibold);
 }
 
 .recipe-detail__timings strong {
   color: var(--text-secondary);
   font-size: var(--text-xs);
-  font-weight: var(--font-medium);
-  white-space: nowrap;
 }
 
 .recipe-detail__servings,
@@ -729,8 +717,21 @@
 }
 
 .step-card__number {
-  font-weight: var(--font-semibold);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-sm);
+}
+
+.step-card__number::before {
+  content: attr(data-n);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary-subtle);
+  color: var(--primary);
 }
 
 .step-card__time {
