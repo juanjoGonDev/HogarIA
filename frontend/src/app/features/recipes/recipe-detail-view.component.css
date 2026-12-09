@@ -105,13 +105,6 @@
   object-fit: cover;
 }
 
-.recipe-detail__cover .recipe-card__cover-fallback {
-  display: flex;
-  min-height: inherit;
-  align-items: center;
-  justify-content: center;
-}
-
 .recipe-detail__image-credit {
   display: flex;
   flex-wrap: wrap;
@@ -298,13 +291,11 @@
   white-space: nowrap;
 }
 
-.recipe-detail__timings .recipe-detail__timing-label--compact {
-  display: none;
-}
-
-.recipe-detail__servings {
+.recipe-detail__servings,
+.recipe-detail__servings-stepper {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
 }
 
@@ -328,22 +319,11 @@
 }
 
 .recipe-detail__servings-stepper {
-  display: flex;
-  align-items: center;
   gap: var(--space-1);
-}
-
-.recipe-detail__servings input {
-  width: 64px;
-  max-width: 64px;
-  flex: 0 0 64px;
-  text-align: center;
-  -moz-appearance: textfield;
 }
 
 .recipe-detail__servings input::-webkit-inner-spin-button,
 .recipe-detail__servings input::-webkit-outer-spin-button {
-  margin: 0;
   -webkit-appearance: none;
 }
 
@@ -351,13 +331,6 @@
   grid-column: 1/-1;
   color: var(--text-secondary);
   font-size: var(--text-xs);
-}
-
-.recipe-detail__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-  align-items: start;
 }
 
 .recipe-detail__workspace {
@@ -403,7 +376,7 @@
 }
 
 .recipe-detail__tabs button.is-active {
-  color: var(--primary-dark);
+  color: var(--detail-accent, var(--primary-dark));
   font-weight: var(--font-semibold);
 }
 
@@ -464,14 +437,6 @@
   margin: 0;
   color: var(--text-secondary);
   line-height: var(--leading-relaxed);
-}
-
-.recipe-detail__sidebar,
-.recipe-detail__main {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-5);
 }
 
 .recipe-detail__panel {
@@ -544,12 +509,6 @@
 
 .recipe-detail__ingredients li {
   padding: 0 !important;
-}
-
-.recipe-detail__ingredient-summary {
-  margin: calc(-1 * var(--space-2)) 0 var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
 }
 
 .recipe-detail__ingredient-check {
@@ -707,7 +666,7 @@
 
 .recipe-detail__detail-level button.is-active {
   background: var(--bg-primary);
-  color: var(--primary-dark);
+  color: var(--detail-accent, var(--primary-dark));
   font-weight: var(--font-semibold);
   box-shadow: var(--shadow-sm);
 }
@@ -895,8 +854,7 @@
     height: calc(124px + env(safe-area-inset-bottom, 0px));
     content: '';
   }
-  .recipe-detail__hero,
-  .recipe-detail__body {
+  .recipe-detail__hero {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
@@ -915,12 +873,7 @@
     font-size: var(--text-xs);
     white-space: nowrap;
   }
-  .recipe-detail__timings .recipe-detail__timing-label--full {
-    display: none;
-  }
-  .recipe-detail__timings .recipe-detail__timing-label--compact {
-    display: inline;
-  }
+
   .recipe-detail__tabs {
     gap: var(--space-3);
   }
@@ -943,8 +896,7 @@
     min-height: 180px;
     max-height: 300px;
   }
-  .recipe-detail__cover img,
-  .recipe-detail__cover .recipe-card__cover-fallback {
+  .recipe-detail__cover img {
     min-height: 180px;
     max-height: 300px;
   }
@@ -963,20 +915,12 @@
   .recipe-detail__show-steps--mobile {
     display: inline-flex;
   }
-  .recipe-detail__section-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
   .recipe-detail__detail-level {
     width: 100%;
   }
   .recipe-detail__controls {
     align-items: stretch;
     flex-direction: column;
-    padding: var(--space-3);
-  }
-  .recipe-detail__controls .recipe-detail__servings {
-    justify-content: space-between;
   }
   .recipe-detail__actions {
     position: fixed;
@@ -1038,7 +982,10 @@
   }
 }
 .recipe-detail__servings .form-input {
-  width: 100%;
+  flex: none;
+  width: 64px;
+  text-align: center;
+  -moz-appearance: textfield;
   padding: var(--space-2) var(--space-3);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
@@ -1149,7 +1096,6 @@
 }
 
 /* En oscuro --primary-dark (700) no llega a AA sobre fondos n900; --primary ya es el 400 claro. */
-:host-context([data-theme='dark']) .recipe-detail__tabs button.is-active,
-:host-context([data-theme='dark']) .recipe-detail__detail-level button.is-active {
-  color: var(--primary);
+:host-context([data-theme='dark']) {
+  --detail-accent: var(--primary);
 }
