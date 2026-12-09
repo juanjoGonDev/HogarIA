@@ -113,6 +113,13 @@ function mealNotes(value: unknown): string | null {
   return notes.length ? notes.join('\n') : null;
 }
 
+function mealRecipeSnapshot(value: unknown): string | null {
+  const recipe = asRecord(value)?.recipe;
+  return recipe && typeof recipe === 'object' && !Array.isArray(recipe)
+    ? JSON.stringify(recipe)
+    : null;
+}
+
 export function persistWeeklyPlan(
   db: SqlDb,
   input: PersistWeeklyPlanInput
@@ -159,8 +166,8 @@ export function persistWeeklyPlan(
     'SELECT id FROM meals WHERE calendar_id = ? AND date = ? AND meal_type = ?'
   );
   const insert = db.prepare(
-    `INSERT INTO meals (id, calendar_id, date, meal_type, recipe_id, custom_meal, time, servings, notes)
-     VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)`
+    `INSERT INTO meals (id, calendar_id, date, meal_type, recipe_id, custom_meal, time, servings, notes, recipe_snapshot)
+     VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`
   );
 
   for (const rawDay of days) {
@@ -191,7 +198,8 @@ export function persistWeeklyPlan(
         name,
         clockTime(input.mealTimes?.[type]),
         input.servings ?? 1,
-        mealNotes(meals[type])
+        mealNotes(meals[type]),
+        mealRecipeSnapshot(meals[type])
       );
       result.created++;
     }

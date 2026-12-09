@@ -64,9 +64,12 @@ export function weeklyPlanIngredientNames(plan: unknown): string[] {
     if (!meals || typeof meals !== 'object') return [];
     return Object.values(meals).flatMap((meal) => {
       if (!meal || typeof meal !== 'object') return [];
-      const ingredients = (meal as { ingredients?: unknown }).ingredients;
-      if (!Array.isArray(ingredients)) return [];
-      return ingredients
+      const record = meal as { ingredients?: unknown; recipe?: { ingredients?: unknown } };
+      const ingredients = Array.isArray(record.ingredients) ? [...record.ingredients] : [];
+      const recipeIngredients = Array.isArray(record.recipe?.ingredients)
+        ? record.recipe.ingredients
+        : [];
+      return [...ingredients, ...recipeIngredients]
         .map((ingredient) =>
           typeof ingredient === 'string'
             ? ingredient
@@ -104,23 +107,33 @@ export function weeklyPlanHasVerifiableMealIngredients(plan: unknown): boolean {
 
   const days = (plan as { days: unknown[] }).days;
   if (days.length === 0) return false;
-
-  return days.every((day) => {
+  let activeMeals = 0;
+  const valid = days.every((day) => {
     if (!day || typeof day !== 'object' || Array.isArray(day)) return false;
     const meals = (day as { meals?: unknown }).meals;
     if (!meals || typeof meals !== 'object' || Array.isArray(meals)) return false;
 
-    const mealValues = Object.values(meals);
-    if (mealValues.length === 0) return false;
-
-    return mealValues.every((meal) => {
+    return Object.values(meals).every((meal) => {
       const record =
         meal && typeof meal === 'object' && !Array.isArray(meal)
-          ? (meal as { name?: unknown; ingredients?: unknown })
+          ? (meal as {
+              name?: unknown;
+              ingredients?: unknown;
+              recipe?: { ingredients?: unknown };
+            })
           : null;
-      if (!record || typeof record.name !== 'string' || !record.name.trim()) return false;
-      if (!Array.isArray(record.ingredients) || record.ingredients.length === 0) return false;
-      return record.ingredients.every((ingredient) => {
+      if (!record || typeof record.name !== 'string') return false;
+      const summaryIngredients = Array.isArray(record.ingredients) ? record.ingredients : [];
+      const recipeIngredients = Array.isArray(record.recipe?.ingredients)
+        ? record.recipe.ingredients
+        : [];
+      const hasName = Boolean(record.name.trim());
+      const hasIngredients = summaryIngredients.length > 0 || recipeIngredients.length > 0;
+      if (!hasName && !hasIngredients) return true;
+      activeMeals += 1;
+      if (!hasName || !hasIngredients) return false;
+      const allIngredients = [...summaryIngredients, ...recipeIngredients];
+      return allIngredients.every((ingredient) => {
         if (typeof ingredient === 'string') return Boolean(ingredient.trim());
         if (!ingredient || typeof ingredient !== 'object' || Array.isArray(ingredient))
           return false;
@@ -129,6 +142,7 @@ export function weeklyPlanHasVerifiableMealIngredients(plan: unknown): boolean {
       });
     });
   });
+  return valid && activeMeals > 0;
 }
 
 /** Safe diagnostic: only fixed stage/code values, never request or generated content. */

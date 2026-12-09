@@ -27,6 +27,23 @@ describe('weekly plan restriction validation', () => {
     ).toEqual([' tomate ', 'garbanzos']);
   });
 
+  it('includes ingredients from complete recipe drafts when checking restrictions', () => {
+    expect(
+      weeklyPlanIngredientNames({
+        days: [
+          {
+            meals: {
+              lunch: {
+                ingredients: ['tomate'],
+                recipe: { ingredients: [{ name: 'huevo', quantity: 1 }] }
+              }
+            }
+          }
+        ]
+      })
+    ).toEqual(['tomate', 'huevo']);
+  });
+
   it('requires every generated meal to include a name and non-empty verifiable ingredients', () => {
     expect(
       weeklyPlanHasVerifiableMealIngredients({
@@ -48,6 +65,23 @@ describe('weekly plan restriction validation', () => {
         days: [{ meals: { lunch: { name: 'Guiso', ingredients: [' '] } } }]
       })
     ).toBe(false);
+    expect(
+      weeklyPlanHasVerifiableMealIngredients({
+        days: [{ meals: { lunch: { name: '', ingredients: [], time: 0 } } }]
+      })
+    ).toBe(false);
+    expect(
+      weeklyPlanHasVerifiableMealIngredients({
+        days: [
+          {
+            meals: {
+              breakfast: { name: 'Tostadas', ingredients: ['pan'] },
+              lunch: { name: '', ingredients: [], time: 0 }
+            }
+          }
+        ]
+      })
+    ).toBe(true);
   });
 
   it('uses a Zod refinement to reject restricted ingredients and unverifiable meals', () => {

@@ -32,7 +32,7 @@ function createUser(email: string): string {
 const mealsOf = (userId: string) =>
   db
     .prepare(
-      `SELECT m.date, m.meal_type, m.custom_meal, m.notes, m.completed, m.servings
+      `SELECT m.date, m.meal_type, m.custom_meal, m.notes, m.completed, m.servings, m.recipe_snapshot
        FROM meals m
        JOIN weekly_calendars c ON c.id = m.calendar_id
        WHERE c.user_id = ?
@@ -45,6 +45,7 @@ const mealsOf = (userId: string) =>
     notes: string | null;
     completed: number;
     servings: number;
+    recipe_snapshot: string | null;
   }>;
 
 const calendarsOf = (userId: string) =>
@@ -150,6 +151,39 @@ describe('persistWeeklyPlan', () => {
 
     expect(mealsOf(user)).toHaveLength(1);
     expect(mealsOf(user)[0].servings).toBe(3);
+  });
+
+  it('conserva una receta completa revisada dentro de la comida persistida', () => {
+    const user = createUser('plan-recipe-snapshot@test');
+    const recipe = {
+      name: 'Receta validada',
+      instructionsByLevel: { basic: [], intermediate: [], expert: [] }
+    };
+    const original = plan();
+    const draft = {
+      ...original,
+      days: original.days.map((day, index) =>
+        index === 0
+          ? {
+              ...day,
+              meals: {
+                ...day.meals,
+                lunch: { ...day.meals.lunch, recipe }
+              }
+            }
+          : day
+      )
+    };
+
+    persistWeeklyPlan(db, {
+      userId: user,
+      startDate: '2026-09-14',
+      endDate: '2026-09-20',
+      plan: draft
+    });
+
+    const savedLunch = mealsOf(user).find((meal) => meal.meal_type === 'lunch');
+    expect(savedLunch?.recipe_snapshot).toBe(JSON.stringify(recipe));
   });
 
   it('no pisa lo que ya hay: rellena huecos y cuenta los omitidos', () => {

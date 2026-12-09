@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generatedRecipeCandidateSchema } from './generated-recipe.schema.js';
+import { weeklyPlanResponseSchema } from './ai-generated-output.schema.js';
 
 const validCandidate = {
   name: 'Crema de zanahoria',
@@ -277,6 +278,49 @@ describe('generatedRecipeCandidateSchema', () => {
           ...validCandidate.instructionsByLevel,
           novice: validCandidate.instructionsByLevel.basic
         }
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe('weeklyPlanResponseSchema', () => {
+  const proposal = {
+    days: [
+      {
+        date: '2026-11-30',
+        meals: {
+          lunch: { name: 'Crema de zanahoria', ingredients: ['zanahoria'], time: 20 }
+        },
+        totalCalories: 180
+      }
+    ],
+    shoppingList: ['zanahoria']
+  };
+
+  it('accepts a user-generated canonical recipe snapshot inside the transient proposal', () => {
+    expect(
+      weeklyPlanResponseSchema(['lunch']).safeParse({
+        ...proposal,
+        days: [
+          {
+            ...proposal.days[0],
+            meals: { lunch: { ...proposal.days[0].meals.lunch, recipe: validCandidate } }
+          }
+        ]
+      }).success
+    ).toBe(true);
+  });
+
+  it('rejects incomplete or unexpected recipe content in a weekly-plan draft', () => {
+    expect(
+      weeklyPlanResponseSchema(['lunch']).safeParse({
+        ...proposal,
+        days: [
+          {
+            ...proposal.days[0],
+            meals: { lunch: { ...proposal.days[0].meals.lunch, recipe: { name: 'Incomplete' } } }
+          }
+        ]
       }).success
     ).toBe(false);
   });

@@ -144,6 +144,7 @@ export const testConnectionSchema = z
 
 // Recipe generation schema
 export const generateRecipeSchema = z.object({
+  recipeName: formField(z.string().trim().min(1).max(200)),
   ingredients: z
     .array(
       z.object({
