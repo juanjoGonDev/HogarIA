@@ -280,6 +280,84 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
         </section>
 
         <div *ngIf="!isCookingMode" class="recipe-detail__workspace">
+          <section
+            *ngIf="showServingsControl || recipe.instructionsByLevel"
+            class="recipe-detail__controls"
+            [attr.aria-label]="'recipes.detail.controls_label' | t"
+            data-test="recipe-detail-controls"
+          >
+            <div *ngIf="showServingsControl" class="recipe-detail__servings">
+              <label for="saved-recipe-servings">{{ 'recipes.porciones' | t }}</label>
+              <div class="recipe-detail__servings-stepper">
+                <app-button
+                  variant="outline"
+                  size="icon"
+                  [touchTarget]="true"
+                  [disabled]="servings <= 1"
+                  data-test="recipe-servings-decrease"
+                  (onClick)="adjustServings(-1)"
+                >
+                  <app-icon name="remove" [size]="18" [label]="null" />
+                  <span class="visually-hidden">{{ 'recipes.detail.servings_decrease' | t }}</span>
+                </app-button>
+                <input
+                  id="saved-recipe-servings"
+                  class="form-input"
+                  type="number"
+                  min="1"
+                  inputmode="numeric"
+                  [ngModel]="servings"
+                  (ngModelChange)="servingsChanged.emit($event)"
+                  data-test="recipe-serving-count"
+                />
+                <app-button
+                  variant="outline"
+                  size="icon"
+                  [touchTarget]="true"
+                  data-test="recipe-servings-increase"
+                  (onClick)="adjustServings(1)"
+                >
+                  <app-icon name="add" [size]="18" [label]="null" />
+                  <span class="visually-hidden">{{ 'recipes.detail.servings_increase' | t }}</span>
+                </app-button>
+              </div>
+            </div>
+            <div
+              *ngIf="recipe.instructionsByLevel"
+              class="recipe-detail__detail-level"
+              role="group"
+              [attr.aria-label]="'recipes.detalle' | t"
+              data-test="recipe-detail-level"
+            >
+              <button
+                type="button"
+                data-test="recipe-detail-level-basic"
+                [attr.aria-pressed]="detailLevel === 'basic'"
+                [class.is-active]="detailLevel === 'basic'"
+                (click)="selectDetailLevel('basic')"
+              >
+                {{ detailLevelLabel('basic') | t }}
+              </button>
+              <button
+                type="button"
+                data-test="recipe-detail-level-intermediate"
+                [attr.aria-pressed]="detailLevel === 'intermediate'"
+                [class.is-active]="detailLevel === 'intermediate'"
+                (click)="selectDetailLevel('intermediate')"
+              >
+                {{ detailLevelLabel('intermediate') | t }}
+              </button>
+              <button
+                type="button"
+                data-test="recipe-detail-level-expert"
+                [attr.aria-pressed]="detailLevel === 'expert'"
+                [class.is-active]="detailLevel === 'expert'"
+                (click)="selectDetailLevel('expert')"
+              >
+                {{ detailLevelLabel('expert') | t }}
+              </button>
+            </div>
+          </section>
           <nav
             class="recipe-detail__tabs"
             role="tablist"
@@ -370,41 +448,6 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
             >
               <div class="recipe-detail__section-header">
                 <h3>{{ 'recipes.preparacion' | t }}</h3>
-                <div
-                  *ngIf="recipe.instructionsByLevel"
-                  class="recipe-detail__detail-level"
-                  role="group"
-                  [attr.aria-label]="'recipes.detalle' | t"
-                  data-test="recipe-detail-level"
-                >
-                  <button
-                    type="button"
-                    data-test="recipe-detail-level-basic"
-                    [attr.aria-pressed]="detailLevel === 'basic'"
-                    [class.is-active]="detailLevel === 'basic'"
-                    (click)="selectDetailLevel('basic')"
-                  >
-                    {{ detailLevelLabel('basic') | t }}
-                  </button>
-                  <button
-                    type="button"
-                    data-test="recipe-detail-level-intermediate"
-                    [attr.aria-pressed]="detailLevel === 'intermediate'"
-                    [class.is-active]="detailLevel === 'intermediate'"
-                    (click)="selectDetailLevel('intermediate')"
-                  >
-                    {{ detailLevelLabel('intermediate') | t }}
-                  </button>
-                  <button
-                    type="button"
-                    data-test="recipe-detail-level-expert"
-                    [attr.aria-pressed]="detailLevel === 'expert'"
-                    [class.is-active]="detailLevel === 'expert'"
-                    (click)="selectDetailLevel('expert')"
-                  >
-                    {{ detailLevelLabel('expert') | t }}
-                  </button>
-                </div>
               </div>
               <div
                 id="recipe-detail-steps"
@@ -597,18 +640,6 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
             >
               <div class="recipe-detail__ingredients-heading">
                 <h3>{{ 'dashboard.ingredients' | t }}</h3>
-                <div *ngIf="showServingsControl" class="recipe-detail__servings">
-                  <label for="saved-recipe-servings">{{ 'recipes.porciones' | t }}</label>
-                  <input
-                    id="saved-recipe-servings"
-                    class="form-input"
-                    type="number"
-                    min="1"
-                    [ngModel]="servings"
-                    (ngModelChange)="servingsChanged.emit($event)"
-                    data-test="recipe-serving-count"
-                  />
-                </div>
               </div>
               <span class="recipe-detail__hint">{{ 'recipes.scaled_only' | t }}</span>
               <ul class="recipe-detail__ingredients">
@@ -1109,6 +1140,12 @@ export class RecipeDetailViewComponent {
   selectDetailLevel(level: DetailLevel): void {
     this.showAllPreparationSteps = false;
     this.detailLevelChanged.emit(level);
+  }
+
+  adjustServings(delta: number): void {
+    const current = Number(this.servings);
+    const base = Number.isFinite(current) && current >= 1 ? Math.floor(current) : 1;
+    this.servingsChanged.emit(Math.max(1, base + delta));
   }
 
   detailLevelLabel(level: DetailLevel): TranslationKey {
