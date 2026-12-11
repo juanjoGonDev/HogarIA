@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dayFromISO, RECURRENCES, RECURRENCE_FREQUENCIES } from '../utils/calendar-recurrence.js';
+import { aiRecipeOutputSchema } from './recipe-ai-output.schema.js';
 import {
   DATE_PATTERN,
   formArray,
@@ -99,6 +100,7 @@ export const updateMealSchema = z.object({
   time: formTime('Hora'),
   servings: formNumber({ int: true, positive: true }),
   notes: formNaturalText(),
+  recipeSnapshot: formField(aiRecipeOutputSchema),
   completed: formBool()
 });
 
@@ -110,7 +112,10 @@ export const replaceSelectedMealsSchema = z
         z
           .object({
             id: z.string().trim().min(1, 'Comida'),
-            customMeal: z.string().trim().min(1, 'Plato nuevo')
+            customMeal: z.string().trim().min(1, 'Plato nuevo'),
+            notes: formText(4000, 'Notas'),
+            servings: formNumber({ int: true, positive: true, max: 100 }),
+            recipeSnapshot: formField(aiRecipeOutputSchema)
           })
           .strict()
       )

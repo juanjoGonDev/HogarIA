@@ -62,7 +62,7 @@ const IMPROVEMENT_SCOPES = Object.keys(IMPROVEMENT_SCOPE_LABELS) as RecipeImprov
       [title]="'recipes.improve.title' | t"
       size="lg"
       [showFooter]="true"
-      (onClose)="cancel.emit()"
+      (onClose)="canceled.emit()"
     >
       <ng-container *ngIf="!response; else reviewProposal">
         <p class="recipe-improve__intro">{{ 'recipes.improve.intro' | t }}</p>
@@ -143,7 +143,7 @@ const IMPROVEMENT_SCOPES = Object.keys(IMPROVEMENT_SCOPE_LABELS) as RecipeImprov
           </app-button>
         </ng-container>
         <ng-template #selectionActions>
-          <app-button variant="outline" [fullWidth]="true" (onClick)="cancel.emit()">
+          <app-button variant="outline" [fullWidth]="true" (onClick)="canceled.emit()">
             {{ 'recipes.editor.cancel' | t }}
           </app-button>
           <app-button
@@ -378,7 +378,7 @@ export class RecipeImproveDialogComponent implements OnChanges, AfterViewChecked
     scopes: RecipeImproveScope[];
     includeMedia: boolean;
   }>();
-  @Output() cancel = new EventEmitter<void>();
+  @Output() canceled = new EventEmitter<void>();
   @Output() revise = new EventEmitter<void>();
 
   readonly availableScopes = IMPROVEMENT_SCOPES;

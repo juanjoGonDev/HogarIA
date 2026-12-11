@@ -24,6 +24,7 @@ export function recommendationsResponseSchema(count: number) {
     .strict();
 }
 
+/** What the AI returns per meal: concise, so the request stays small. */
 const weeklyMealSchema = z
   .object({
     name: z.string(),
@@ -32,9 +33,21 @@ const weeklyMealSchema = z
   })
   .strict();
 
+/**
+ * What a reviewed draft may carry per meal: full recipe drafts are generated on demand when the
+ * user opens a meal, so they are accepted when confirming but never requested from the planner.
+ */
+const weeklyDraftMealSchema = weeklyMealSchema
+  .extend({ recipe: generatedRecipeCandidateSchema.optional() })
+  .strict();
+
 /** El plan es dinámico: solo se exigen las comidas permitidas en esta petición. */
-export function weeklyPlanResponseSchema(mealTypes: readonly MealTypeKey[]) {
-  const meals = Object.fromEntries(mealTypes.map((type) => [type, weeklyMealSchema]));
+export function weeklyPlanResponseSchema(
+  mealTypes: readonly MealTypeKey[],
+  { withRecipeDrafts = true }: { withRecipeDrafts?: boolean } = {}
+) {
+  const mealSchema = withRecipeDrafts ? weeklyDraftMealSchema : weeklyMealSchema;
+  const meals = Object.fromEntries(mealTypes.map((type) => [type, mealSchema]));
   return z
     .object({
       days: z.array(
@@ -74,5 +87,8 @@ export function createRecommendationsResponseFormat(count: number) {
 }
 
 export function createWeeklyPlanResponseFormat(mealTypes: readonly MealTypeKey[]) {
-  return createAiResponseFormat('weekly_plan', weeklyPlanResponseSchema(mealTypes));
+  return createAiResponseFormat(
+    'weekly_plan',
+    weeklyPlanResponseSchema(mealTypes, { withRecipeDrafts: false })
+  );
 }

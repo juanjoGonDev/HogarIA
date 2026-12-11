@@ -352,7 +352,7 @@ describe('household plan editor geometry helpers', () => {
     ).toBeNull();
     expect(
       createHouseholdPlanFloor(
-        Array.from({ length: 12 }, (_, level) => floor()).map((item, index) => ({
+        Array.from({ length: 12 }, (_level) => floor()).map((item, index) => ({
           ...item,
           level: index
         }))

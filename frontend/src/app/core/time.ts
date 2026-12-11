@@ -281,10 +281,12 @@ export function relativeTimeParts(value: TimeInput, now: Date = new Date()): Rel
   if (Math.abs(signed) < 60_000) return { kind: 'now' };
   const amount = Math.round(Math.abs(signed) / 60_000);
   if (amount < 60) return { kind: signed < 0 ? 'in' : 'ago', amount, unit: 'min' };
-  if (amount < 60 * 24)
+  if (amount < 60 * 24) {
     return { kind: signed < 0 ? 'in' : 'ago', amount: Math.round(amount / 60), unit: 'h' };
-  if (amount < 60 * 24 * 7)
+  }
+  if (amount < 60 * 24 * 7) {
     return { kind: signed < 0 ? 'in' : 'ago', amount: Math.floor(amount / (60 * 24)), unit: 'd' };
+  }
   const day = clock(dateLocale(), {
     day: 'numeric',
     month: 'short',

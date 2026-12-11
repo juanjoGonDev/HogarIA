@@ -2,7 +2,6 @@ import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } fr
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { PantryService } from '../../core/services/pantry.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -998,8 +997,9 @@ export class PantryCategoriesComponent implements OnInit {
     let filas = this.lista();
     if (vista === 'without-products') filas = filas.filter((fila) => fila.counts.products === 0);
     else if (vista === 'with-children') filas = filas.filter((fila) => fila.counts.children > 0);
-    if (consulta.trim())
+    if (consulta.trim()) {
       filas = filas.filter((fila) => coincideGestor([fila.name, fila.key], consulta));
+    }
     return filas;
   });
 
@@ -1300,8 +1300,9 @@ export class PantryCategoriesComponent implements OnInit {
       if (propia && cadena === propia) return this.i18n.t('pantry.error_ciclo');
       cadena = categorias.find((categoria) => categoria.key === cadena)?.parentKey ?? '';
     }
-    if (profundidadPadre + this.altura(propia ?? '', categorias) > 4)
+    if (profundidadPadre + this.altura(propia ?? '', categorias) > 4) {
       return this.i18n.t('pantry.error_profundidad');
+    }
     return null;
   }
 

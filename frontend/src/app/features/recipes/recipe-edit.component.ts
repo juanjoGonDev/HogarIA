@@ -1440,7 +1440,7 @@ type RecipeEditorTab =
       [response]="improvementResponse"
       (request)="requestRecipeImprovement($event)"
       (apply)="applyRecipeImprovement($event)"
-      (cancel)="cancelRecipeImprovement()"
+      (canceled)="cancelRecipeImprovement()"
       (revise)="reviseRecipeImprovement()"
     />
 
@@ -2220,6 +2220,7 @@ export class RecipeEditComponent implements OnInit, OnDestroy {
       .pipe(
         map(({ query, force }) => ({
           query: query
+            // eslint-disable-next-line no-control-regex -- Strip control characters from user-entered search text.
             .replace(/[\u0000-\u001f\u007f]/g, ' ')
             .replace(/\s+/g, ' ')
             .trim(),
@@ -2582,6 +2583,7 @@ export class RecipeEditComponent implements OnInit, OnDestroy {
   searchStepPhotos(step: RecipeEditorStep, queryValue: string, force = false): void {
     this.stepPhotoSearchRequests.get(step)?.unsubscribe();
     const query = queryValue
+      // eslint-disable-next-line no-control-regex -- Strip control characters from user-entered search text.
       .replace(/[\u0000-\u001f\u007f]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -2808,7 +2810,8 @@ export class RecipeEditComponent implements OnInit, OnDestroy {
   toggleMealType(draft: RecipeEditDraft, meal: MealType, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     const selected = new Set(draft.mealType);
-    checked ? selected.add(meal) : selected.delete(meal);
+    if (checked) selected.add(meal);
+    else selected.delete(meal);
     draft.mealType = MEAL_TYPES.filter((item) => selected.has(item));
   }
 
@@ -2820,8 +2823,9 @@ export class RecipeEditComponent implements OnInit, OnDestroy {
     ingredient: RecipeEditDraft['ingredients'][number],
     value: string | null
   ): void {
-    if (value && UNITS.includes(value as MeasurementUnit))
+    if (value && UNITS.includes(value as MeasurementUnit)) {
       ingredient.unit = value as MeasurementUnit;
+    }
   }
 
   setTemperatureUnit(step: RecipeEditorStep, value: string | null): void {

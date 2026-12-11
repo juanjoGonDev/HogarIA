@@ -47,7 +47,7 @@ async function openMealEditorFromTimeline(
 ): Promise<import('@playwright/test').Locator> {
   const meal = page.locator('[data-test="timeline-block-meal"]').filter({ hasText: dish });
   await expect(meal).toHaveCount(1);
-  await meal.click();
+  await page.getByRole('button', { name: `Editar ${dish}`, exact: true }).click();
 
   const editor = page.locator('app-modal:has(#meal-custom)');
   await expect(editor.locator('.modal__title')).toContainText('Editar Comida');
@@ -233,14 +233,12 @@ test.describe('Calendario', () => {
     await expect(page.locator('.cal-strip__value').first()).toContainText(/1\s*\/\s*28/);
   });
 
-  test('una comida se abre desde su bloque en la propia rejilla', async ({ page }) => {
+  test('la acción de editar del bloque abre el formulario sin iniciar la cocina', async ({
+    page
+  }) => {
     await addMealThroughModal(page, 'Pollo con arroz');
 
-    const meal = page.locator('.tl__block--meal');
-    await expect(meal).toContainText('Pollo con arroz');
-    await meal.click();
-    await expect(page.locator('.modal__title')).toContainText('Editar Comida');
-    await expect(page.locator('#meal-custom')).toHaveValue('Pollo con arroz');
+    await openMealEditorFromTimeline(page, 'Pollo con arroz');
   });
 
   test('conserva la comida y permite reintentar si falla el borrado', async ({
@@ -517,25 +515,28 @@ test.describe('Calendario', () => {
   test('el plan de la IA anuncia la semana que va a cubrir', async ({ page }) => {
     await page.getByRole('button', { name: /Planificar IA/ }).click();
 
-    const modal = page.locator('.modal-overlay');
-    await expect(modal).toBeVisible();
-    await expect(modal.locator('.modal__title')).toContainText('Planificar con IA');
-    await expect(modal).toContainText('La IA prepara la');
-    await expect(modal).toContainText('Rellena los huecos');
-    await expect(modal.locator('[data-test^="generate-goal-"]')).toHaveCount(7);
-    const weightLoss = modal.locator('[data-test="generate-goal-weight-loss"]');
-    const muscleGain = modal.locator('[data-test="generate-goal-muscle-gain"]');
-    const customGoal = modal.locator('[data-test="generate-goal-custom"]');
+    const planner = page.locator('[data-test="weekly-planning-page"]');
+    await expect(planner).toBeVisible();
+    await expect(planner.locator('h1')).toHaveText('Planifica tus comidas');
+    await expect(planner).toContainText(
+      'Crea un borrador con IA, revísalo y guarda solo lo que quieras.'
+    );
+    await expect(planner.locator('[data-test^="planning-goal-"]')).toHaveCount(7);
+    const weightLoss = planner.locator('[data-test="planning-goal-weight-loss"]');
+    const muscleGain = planner.locator('[data-test="planning-goal-muscle-gain"]');
+    const customGoal = planner.locator('[data-test="planning-goal-custom"]');
     await weightLoss.click();
     await muscleGain.click();
     await customGoal.click();
     await expect(weightLoss).toHaveAttribute('aria-pressed', 'true');
     await expect(muscleGain).toHaveAttribute('aria-pressed', 'true');
-    await expect(modal.locator('#gen-custom')).toBeVisible();
-    await modal.locator('#gen-custom').fill('Más proteína, verduras y cenas variadas.');
+    await expect(planner.locator('[name="planningGoalFeedback"]')).toBeVisible();
+    await planner
+      .locator('[name="planningGoalFeedback"]')
+      .fill('Más proteína, verduras y cenas variadas.');
 
-    await modal.getByRole('button', { name: 'Cancelar' }).click();
-    await expect(page.locator('.modal-overlay')).toHaveCount(0);
+    await planner.getByRole('link', { name: 'Volver al calendario' }).click();
+    await expect(page.locator('h1.calendar__title')).toBeVisible();
   });
 
   test('los objetivos se guardan sobre la semana que se esta viendo', async ({

@@ -1,13 +1,5 @@
 import type { CalendarView } from '../../shared/models/calendar.model';
-import {
-  addDays,
-  addMonths,
-  monthGrid,
-  startOfDay,
-  startOfWeek,
-  toISODate,
-  weekDays
-} from './calendar.util';
+import { addDays, addMonths, monthGrid, startOfDay, toISODate, weekDays } from './calendar.util';
 
 /** All local dates represented by a calendar view; the end is inclusive. */
 export function calendarViewDates(view: CalendarView, anchor: Date): Date[] {

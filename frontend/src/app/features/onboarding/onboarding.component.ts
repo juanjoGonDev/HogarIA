@@ -656,8 +656,9 @@ export class OnboardingComponent implements OnInit {
         tag === 'A' ||
         target?.getAttribute('role') === 'button' ||
         target?.getAttribute('role') === 'link'
-      )
+      ) {
         return;
+      }
       // Y no acaba el tour: terminar y guardar tiene que ser un boton, no una tecla que se pulsa sola.
       event.preventDefault();
       this.next();

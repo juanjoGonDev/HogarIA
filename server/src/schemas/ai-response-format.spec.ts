@@ -124,4 +124,14 @@ describe('createAiResponseFormat', () => {
       /root must be an object/i
     );
   });
+
+  it('keeps the weekly plan request concise: no full recipe drafts in the AI schema', () => {
+    const format = createWeeklyPlanResponseFormat(['breakfast', 'lunch', 'snack', 'dinner']);
+    const serialized = JSON.stringify(format);
+
+    // Recipes are generated on demand per meal; embedding the recipe schema in every meal made the
+    // provider reject the request with HTTP 413.
+    expect(serialized).not.toContain('"recipe"');
+    expect(serialized.length).toBeLessThan(8_000);
+  });
 });

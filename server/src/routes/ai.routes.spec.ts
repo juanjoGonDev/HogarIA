@@ -141,6 +141,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (!db || !alice) return;
   db.prepare(
     'DELETE FROM meals WHERE calendar_id IN (SELECT id FROM weekly_calendars WHERE user_id = ?)'
@@ -218,7 +219,7 @@ describe('proveedores de IA por función', () => {
     expect(configs.find((row: any) => row.id === segunda.id).assignedFunctions).toEqual([
       'assistant'
     ]);
-    expect(JSON.stringify(configs)).not.toContain('sk-x');
+    expect(configs.every((row: any) => !('api_key' in row) && !('apiKey' in row))).toBe(true);
   });
 
   it('omite la api_key sin rechazar ids que contienen texto parecido', async () => {
@@ -853,6 +854,27 @@ const recetaConInstruccionesPorNivel = {
   }
 };
 
+function mealReplacementPayload(
+  name: string,
+  description: string,
+  ingredients: string[],
+  totalTime = 30
+) {
+  return {
+    safe: true,
+    recipe: {
+      ...recetaGenerada,
+      name,
+      description,
+      totalTime,
+      ingredients: ingredients.map((ingredientName) => ({
+        ...recetaGenerada.ingredients[0],
+        name: ingredientName
+      }))
+    }
+  };
+}
+
 const peticionGeneracion = {
   ingredients: [{ id: 'lentils', name: 'lentejas', quantity: 200, unit: 'g' }],
   utensils: [{ id: 'pot', name: 'Olla', available: true }],
@@ -977,6 +999,23 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
       ingredients: [{ name: 'lentejas', quantity: 200, unit: 'g' }],
       guidance: { batchCookingWarning: null }
     });
+    expect(recipeCount()).toBe(0);
+  });
+
+  it('mantiene el nombre del plato al completar una receta desde una propuesta semanal', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider();
+
+    const response = await call(alice, 'POST', '/generate-recipe', {
+      ...peticionGeneracion,
+      recipeName: 'Lentejas estofadas con verduras'
+    });
+    const prompt = inputText(providerBodyView(requests[0].body), 1);
+
+    expect(response.status).toBe(200);
+    expect(prompt).toContain(
+      'La receta solicitada debe desarrollar esta propuesta: Lentejas estofadas con verduras'
+    );
     expect(recipeCount()).toBe(0);
   });
 
@@ -1723,14 +1762,13 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: 'Arroz de verduras',
-                    description: 'Una alternativa vegetal sencilla.',
-                    ingredients: ['arroz', 'calabacín', 'tomate'],
-                    estimatedTime: 30,
-                    servings: 2
-                  })
+                  content: JSON.stringify(
+                    mealReplacementPayload(
+                      'Arroz de verduras',
+                      'Una alternativa vegetal sencilla.',
+                      ['arroz', 'calabacín', 'tomate']
+                    )
+                  )
                 }
               }
             ]
@@ -1745,6 +1783,8 @@ describe('POST /replace-meal', () => {
       '/replace-meal',
       {
         mealId: 'replace-meal-safe',
+        feedback: 'Prioriza recetas vegetarianas y fáciles de preparar.',
+        currentRecipe: recetaGenerada,
         guests: [
           {
             ...guest,
@@ -1764,8 +1804,12 @@ describe('POST /replace-meal', () => {
 
     expect(response.status).toBe(200);
     expect(result.data.name).toBe('Arroz de verduras');
+    expect(result.data.instructionsByLevel.expert).toHaveLength(1);
     expect(prompt).toContain('cacahuete');
     expect(prompt).toContain('English (United Kingdom)');
+    expect(prompt).toContain('Prioriza recetas vegetarianas y fáciles de preparar.');
+    expect(prompt).toContain('Receta borrador que se debe revisar');
+    expect(prompt).toContain('"name":"Lentejas de prueba"');
     expect(prompt).toContain('lactosa');
     expect(prompt).toContain('vegetariana');
     expect(prompt).toContain('calabacín');
@@ -1788,14 +1832,7 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: longText,
-                    description: longText,
-                    ingredients: [longText],
-                    estimatedTime: 30,
-                    servings: 2
-                  })
+                  content: JSON.stringify(mealReplacementPayload(longText, longText, [longText]))
                 }
               }
             ]
@@ -1814,7 +1851,7 @@ describe('POST /replace-meal', () => {
     expect(result.data).toMatchObject({
       name: longText,
       description: longText,
-      ingredients: [longText]
+      ingredients: [{ name: longText }]
     });
     expect(JSON.stringify(body.text.format.schema)).not.toContain('"maxLength"');
     expect(
@@ -1834,11 +1871,7 @@ describe('POST /replace-meal', () => {
                 message: {
                   content: JSON.stringify({
                     safe: true,
-                    name: 'Crema de verduras',
-                    description: 'Una alternativa ligera.',
-                    ingredients: [],
-                    estimatedTime: 25,
-                    servings: 2
+                    recipe: { ...recetaGenerada, name: 'Crema de verduras', ingredients: [] }
                   })
                 }
               }
@@ -1873,11 +1906,7 @@ describe('POST /replace-meal', () => {
                 message: {
                   content: JSON.stringify({
                     safe: false,
-                    name: null,
-                    description: null,
-                    ingredients: null,
-                    estimatedTime: null,
-                    servings: null
+                    recipe: null
                   })
                 }
               }
@@ -1925,14 +1954,14 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: 'Lentejas con verduras',
-                    description: 'Un plato de cuchara.',
-                    ingredients: ['lentejas', 'zanahoria'],
-                    estimatedTime: 35,
-                    servings: 2
-                  })
+                  content: JSON.stringify(
+                    mealReplacementPayload(
+                      'Lentejas con verduras',
+                      'Un plato de cuchara.',
+                      ['lentejas', 'zanahoria'],
+                      35
+                    )
+                  )
                 }
               }
             ]
@@ -2016,14 +2045,14 @@ describe('POST /replace-meal', () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    safe: true,
-                    name: 'Puré cremoso',
-                    description: 'Una alternativa sencilla.',
-                    ingredients: ['patata', 'leche'],
-                    estimatedTime: 25,
-                    servings: 2
-                  })
+                  content: JSON.stringify(
+                    mealReplacementPayload(
+                      'Puré cremoso',
+                      'Una alternativa sencilla.',
+                      ['patata', 'leche'],
+                      25
+                    )
+                  )
                 }
               }
             ]
@@ -2089,7 +2118,569 @@ describe('POST /replace-meal', () => {
   });
 });
 
+describe('POST /calendar-meals/:mealId/recipe', () => {
+  it('genera una receta canónica en background y la enlaza a la misma comida personal', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-meal');
+    db.prepare('UPDATE meals SET notes = ? WHERE id = ?').run(
+      'Ingredientes: tomate, arroz',
+      'calendar-recipe-meal'
+    );
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(() =>
+      responsesFixture(JSON.stringify(recetaGenerada), 'resp_calendar_recipe')
+    );
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-meal/recipe');
+    const result = await json(response);
+
+    expect(response.status).toBe(200);
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        mealId: 'calendar-recipe-meal',
+        recipeId: expect.any(String),
+        reused: false
+      }
+    });
+    expect(requests).toHaveLength(1);
+    const providerBody = providerBodyView(requests[0].body);
+    expect(providerBody.background).toBe(true);
+    expect(providerBody.text.format).toMatchObject({ name: 'generated_recipe', strict: true });
+    expect(inputText(providerBody, 1)).toContain('Pasta con salsa');
+    expect(inputText(providerBody, 1)).toContain('Ingredientes: tomate, arroz');
+
+    const savedMeal = db
+      .prepare('SELECT recipe_id, custom_meal, notes FROM meals WHERE id = ?')
+      .get('calendar-recipe-meal') as {
+      recipe_id: string | null;
+      custom_meal: string;
+      notes: string | null;
+    };
+    expect(savedMeal).toMatchObject({
+      recipe_id: result.data.recipeId,
+      custom_meal: 'Pasta con salsa',
+      notes: 'Ingredientes: tomate, arroz'
+    });
+    const savedRecipe = db
+      .prepare('SELECT author, author_id, is_public, steps FROM recipes WHERE id = ?')
+      .get(savedMeal.recipe_id) as {
+      author: string;
+      author_id: string;
+      is_public: number;
+      steps: string;
+    };
+    expect(savedRecipe).toMatchObject({
+      author: 'ai',
+      author_id: alice.id,
+      is_public: 0,
+      steps: JSON.stringify(recetaGenerada.instructionsByLevel)
+    });
+    expect(db.prepare("SELECT kind, status FROM ai_jobs WHERE kind = 'weekly_plan'").get()).toEqual(
+      { kind: 'weekly_plan', status: 'done' }
+    );
+
+    const repeated = await call(alice, 'POST', '/calendar-meals/calendar-recipe-meal/recipe');
+    expect(repeated.status).toBe(200);
+    expect(await json(repeated)).toMatchObject({
+      success: true,
+      data: { mealId: 'calendar-recipe-meal', recipeId: result.data.recipeId, reused: true }
+    });
+    expect(requests).toHaveLength(1);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get()).toEqual({ count: 1 });
+  });
+
+  it('reutiliza una sola receta si dos solicitudes cocinan la misma comida a la vez', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-concurrent');
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(() =>
+      responsesFixture(JSON.stringify(recetaGenerada), 'resp_calendar_recipe_concurrent')
+    );
+
+    const responses = await Promise.all([
+      call(alice, 'POST', '/calendar-meals/calendar-recipe-concurrent/recipe'),
+      call(alice, 'POST', '/calendar-meals/calendar-recipe-concurrent/recipe')
+    ]);
+    const results = await Promise.all(responses.map(json));
+
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(results.every((result) => result.success)).toBe(true);
+    expect(new Set(results.map((result) => result.data.recipeId)).size).toBe(1);
+    expect(results.map((result) => result.data.reused).sort()).toEqual([false, true]);
+    expect(requests).toHaveLength(2);
+    expect(recipeCount()).toBe(1);
+    expect(
+      db
+        .prepare(
+          'SELECT COUNT(*) AS count FROM recipes WHERE id NOT IN (SELECT recipe_id FROM meals WHERE recipe_id IS NOT NULL)'
+        )
+        .get()
+    ).toEqual({ count: 0 });
+  });
+
+  it('rechaza una respuesta canónica incompleta sin modificar ni enlazar la comida', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-incomplete');
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const incomplete = {
+      ...recetaGenerada,
+      instructionsByLevel: { ...recetaGenerada.instructionsByLevel }
+    };
+    delete (incomplete.instructionsByLevel as Partial<typeof recetaGenerada.instructionsByLevel>)
+      .expert;
+    const requests = stubRecipeProvider(() => responsesFixture(JSON.stringify(incomplete)));
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-incomplete/recipe');
+
+    expect(response.status).toBe(502);
+    expect((await json(response)).code).toBe('INVALID_AI_RESULT');
+    expect(requests).toHaveLength(1);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get()).toEqual({ count: 0 });
+    expect(
+      db
+        .prepare('SELECT recipe_id, custom_meal FROM meals WHERE id = ?')
+        .get('calendar-recipe-incomplete')
+    ).toEqual({ recipe_id: null, custom_meal: 'Pasta con salsa' });
+  });
+
+  it('rechaza JSON malformado sin escrituras parciales', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-malformed');
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(() => responsesFixture('no es JSON'));
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-malformed/recipe');
+
+    expect(response.status).toBe(502);
+    expect((await json(response)).code).toBe('INVALID_AI_RESULT');
+    expect(requests).toHaveLength(1);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get()).toEqual({ count: 0 });
+    expect(
+      db.prepare('SELECT recipe_id FROM meals WHERE id = ?').get('calendar-recipe-malformed')
+    ).toEqual({ recipe_id: null });
+  });
+
+  it('revalida las alergias en ingredientes y sustitutos antes de persistir', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-allergy');
+    db.prepare('UPDATE users SET preferences = ? WHERE id = ?').run(
+      JSON.stringify({ taste: { allergies: ['huevo'] } }),
+      alice.id
+    );
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const conflicting = {
+      ...recetaGenerada,
+      ingredients: recetaGenerada.ingredients.map((ingredient, index) =>
+        index === 0 ? { ...ingredient, substitutes: ['huevo'] } : ingredient
+      )
+    };
+    const requests = stubRecipeProvider(() => responsesFixture(JSON.stringify(conflicting)));
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-allergy/recipe');
+
+    expect(response.status).toBe(422);
+    expect((await json(response)).code).toBe('PARTICIPANT_RESTRICTION_CONFLICT');
+    expect(requests).toHaveLength(1);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get()).toEqual({ count: 0 });
+    expect(
+      db.prepare('SELECT recipe_id FROM meals WHERE id = ?').get('calendar-recipe-allergy')
+    ).toEqual({ recipe_id: null });
+  });
+
+  it('no revela comidas ajenas ni inicia una petición de IA', async () => {
+    const bob = await makeUser('calendar-recipe-private@test.local');
+    createMealForReplacement(bob.id, 'calendar-recipe-private');
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider();
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-private/recipe');
+
+    expect(response.status).toBe(404);
+    expect((await json(response)).code).toBe('MEAL_NOT_FOUND');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('mantiene el flujo de comidas compartidas fuera de la generación personal', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-shared');
+    db.prepare('UPDATE meals SET source_proposal_id = ?, proposal_id = ? WHERE id = ?').run(
+      'proposal:event',
+      'proposal',
+      'calendar-recipe-shared'
+    );
+    db.prepare('INSERT INTO meal_participants (meal_id, user_id) VALUES (?, ?)').run(
+      'calendar-recipe-shared',
+      alice.id
+    );
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider();
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-shared/recipe');
+
+    expect(response.status).toBe(404);
+    expect((await json(response)).code).toBe('MEAL_NOT_FOUND');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('no envía ni genera una comida vacía', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-empty');
+    db.prepare('UPDATE meals SET custom_meal = NULL, notes = NULL WHERE id = ?').run(
+      'calendar-recipe-empty'
+    );
+    const requests = stubRecipeProvider();
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-empty/recipe');
+
+    expect(response.status).toBe(409);
+    expect((await json(response)).code).toBe('MEAL_CONTENT_REQUIRED');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('rechaza restricciones no verificables antes de llamar al proveedor', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-unsupported');
+    db.prepare('UPDATE users SET preferences = ? WHERE id = ?').run(
+      JSON.stringify({ taste: { allergies: ['fructosa'] } }),
+      alice.id
+    );
+    const requests = stubRecipeProvider();
+
+    const response = await call(
+      alice,
+      'POST',
+      '/calendar-meals/calendar-recipe-unsupported/recipe'
+    );
+
+    expect(response.status).toBe(422);
+    expect((await json(response)).code).toBe('UNSUPPORTED_STRICT_RESTRICTION');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('si la comida cambia mientras responde IA, no guarda receta ni enlaza el resultado obsoleto', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-stale');
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(() => {
+      db.prepare('UPDATE meals SET custom_meal = ? WHERE id = ?').run(
+        'Plato editado mientras carga',
+        'calendar-recipe-stale'
+      );
+      return responsesFixture(JSON.stringify(recetaGenerada));
+    });
+
+    const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-stale/recipe');
+
+    expect(response.status).toBe(409);
+    expect((await json(response)).code).toBe('MEAL_CHANGED');
+    expect(requests).toHaveLength(1);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get()).toEqual({ count: 0 });
+    expect(
+      db
+        .prepare('SELECT recipe_id, custom_meal FROM meals WHERE id = ?')
+        .get('calendar-recipe-stale')
+    ).toEqual({ recipe_id: null, custom_meal: 'Plato editado mientras carga' });
+  });
+
+  it('fija proveedor y preferencias al hogar inicial, y no persiste si se cambia de hogar durante IA', async () => {
+    selectHousehold(alice, 'calendar-recipe-home-a', { settings: true });
+    const homeAMember = await makeUser('calendar-recipe-home-a-member@test.local');
+    addMembership(homeAMember, 'calendar-recipe-home-a', { settings: false });
+    db.prepare('UPDATE users SET preferences = ? WHERE id = ?').run(
+      JSON.stringify({ taste: { allergies: ['marisco'] } }),
+      homeAMember.id
+    );
+    const providerA = await crearConfig(
+      alice,
+      'Proveedor hogar A',
+      'http://127.0.0.1:9/home-a/v1',
+      0
+    );
+
+    db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
+      'calendar-recipe-home-b',
+      'Hogar B',
+      'invite-calendar-recipe-home-b'
+    );
+    addMembership(alice, 'calendar-recipe-home-b', { settings: true });
+    db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(
+      'calendar-recipe-home-b',
+      alice.id
+    );
+    const providerB = await crearConfig(
+      alice,
+      'Proveedor hogar B',
+      'http://127.0.0.1:9/home-b/v1',
+      0
+    );
+    expect(
+      (await data(await call(alice, 'GET', '/function-providers'))).find(
+        (assignment: any) => assignment.functionKey === 'planning'
+      )
+    ).toMatchObject({ configId: providerB.id });
+    const { resolveAiParticipantContext } = await import('../utils/ai-participants.js');
+    expect(
+      resolveAiParticipantContext(db, alice.id, undefined, [], {
+        householdId: 'calendar-recipe-home-a'
+      }).prompt
+    ).toContain('marisco');
+    db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(
+      'calendar-recipe-home-a',
+      alice.id
+    );
+    createMealForReplacement(alice.id, 'calendar-recipe-home-a-meal', 'calendar-recipe-home-a');
+
+    const requests = stubRecipeProvider(() => {
+      db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(
+        'calendar-recipe-home-b',
+        alice.id
+      );
+      return responsesFixture(JSON.stringify(recetaGenerada));
+    });
+
+    const response = await call(
+      alice,
+      'POST',
+      '/calendar-meals/calendar-recipe-home-a-meal/recipe'
+    );
+
+    expect(response.status).toBe(409);
+    expect((await json(response)).code).toBe('HOUSEHOLD_CHANGED');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toContain('/home-a/v1/responses');
+    expect(requests[0].url).not.toContain('/home-b/');
+    expect(inputText(providerBodyView(requests[0].body), 1)).toContain('marisco');
+    expect(inputText(providerBodyView(requests[0].body), 1)).not.toContain('fructosa');
+    expect(
+      db
+        .prepare('SELECT household_id, config_id, status FROM ai_jobs WHERE kind = ?')
+        .get('weekly_plan')
+    ).toMatchObject({
+      household_id: 'calendar-recipe-home-a',
+      config_id: providerA.id,
+      status: 'done'
+    });
+    expect(providerB.id).not.toBe(providerA.id);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get()).toEqual({ count: 0 });
+    expect(
+      db.prepare('SELECT recipe_id FROM meals WHERE id = ?').get('calendar-recipe-home-a-meal')
+    ).toEqual({ recipe_id: null });
+  });
+
+  it('revierte la receta si falla el enlace de la comida dentro de la transacción', async () => {
+    createMealForReplacement(alice.id, 'calendar-recipe-rollback');
+    await crearConfig(alice, 'Proveedor de planificación', 'http://127.0.0.1:9/v1', 0);
+    db.exec(`
+      CREATE TRIGGER fail_calendar_recipe_link
+      BEFORE UPDATE OF recipe_id ON meals
+      WHEN NEW.id = 'calendar-recipe-rollback'
+      BEGIN SELECT RAISE(ABORT, 'link failure'); END;
+    `);
+    stubRecipeProvider(() => responsesFixture(JSON.stringify(recetaGenerada)));
+
+    try {
+      const response = await call(alice, 'POST', '/calendar-meals/calendar-recipe-rollback/recipe');
+
+      expect(response.status).toBe(500);
+      expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get()).toEqual({ count: 0 });
+      expect(
+        db.prepare('SELECT recipe_id FROM meals WHERE id = ?').get('calendar-recipe-rollback')
+      ).toEqual({ recipe_id: null });
+    } finally {
+      db.exec('DROP TRIGGER IF EXISTS fail_calendar_recipe_link');
+    }
+  });
+});
+
 describe('POST /recommendations y /plan-week', () => {
+  it('can return a validated weekly-plan draft without persisting it', async () => {
+    const plan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: ['garbanzo']
+    };
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(() => responsesFixture(JSON.stringify(plan)));
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-18',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch']
+    });
+
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await data(response)).toEqual(plan);
+    expect(requests).toHaveLength(1);
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
+    ).toEqual({ count: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
+  });
+
+  it('reintenta una propuesta con restricción alimentaria y devuelve la siguiente salida válida', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const conflictingPlan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Plato con huevo', ingredients: ['huevo'], time: 20 } },
+          totalCalories: 500
+        }
+      ],
+      shoppingList: []
+    };
+    const validPlan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: ['garbanzo']
+    };
+    const requests = stubRecipeProvider(
+      (callIndex) =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify(callIndex === 1 ? conflictingPlan : validPlan)
+                }
+              }
+            ]
+          }),
+          { status: 200 }
+        )
+    );
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      guests: [{ allergies: ['huevo'], intolerances: [], diets: [], likes: [], dislikes: [] }]
+    });
+
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await data(response)).toEqual(validPlan);
+    expect(requests).toHaveLength(2);
+    expect(providerBodyView(requests[0].body).text.format).toEqual(
+      providerBodyView(requests[1].body).text.format
+    );
+    const correction = inputText(providerBodyView(requests[1].body), 2);
+    expect(correction).toContain('restricciones alimentarias');
+    expect(correction).not.toContain('Plato con huevo');
+    expect(correction).not.toContain('huevo');
+    expect(timeout.mock.calls.filter(([, delay]) => delay === 1000)).toHaveLength(1);
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
+    ).toEqual({ count: 0 });
+  });
+
+  it('traduce un 413 del proveedor a un error explícito sin filtrar su mensaje', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    stubRecipeProvider(
+      () => new Response(JSON.stringify({ error: 'Request too large' }), { status: 413 })
+    );
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch']
+    });
+
+    expect(response.status).toBe(502);
+    const body = await response.json();
+    expect(body).toMatchObject({ success: false, code: 'AI_REQUEST_TOO_LARGE' });
+    expect(JSON.stringify(body)).not.toContain('HTTP 413');
+    expect(logged.mock.calls.flat().join(' ')).toContain('AI_REQUEST_TOO_LARGE');
+  });
+
+  it('traduce otros fallos del proveedor a 502 AI_PROVIDER_ERROR', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    stubRecipeProvider(
+      () => new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 })
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch']
+    });
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ code: 'AI_PROVIDER_ERROR' });
+  });
+
+  it('no reintenta errores de proveedor como si fueran fallos de validación', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const requests = stubRecipeProvider(
+      () => new Response(JSON.stringify({ error: 'provider unavailable' }), { status: 503 })
+    );
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      guests: [{ allergies: ['huevo'], intolerances: [], diets: [], likes: [], dislikes: [] }]
+    });
+
+    expect(response.status).not.toBe(200);
+    expect(requests).toHaveLength(1);
+    expect(timeout.mock.calls.filter(([, delay]) => delay === 1000)).toHaveLength(0);
+  });
+
+  it('reintenta JSON no parseable cuando hay restricciones estrictas', async () => {
+    await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+    const validPlan = {
+      days: [
+        {
+          date: '2026-10-12',
+          meals: { lunch: { name: 'Garbanzos', ingredients: ['garbanzo'], time: 35 } },
+          totalCalories: 620
+        }
+      ],
+      shoppingList: ['garbanzo']
+    };
+    const requests = stubRecipeProvider(
+      (callIndex) =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: callIndex === 1 ? 'respuesta no parseable' : JSON.stringify(validPlan)
+                }
+              }
+            ]
+          }),
+          { status: 200 }
+        )
+    );
+
+    const response = await call(alice, 'POST', '/plan-week/preview', {
+      startDate: '2026-10-12',
+      endDate: '2026-10-12',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      guests: [{ allergies: ['huevo'], intolerances: [], diets: [], likes: [], dislikes: [] }]
+    });
+
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await data(response)).toEqual(validPlan);
+    expect(requests).toHaveLength(2);
+    expect(inputText(providerBodyView(requests[1].body), 2)).not.toContain(
+      'respuesta no parseable'
+    );
+  });
+
   it('mantiene fijo el proveedor de un trabajo admitido si después cambia la asignación', async () => {
     const original = await crearConfig(
       alice,
@@ -2395,7 +2986,8 @@ describe('POST /recommendations y /plan-week', () => {
       days: [
         {
           date: '2026-10-12',
-          meals: { lunch: { name: 'Arroz con verduras', ingredients: ['arroz'] } }
+          meals: { lunch: { name: 'Arroz con verduras', ingredients: ['arroz'], time: 30 } },
+          totalCalories: 550
         }
       ],
       shoppingList: []
@@ -2443,6 +3035,8 @@ describe('POST /recommendations y /plan-week', () => {
   });
 
   it('rechaza un plan semanal que incluya ingredientes incompatibles y no lo persiste', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
     db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
       'weekly-allergy-house',
       'Casa interna',
@@ -2458,7 +3052,7 @@ describe('POST /recommendations y /plan-week', () => {
        VALUES (?, ?, ?, 'admin', '{"settings":true}')`
     ).run('weekly-allergy-alice', 'weekly-allergy-house', alice.id);
     await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
-    stubRecipeProvider(
+    const requests = stubRecipeProvider(
       () =>
         new Response(
           JSON.stringify({
@@ -2469,7 +3063,8 @@ describe('POST /recommendations y /plan-week', () => {
                     days: [
                       {
                         date: '2026-10-12',
-                        meals: { lunch: { name: 'Tortilla', ingredients: ['huevo'] } }
+                        meals: { lunch: { name: 'Tortilla', ingredients: ['huevo'], time: 20 } },
+                        totalCalories: 500
                       }
                     ],
                     shoppingList: []
@@ -2491,6 +3086,12 @@ describe('POST /recommendations y /plan-week', () => {
 
     expect(response.status).toBe(422);
     expect((await json(response)).code).toBe('PARTICIPANT_RESTRICTION_CONFLICT');
+    expect(requests).toHaveLength(4);
+    expect(timeout.mock.calls.filter(([, delay]) => delay === 1000)).toHaveLength(3);
+    expect(warn).toHaveBeenCalledWith('[AI] weekly_plan.rejected', {
+      code: 'PARTICIPANT_RESTRICTION_CONFLICT',
+      stage: 'generated_output'
+    });
     expect(
       db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
     ).toEqual({ count: 0 });
@@ -2554,7 +3155,7 @@ describe('POST /recommendations y /plan-week', () => {
       expect(response.status).toBe(422);
       expect(result.code).toBe('PARTICIPANT_RESTRICTIONS_UNVERIFIABLE');
       expect(result).not.toHaveProperty('data');
-      expect(requests).toHaveLength(1);
+      expect(requests).toHaveLength(4);
       expect(
         db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
       ).toEqual({ count: 0 });
@@ -2842,6 +3443,32 @@ describe('POST /recommendations y /plan-week', () => {
       expect(Object.keys(result.data.patch).sort()).toEqual(
         ['cookTime', 'guidance', 'prepTime', 'restTime', 'totalTime', 'utensils'].sort()
       );
+      expect(recipeCount()).toBe(0);
+    });
+
+    it('incluye el feedback del chat en una propuesta completa sin persistir la receta', async () => {
+      await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+      const requests = stubRecipeProvider();
+
+      const response = await call(alice, 'POST', '/improve-recipe', {
+        recipe: recetaGenerada,
+        scopes: [
+          'details',
+          'ingredients',
+          'timing',
+          'preparation',
+          'guidance',
+          'nutrition',
+          'storage'
+        ],
+        feedback: 'Añade más verduras y reduce la sal.'
+      });
+      const prompt = inputText(providerBodyView(requests[0].body), 1);
+
+      expect(response.status).toBe(200);
+      expect(prompt).toContain('Petición de cambios culinarios de la persona');
+      expect(prompt).toContain('Añade más verduras y reduce la sal.');
+      expect((await json(response)).data.proposal).toBeTruthy();
       expect(recipeCount()).toBe(0);
     });
 

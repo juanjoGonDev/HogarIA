@@ -225,20 +225,86 @@ describe('replaceMealSchema guests', () => {
   });
 });
 
-describe('mealReplacementCandidateSchema output text', () => {
-  it('accepts long recipe names, descriptions and ingredient strings from AI', () => {
-    const longText = 'x'.repeat(2_501);
-    const parsed = mealReplacementCandidateSchema.parse({
-      safe: true,
-      name: longText,
-      description: longText,
-      ingredients: [longText],
-      estimatedTime: 30,
-      servings: 2
-    });
+describe('complete meal replacement contract', () => {
+  const step = {
+    stepNumber: 1,
+    instruction: 'Sofríe las verduras hasta que estén tiernas.',
+    duration: 8,
+    temperature: null,
+    timerRequired: true,
+    timerDuration: 8,
+    tips: 'Remueve de vez en cuando.',
+    warning: null,
+    illustration: null
+  };
+  const recipe = {
+    name: 'Arroz de verduras',
+    description: 'Un plato sencillo y completo.',
+    difficulty: 'easy',
+    cuisine: 'Mediterránea',
+    totalTime: 30,
+    prepTime: 10,
+    cookTime: 20,
+    restTime: null,
+    baseServings: 1,
+    calories: 420,
+    ingredients: [
+      {
+        name: 'arroz',
+        quantity: 80,
+        unit: 'g',
+        preparation: null,
+        isOptional: false,
+        substitutes: [],
+        notes: null
+      }
+    ],
+    utensils: ['Cazuela'],
+    guidance: {
+      appliances: ['Fogón'],
+      parallelTasks: [],
+      tipsAndVariations: ['Añade perejil al final.'],
+      batchCookingWarning: null
+    },
+    instructionsByLevel: {
+      basic: [step],
+      intermediate: [step],
+      expert: [step]
+    },
+    nutrition: { calories: 420, protein: 10, carbs: 72, fat: 8, fiber: 5 },
+    storage: {
+      method: 'Refrigerar',
+      duration: '2 días',
+      reheatingInstructions: 'Calentar hasta que esté humeante.',
+      container: 'Recipiente hermético',
+      freezingPossible: true,
+      freezingDuration: '1 mes'
+    },
+    tags: ['vegetariana']
+  } as const;
 
-    expect(parsed.name).toBe(longText);
-    expect(parsed.description).toBe(longText);
-    expect(parsed.ingredients).toEqual([longText]);
+  it('accepts a complete canonical recipe draft and optional current recipe for chat refinement', () => {
+    expect(mealReplacementCandidateSchema.safeParse({ safe: true, recipe }).success).toBe(true);
+    expect(
+      replaceMealSchema.safeParse({
+        mealId: 'meal-1',
+        currentRecipe: recipe,
+        feedback: 'Más suave'
+      }).success
+    ).toBe(true);
+  });
+
+  it('preserves long free-text fields in a structurally valid recipe', () => {
+    const longText = 'x'.repeat(2_501);
+    const result = mealReplacementCandidateSchema.safeParse({
+      safe: true,
+      recipe: {
+        ...recipe,
+        name: longText,
+        description: longText,
+        ingredients: [{ ...recipe.ingredients[0], name: longText }]
+      }
+    });
+    expect(result.success).toBe(true);
   });
 });

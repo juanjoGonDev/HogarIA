@@ -109,6 +109,10 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
         padding: var(--space-8);
       }
 
+      .auth-layout__content:has(app-demo-profiles) {
+        max-width: 1120px;
+      }
+
       @media (max-width: 480px) {
         .auth-layout__content {
           padding: var(--space-6);

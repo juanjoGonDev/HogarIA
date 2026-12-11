@@ -50,7 +50,7 @@ import type {
   AssistantRecipeInstructionChange,
   AssistantRouteHint
 } from '../models/ai-action-assistant.model';
-import type { AIRecipeResponse, AIRecipeIngredient, AIRecipeStep } from '../models/ai-config.model';
+import type { AIRecipeIngredient, AIRecipeStep } from '../models/ai-config.model';
 import type { TranslationKey } from '../../core/i18n';
 import { pantryCategoryLabel } from '../../core/i18n/labels';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
@@ -4364,8 +4364,9 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
         `${this.i18n.t('ai_assistant.field.substitutes')}: ${ingredient.substitutes.join(', ')}`
       );
     }
-    if (ingredient.notes)
+    if (ingredient.notes) {
       parts.push(`${this.i18n.t('ai_assistant.field.notes')}: ${ingredient.notes}`);
+    }
     return parts.join(' · ');
   }
 
@@ -4600,8 +4601,9 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
         (action.payload.startTime &&
           action.payload.endTime &&
           action.payload.endTime < action.payload.startTime)
-      )
+      ) {
         return false;
+      }
     }
     if (action.kind === 'calendar.update_event') {
       const { changes } = action.payload;

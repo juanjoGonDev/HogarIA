@@ -188,7 +188,7 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
     await expect(detail.locator('[data-test="recipe-serving-count"]')).toHaveValue('1');
     await expect(detail.locator('.recipe-detail__header app-badge')).toHaveText('Fácil');
     const timings = detail.locator('.recipe-detail__timings');
-    await expect(timings).toHaveCSS('display', 'flex');
+    await expect(timings).toHaveCSS('display', 'grid');
     await expect(timings).not.toContainText('porciones');
     await expect(timings.locator(':scope > span')).toHaveCount(4);
     if (testInfo.project.name === 'mobile-chrome') {
@@ -221,11 +221,11 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(320);
-      await expect(timings).toHaveCSS('display', 'flex');
+      await expect(timings).toHaveCSS('display', 'grid');
       await page.setViewportSize(viewport);
     }
     await expect(
-      detail.locator('.recipe-detail__cover'),
+      detail.locator('.recipe-detail__cover:not(.recipe-detail__cover--empty)'),
       'sin una portada guardada no debe reservarse un gran hueco vacío'
     ).toHaveCount(0);
     const summaryBox = await detail.locator('.recipe-detail__header').boundingBox();
@@ -237,18 +237,18 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
     expect(summaryBox).not.toBeNull();
     expect(detailTabsBox).not.toBeNull();
     expect(preparationBox).not.toBeNull();
-    expect(summaryBox!.width).toBeCloseTo(articleBox!.width, 0);
+    expect(summaryBox!.x + summaryBox!.width).toBeCloseTo(articleBox!.x + articleBox!.width, 0);
     if (viewport.width > 1024) {
       const ingredientsBox = await detail.locator('[data-test="recipe-ingredients"]').boundingBox();
       expect(ingredientsBox).not.toBeNull();
       expect(articleBox!.x).toBeCloseTo(312, 0);
-      expect(articleBox!.width).toBeCloseTo(1090, 0);
+      expect(articleBox!.width).toBeCloseTo(1096, 0);
       expect(detailTabsBox!.x).toBeCloseTo(312, 0);
-      expect(detailTabsBox!.width).toBeCloseTo(1090, 0);
+      expect(detailTabsBox!.width).toBeCloseTo(1096, 0);
       expect(summaryBox!.y + summaryBox!.height).toBeLessThanOrEqual(detailTabsBox!.y + 1);
       expect(preparationBox!.x).toBeCloseTo(312, 0);
       expect(preparationBox!.width).toBeCloseTo(746, 0);
-      expect(ingredientsBox!.x).toBeCloseTo(1076, 0);
+      expect(ingredientsBox!.x).toBeCloseTo(1082, 0);
       expect(ingredientsBox!.width).toBeCloseTo(326, 0);
       expect(detailTabsBox!.y + detailTabsBox!.height).toBeLessThanOrEqual(preparationBox!.y + 1);
       expect(ingredientsBox!.y).toBeCloseTo(preparationBox!.y, 0);

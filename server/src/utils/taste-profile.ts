@@ -206,6 +206,8 @@ export const tasteProfileSchema = z.object({
   allergies: stringList,
   likes: stringList,
   dislikes: stringList,
+  /** Dietary patterns (e.g. «vegetariana»), same vocabulary as guest diets. */
+  diets: stringList,
   notes: z.string().trim().optional()
 });
 
@@ -238,6 +240,7 @@ export interface TasteProfile {
   allergies: string[];
   likes: string[];
   dislikes: string[];
+  diets: string[];
   notes: string;
 }
 
@@ -262,6 +265,7 @@ export const emptyTasteProfile = (): TasteProfile => ({
   allergies: [],
   likes: [],
   dislikes: [],
+  diets: [],
   notes: ''
 });
 
@@ -317,6 +321,7 @@ export function toTasteProfile(stored: unknown): TasteProfile {
     allergies: normalizeList(raw.allergies),
     likes: normalizeList(raw.likes),
     dislikes: normalizeList(raw.dislikes),
+    diets: normalizeList(raw.diets),
     notes: normalizeText(raw.notes)
   };
 }
@@ -387,6 +392,7 @@ export function saveTasteProfile(
       allergies: next.allergies !== undefined ? normalizeList(next.allergies) : previous.allergies,
       likes: next.likes !== undefined ? normalizeList(next.likes) : previous.likes,
       dislikes: next.dislikes !== undefined ? normalizeList(next.dislikes) : previous.dislikes,
+      diets: next.diets !== undefined ? normalizeList(next.diets) : previous.diets,
       notes: next.notes !== undefined ? normalizeText(next.notes) : previous.notes
     };
   }

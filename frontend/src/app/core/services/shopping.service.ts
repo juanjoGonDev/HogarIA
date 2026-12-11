@@ -33,6 +33,8 @@ import {
   ShoppingList,
   ShoppingListItem,
   ShoppingListStatus,
+  ShoppingLocationSearch,
+  ShoppingLocationSelection,
   StoreCount,
   SugerenciaDeCompra
 } from '../../shared/models/shopping.model';
@@ -134,8 +136,9 @@ export class ShoppingService {
     let params = new HttpParams().set('status', normalized.status ?? 'active');
     if (normalized.q) params = params.set('q', normalized.q);
     if (normalized.store) params = params.set('store', normalized.store);
-    if (normalized.minTotalMinor && normalized.minTotalMinor > 0)
+    if (normalized.minTotalMinor && normalized.minTotalMinor > 0) {
       params = params.set('minTotalMinor', String(normalized.minTotalMinor));
+    }
     if (normalized.from) params = params.set('from', normalized.from);
     if (normalized.to) params = params.set('to', normalized.to);
     if (normalized.sort) params = params.set('sort', normalized.sort);
@@ -374,13 +377,24 @@ export class ShoppingService {
   applyPhotoLines(
     listId: string,
     lines: PhotoLine[]
-  ): Promise<{ added: number; merged: number[]; createdCategories: string[] } | null> {
-    return this.request<{ added: number; merged: number[]; createdCategories: string[] }>(() =>
+  ): Promise<{
+    added: ShoppingListItem[];
+    merged: ShoppingListItem[];
+    createdCategories: string[];
+  } | null> {
+    return this.request<{
+      added: ShoppingListItem[];
+      merged: ShoppingListItem[];
+      createdCategories: string[];
+    }>(() =>
       this.http
-        .post<{ data: { added: number; merged: number[]; createdCategories: string[] } }>(
-          `${this.apiUrl}/lists/${listId}/items/apply`,
-          { lines }
-        )
+        .post<{
+          data: {
+            added: ShoppingListItem[];
+            merged: ShoppingListItem[];
+            createdCategories: string[];
+          };
+        }>(`${this.apiUrl}/lists/${listId}/items/apply`, { lines })
         .pipe(
           map((response) => response.data),
           tap(() => {
@@ -504,8 +518,9 @@ export class ShoppingService {
       if (status === 409 && payload.message === 'PRICES_MISSING') {
         return { ok: false, code: 'PRICES_MISSING', missing: payload.data?.missing ?? [] };
       }
-      if (status === 409 && payload.message === 'STORE_REQUIRED')
+      if (status === 409 && payload.message === 'STORE_REQUIRED') {
         return { ok: false, code: 'STORE_REQUIRED' };
+      }
       if (status === 400) return { ok: false, code: 'STALE_LIST' };
       return { ok: false, code: 'ERROR' };
     }
@@ -831,6 +846,52 @@ export class ShoppingService {
         })
       )
     );
+  }
+
+  /** Called only after the person accepts the location prompt. */
+  searchNearbyStores(
+    listId: string,
+    latitude: number,
+    longitude: number,
+    radiusMeters = 500
+  ): Promise<ShoppingLocationSearch | null> {
+    return this.request<ShoppingLocationSearch>(() =>
+      this.http
+        .post<{ data: ShoppingLocationSearch }>(
+          `${this.apiUrl}/lists/${listId}/location-candidates`,
+          { latitude, longitude, radiusMeters }
+        )
+        .pipe(map((response) => response.data))
+    );
+  }
+
+  saveItemLocations(
+    listId: string,
+    itemIds: string[],
+    store: ShoppingLocationSelection
+  ): Promise<ShoppingListItem[] | null> {
+    const ids = [...new Set(itemIds.filter((id) => id.trim()))];
+    if (ids.length === 0) return Promise.resolve([]);
+    const contextRevision = this.household.contextRevision();
+    const householdId = this.household.activeHouseholdId();
+    return this.request<{ items: ShoppingListItem[] }>(() =>
+      this.http
+        .put<{ data: { items: ShoppingListItem[] } }>(
+          `${this.apiUrl}/lists/${listId}/items/location`,
+          {
+            itemIds: ids,
+            store
+          }
+        )
+        .pipe(
+          map((response) => response.data),
+          tap(({ items }) => {
+            if (!this.isCurrentContext(contextRevision)) return;
+            if (this.household.activeHouseholdId() !== householdId) return;
+            items.forEach((item) => this.replaceItem(item));
+          })
+        )
+    ).then((result) => result?.items ?? null);
   }
 
   // --------------------------------------------------------------- precios

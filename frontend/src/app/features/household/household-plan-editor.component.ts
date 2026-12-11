@@ -498,8 +498,9 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
       requestedHouseholdId !== this.householdId ||
       !this.draft().floors.some((item) => item.id === floor.id) ||
       this.draft().floors.length <= 1
-    )
+    ) {
       return;
+    }
     this.updateDraft((plan) => ({
       ...plan,
       floors: plan.floors.filter((item) => item.id !== floor.id)
@@ -1003,8 +1004,9 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
   addOpening(kind: HouseholdPlanOpening['kind']): void {
     const floor = this.activeFloor();
     const wall = this.selectedWall();
-    if (!this.canEdit || this.proposal() || !floor || !wall || this.previewMode() === 'proposal')
+    if (!this.canEdit || this.proposal() || !floor || !wall || this.previewMode() === 'proposal') {
       return;
+    }
     if (floor.openings.length >= 300) {
       this.errorKey.set('household.plan_opening_limit');
       return;
@@ -1112,8 +1114,9 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
       !this.assignmentDirty() ||
       this.assignmentSaving() ||
       this.proposal()
-    )
+    ) {
       return;
+    }
     const generation = this.requestGeneration;
     const requestedHouseholdId = this.householdId;
     const memberIds = [...this.assignmentDraftMemberIds()];
@@ -1651,8 +1654,9 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
 
   private proposalErrorKey(error: HttpErrorResponse): TranslationKey {
     if (error.status === 409) return 'household.plan_conflict';
-    if (error.error?.code === 'AI_CONFIGURATION_REQUIRED')
+    if (error.error?.code === 'AI_CONFIGURATION_REQUIRED') {
       return 'household.plan_ai_config_required';
+    }
     if (error.error?.code === 'AI_PROVIDER_TIMEOUT') return 'household.plan_ai_timeout';
     if (error.error?.code === 'AI_PROPOSAL_INVALID') return 'household.plan_ai_invalid';
     if (error.error?.code === 'AI_REQUEST_CANCELLED') return 'household.plan_ai_cancelled';

@@ -101,13 +101,8 @@ export interface AIGuestPreferences {
 /** Backwards-compatible alias for the meal-replacement request contract. */
 export type AIReplacementGuest = AIGuestPreferences;
 
-export interface AIReplacementCandidate {
-  name: string;
-  description: string;
-  ingredients: string[];
-  estimatedTime: number;
-  servings: number;
-}
+/** Replanning now returns the same complete canonical recipe draft as recipe generation. */
+export type AIReplacementCandidate = AIRecipeResponse;
 
 export interface AIIngredient {
   id: string;

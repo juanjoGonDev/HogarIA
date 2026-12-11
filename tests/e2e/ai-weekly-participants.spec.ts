@@ -45,12 +45,28 @@ test('la planificación usa solo miembros activos elegidos e invitados efímeros
                     {
                       date: startDate,
                       meals: {
+                        breakfast: {
+                          name: 'Avena con plátano de prueba',
+                          ingredients: ['avena', 'plátano'],
+                          time: 10
+                        },
                         lunch: {
                           name: 'Garbanzos sintéticos de prueba',
                           ingredients: ['garbanzos'],
-                          time: null
+                          time: 30
+                        },
+                        snack: {
+                          name: 'Manzana de prueba',
+                          ingredients: ['manzana'],
+                          time: 2
+                        },
+                        dinner: {
+                          name: 'Arroz con calabacín de prueba',
+                          ingredients: ['arroz', 'calabacín'],
+                          time: 25
                         }
-                      }
+                      },
+                      totalCalories: 350
                     }
                   ]
                 : [],
@@ -140,11 +156,12 @@ test('la planificación usa solo miembros activos elegidos e invitados efímeros
     await page.goto('/calendar');
     await expect(page.locator('h1.calendar__title')).toBeVisible();
     await page.getByRole('button', { name: /Planificar IA/ }).click();
-    const dialog = page.getByRole('dialog', { name: 'Planificar con IA' });
-    await expect(dialog).toBeVisible();
-    const participants = dialog.locator('[data-test="ai-participants"]');
+    await expect(page).toHaveURL(/\/calendar\/planning/);
+    const planner = page.locator('[data-test="weekly-planning-page"]');
+    const participants = planner.locator('[data-test="ai-participants"]');
     const safetyNote = participants.locator('[data-test="ai-participants-safety-note"]');
     await expect(safetyNote).toContainText('La app no puede garantizar');
+    await safetyNote.scrollIntoViewIfNeeded();
     await expect(safetyNote).toBeInViewport({ ratio: 0.9 });
     await expectAiParticipantsSafetyNoteGeometry(safetyNote);
     for (const member of activeMembers) {
@@ -166,28 +183,29 @@ test('la planificación usa solo miembros activos elegidos e invitados efímeros
     await participants
       .locator('[data-test="ai-guest-0-notes"]')
       .fill('Preferencia sintética de prueba');
-    await expect(dialog.locator('[data-test="generate-participant-servings"]')).toContainText('2');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       viewport.width
     );
 
     mkdirSync(screenshotDirectory, { recursive: true });
-    await dialog.locator('.modal__body').evaluate((body) => {
-      body.scrollTop = 0;
+    await planner.evaluate((element) => {
+      element.scrollTop = 0;
     });
-    await dialog.screenshot({
+    await planner.screenshot({
       path: resolve(screenshotDirectory, `${testInfo.project.name}-participants.png`),
       animations: 'disabled'
     });
 
     const planRequest = page.waitForRequest(
-      (request) => request.url().includes('/api/ai/plan-week') && request.method() === 'POST'
+      (request) =>
+        request.url().includes('/api/ai/plan-week/preview') && request.method() === 'POST'
     );
     const planResponse = page.waitForResponse(
       (response) =>
-        response.url().includes('/api/ai/plan-week') && response.request().method() === 'POST'
+        response.url().includes('/api/ai/plan-week/preview') &&
+        response.request().method() === 'POST'
     );
-    await dialog.getByRole('button', { name: /Generar plan/ }).click();
+    await planner.getByTestId('planning-generate').click();
     const request = (await planRequest).postDataJSON() as {
       householdMemberIds: string[];
       guests: Array<{ allergies: string[]; notes: string }>;
@@ -199,9 +217,11 @@ test('la planificación usa solo miembros activos elegidos e invitados efímeros
     const result = await planResponse;
     const resultText = await result.text();
     expect(result.status(), resultText).toBe(200);
-    const resultBody = JSON.parse(resultText) as { data: { saved: { created: number } } };
-    expect(resultBody.data.saved.created).toBe(1);
-    await expect(page.locator('.toast__title')).toContainText('Plan guardado');
+    const resultBody = JSON.parse(resultText) as {
+      data: { days: Array<{ meals: { lunch?: { name: string } } }> };
+    };
+    expect(resultBody.data.days[0]?.meals.lunch?.name).toBe('Garbanzos sintéticos de prueba');
+    await expect(planner.locator('[data-test="planning-step-review"]')).toBeVisible();
 
     expect(providerRequests).toHaveLength(1);
     const providerPrompt = JSON.stringify(providerRequests[0]?.input ?? []);

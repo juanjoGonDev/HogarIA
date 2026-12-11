@@ -265,6 +265,7 @@ describe('AiService', () => {
       mealId: 'meal-2',
       householdMemberIds: ['membership-a', 'membership-b'],
       guests: [],
+      feedback: 'Más verduras y menos frituras.',
       goals: {
         types: ['weight-loss', 'custom'],
         caloriesTarget: 1700,

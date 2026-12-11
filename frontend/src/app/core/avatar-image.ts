@@ -47,11 +47,19 @@ export class AvatarIssue extends Error {
   }
 }
 
-export function avatarFileError(file: { type: string; size: number; name?: string }): AvatarIssue | null {
-  if (!file || typeof file.size !== 'number') return new AvatarIssue('avatar_editor.el_archivo_no_se');
+export function avatarFileError(file: {
+  type: string;
+  size: number;
+  name?: string;
+}): AvatarIssue | null {
+  if (!file || typeof file.size !== 'number') {
+    return new AvatarIssue('avatar_editor.el_archivo_no_se');
+  }
   if (file.size === 0) return new AvatarIssue('avatar_editor.el_archivo_esta');
   if (file.size > AVATAR_MAX_FILE_BYTES) {
-    return new AvatarIssue('avatar_editor.la_foto_pesa', { n: Math.round(file.size / 1024 / 1024) });
+    return new AvatarIssue('avatar_editor.la_foto_pesa', {
+      n: Math.round(file.size / 1024 / 1024)
+    });
   }
   // El SVG es texto: admitirlo es admitir un `script` dentro de una imagen.
   if (!AVATAR_ALLOWED_TYPES.includes(file.type as (typeof AVATAR_ALLOWED_TYPES)[number])) {
@@ -61,9 +69,16 @@ export function avatarFileError(file: { type: string; size: number; name?: strin
 }
 
 /** El lado del cuadrado recortado, centrado: se recorta por el centro porque la cara sale en el centro. */
-export function squareCrop(source: { width: number; height: number }, edge = AVATAR_EDGE): { sx: number; sy: number; size: number } {
+export function squareCrop(
+  source: { width: number; height: number },
+  _edge = AVATAR_EDGE
+): { sx: number; sy: number; size: number } {
   const size = Math.max(1, Math.min(source.width, source.height));
-  return { sx: Math.round((source.width - size) / 2), sy: Math.round((source.height - size) / 2), size };
+  return {
+    sx: Math.round((source.width - size) / 2),
+    sy: Math.round((source.height - size) / 2),
+    size
+  };
 }
 
 /** Una imagen ya decodificada y con fecha de caducidad: `release()` libera el bitmap al navegador. */
@@ -119,14 +134,28 @@ export async function decodeAvatarFile(file: File): Promise<DecodedAvatar> {
 }
 
 /** 128 px cuadrados a partir de una region de la imagen. Si el navegador no da canvas, se dice. */
-export function renderAvatarDataUrl(decoded: DecodedAvatar, region: CropRegion, edge = AVATAR_EDGE): string {
+export function renderAvatarDataUrl(
+  decoded: DecodedAvatar,
+  region: CropRegion,
+  edge = AVATAR_EDGE
+): string {
   const canvas = document.createElement('canvas');
   canvas.width = edge;
   canvas.height = edge;
   const context = canvas.getContext('2d');
   if (!context) throw new AvatarIssue('avatar_editor.el_navegador_no');
   context.imageSmoothingQuality = 'high';
-  context.drawImage(decoded.source, region.sx, region.sy, region.size, region.size, 0, 0, edge, edge);
+  context.drawImage(
+    decoded.source,
+    region.sx,
+    region.sy,
+    region.size,
+    region.size,
+    0,
+    0,
+    edge,
+    edge
+  );
   return canvas.toDataURL('image/jpeg', AVATAR_QUALITY);
 }
 
@@ -139,7 +168,11 @@ export async function avatarDataUrlFromCrop(
 ): Promise<string> {
   const decoded = await decodeAvatarFile(file);
   try {
-    return renderAvatarDataUrl(decoded, cropRegion({ width: decoded.width, height: decoded.height }, zoom, offset), edge);
+    return renderAvatarDataUrl(
+      decoded,
+      cropRegion({ width: decoded.width, height: decoded.height }, zoom, offset),
+      edge
+    );
   } finally {
     decoded.release();
   }

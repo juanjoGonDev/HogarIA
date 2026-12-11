@@ -4,14 +4,12 @@ import type { WritableSignal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, ParamMap, Router } from '@angular/router';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
-import { AiService } from '../../core/services/ai.service';
 import { CalendarService } from '../../core/services/calendar.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { HouseholdService } from '../../core/services/household.service';
 import type { Household } from '../../shared/models/household.model';
 import { I18nService } from '../../core/services/i18n.service';
 import { ModulesService } from '../../core/services/modules.service';
-import { PantryService } from '../../core/services/pantry.service';
 import { RecipeService } from '../../core/services/recipe.service';
 import { TasteProfileService } from '../../core/services/taste-profile.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -31,7 +29,6 @@ describe('CalendarComponent meal deletion feedback', () => {
   let confirm: jasmine.SpyObj<ConfirmService>;
   let toast: jasmine.SpyObj<ToastService>;
   let householdService: jasmine.SpyObj<HouseholdService>;
-  let aiService: jasmine.SpyObj<AiService>;
   let routeParams: BehaviorSubject<ParamMap>;
   let householdState: WritableSignal<Household | null>;
   let activeHouseholdIdState: WritableSignal<string | null>;
@@ -52,10 +49,6 @@ describe('CalendarComponent meal deletion feedback', () => {
   let mealsByDate: Map<string, CalendarMeal[]>;
   let routerNavigate: jasmine.Spy;
   let previousLocale: string;
-  let pantryService: {
-    loadCaducidades: jasmine.Spy;
-    caducidades: WritableSignal<{ name: string; daysLeft: number | null }[]>;
-  };
 
   beforeEach(async () => {
     previousLocale = dateLocale();
@@ -68,7 +61,7 @@ describe('CalendarComponent meal deletion feedback', () => {
       'updateGoals',
       'toggleComplete',
       'addMeal',
-      'generateWithAi',
+      'generateRecipeForMeal',
       'refreshHouseholdEvents',
       'saveHouseholdEvent',
       'removeHouseholdEvent',
@@ -124,10 +117,10 @@ describe('CalendarComponent meal deletion feedback', () => {
         )
     });
     calendar.deleteMeal.and.returnValue(of(false));
-    (calendar.updateMeal as jasmine.Spy).and.returnValue(of({}));
+    (calendar.updateMeal as jasmine.Spy).and.returnValue(of({ success: true }));
     (calendar.updateGoals as jasmine.Spy).and.returnValue(of(undefined));
     calendar.addMeal.and.returnValue(of(null));
-    calendar.generateWithAi.and.returnValue(of(null));
+    calendar.generateRecipeForMeal.and.returnValue(of(null));
     calendar.saveHouseholdEvent.and.returnValue(Promise.resolve({} as never));
     calendar.removeHouseholdEvent.and.returnValue(Promise.resolve(true));
     calendar.skipHouseholdOccurrence.and.returnValue(Promise.resolve(true));
@@ -154,14 +147,8 @@ describe('CalendarComponent meal deletion feedback', () => {
     Object.defineProperty(householdService, 'contextRevision', { value: contextRevisionState });
     Object.defineProperty(householdService, 'isLoading', { value: signal(false) });
     Object.defineProperty(householdService, 'membershipsLoading', { value: signal(false) });
-    aiService = jasmine.createSpyObj<AiService>('AiService', ['replaceMeal']);
-    aiService.replaceMeal.and.returnValue(of(null));
     routeParams = new BehaviorSubject(convertToParamMap({}));
     routerNavigate = jasmine.createSpy('navigate').and.returnValue(Promise.resolve(true));
-    pantryService = {
-      loadCaducidades: jasmine.createSpy('loadCaducidades'),
-      caducidades: signal([])
-    };
     const route = {
       queryParamMap: routeParams.asObservable(),
       get snapshot() {
@@ -203,8 +190,6 @@ describe('CalendarComponent meal deletion feedback', () => {
         },
         { provide: AuthService, useValue: { userId: () => 'user-1' } },
         { provide: HouseholdService, useValue: householdService },
-        { provide: AiService, useValue: aiService },
-        { provide: PantryService, useValue: pantryService },
         {
           provide: ModulesService,
           useValue: {
@@ -295,7 +280,7 @@ describe('CalendarComponent meal deletion feedback', () => {
     component.draft.servings = 0;
     component.draft.notes = '   ';
     component.draft.time = '';
-    calendar.addMeal.and.returnValue(of({ id: 'meal-new' } as never));
+    calendar.addMeal.and.returnValue(of({ success: true, data: { id: 'meal-new' } as never }));
     component.saveMeal();
 
     expect(calendar.addMeal).toHaveBeenCalledOnceWith({
@@ -719,22 +704,16 @@ describe('CalendarComponent meal deletion feedback', () => {
     expect(component.hasHousehold()).toBeFalse();
   });
 
-  it('applies saved taste goals once the profile finishes loading', () => {
+  it('opens the dedicated full-page planning workflow from the calendar', () => {
     tasteLoadedState.set(false);
     tasteProfileState.set({ goals: ['weight-loss', 'custom'], goalNotes: 'Mucha verdura' });
+    component.anchor.set(new Date(2026, 9, 5));
 
     component.openGenerateModal();
 
-    expect(tasteLoad).toHaveBeenCalledTimes(1);
-    expect(component.generateOptions.goalTypes).toEqual(['weight-loss', 'custom']);
-    expect(component.generateOptions.customDescription).toBe('Mucha verdura');
-    expect(component.generateGoalsReady()).toBeTrue();
-    component.generateOptions.customDescription = ' ';
-    expect(component.generateGoalsReady()).toBeFalse();
-    component.toggleGenerateGoal('weight-loss');
-    expect(component.generateOptions.goalTypes).toEqual(['custom']);
-    component.toggleGenerateGoal('balanced');
-    expect(component.generateOptions.goalTypes).toEqual(['balanced']);
+    expect(routerNavigate).toHaveBeenCalledOnceWith(['/calendar/planning'], {
+      queryParams: { tab: 'plan', startDate: '2026-10-05' }
+    });
   });
 
   it('opens and validates multi-objective settings without submitting an empty or incomplete goal', () => {
@@ -799,64 +778,22 @@ describe('CalendarComponent meal deletion feedback', () => {
     expect(component.selectedGoal()).toBe('weight-loss');
   });
 
-  it('opens the planning form with allowed meals, expiry notes, default guests and participant count', () => {
-    mealPlanState.set({ breakfast: true, lunch: false, snack: true, dinner: true });
-    pantryService.caducidades.set([
-      { name: 'Yogur', daysLeft: 2 },
-      { name: 'Arroz', daysLeft: null },
-      { name: 'Huevos', daysLeft: 7 },
-      { name: 'Patata', daysLeft: 10 }
-    ] as never);
-    component.generateMemberIds.set(['old-member']);
-    component.generateGuests.set([
-      { allergies: [], intolerances: [], diets: [], likes: [], dislikes: [], notes: '' }
-    ]);
-
+  it('opens the dedicated planning page for the currently anchored week', () => {
     component.openGenerateModal();
-    fixture.detectChanges();
 
-    expect(pantryService.loadCaducidades).toHaveBeenCalled();
-    expect(component.generateOptions.mealTypes).toEqual({
-      breakfast: true,
-      lunch: false,
-      snack: true,
-      dinner: true
+    expect(routerNavigate).toHaveBeenCalledWith(['/calendar/planning'], {
+      queryParams: jasmine.objectContaining({
+        tab: 'plan',
+        startDate: jasmine.any(String)
+      })
     });
-    expect(component.caducanPronto()).toEqual(['Yogur', 'Huevos']);
-    expect(component.blockedMeals()).toEqual(['lunch']);
-    expect(component.blockedMealsLabel()).toBe('meal.lunch');
-    expect(component.generateMealTypes).toEqual(['breakfast', 'snack', 'dinner']);
-    component.generateOptions.mealTypes.breakfast = false;
-    component.generateOptions.mealTypes.snack = false;
-    component.generateOptions.mealTypes.dinner = false;
-    expect(component.generateMealTypes).toEqual(['breakfast', 'snack', 'dinner']);
-    expect(component.generateServings()).toBe(1);
-    component.generateGuests.set([
-      { allergies: [], intolerances: [], diets: [], likes: [], dislikes: [], notes: '' },
-      { allergies: [], intolerances: [], diets: [], likes: [], dislikes: [], notes: '' }
-    ]);
-    expect(component.generateServings()).toBe(3);
-    component.closeGenerateModal();
-    expect(component.generateGuests()).toEqual([]);
-    expect(component.generateMemberIds()).toEqual([]);
   });
 
-  it('clears planner guests and selects only members from the newly active household', () => {
+  it('opens the planning route rather than initializing a legacy modal participant flow', () => {
     component.openGenerateModal();
-    fixture.detectChanges();
-    expect(component.generateMemberIds()).toEqual(['member-1']);
-
-    component.generateGuests.set([
-      { allergies: ['huevo'], intolerances: [], diets: [], likes: [], dislikes: [], notes: '' }
-    ]);
-    activeHouseholdIdState.set('home-2');
-    householdState.set(makeHousehold('home-2', ['member-2']));
-    contextRevisionState.update((revision) => revision + 1);
-    fixture.detectChanges();
-
-    expect(component.generateMemberIds()).toEqual(['member-2']);
-    expect(component.generateGuests()).toEqual([]);
-    expect(component.generateServings()).toBe(1);
+    expect(routerNavigate).toHaveBeenCalledWith(['/calendar/planning'], {
+      queryParams: jasmine.objectContaining({ tab: 'plan' })
+    });
   });
 
   it('builds an event from the clicked slot, respects a manual color and saves its series', async () => {
@@ -1032,195 +969,139 @@ describe('CalendarComponent meal deletion feedback', () => {
     );
   });
 
-  it('proposes a guest-aware replacement and writes only after explicit apply', () => {
-    const meal = {
-      id: 'meal-1',
-      date: '2026-10-05',
-      mealType: 'dinner' as const,
-      title: 'Pasta actual',
-      recipeId: 'recipe-1',
-      servings: 4,
-      completed: false
-    };
-    const candidate = {
-      name: 'Arroz vegetal',
-      description: 'Una alternativa sencilla.',
-      ingredients: ['arroz', 'calabacín'],
-      estimatedTime: 25,
-      servings: 4
-    };
-    aiService.replaceMeal.and.returnValue(of(candidate));
-    component.openEditModal(meal);
-    component.toggleReplacementForm();
-    component.replacementMemberIds.set(['member-1']);
-    component.replacementGuests.set([
-      {
-        allergies: ['cacahuete', 'huevo'],
-        intolerances: ['lactosa'],
-        diets: ['vegetariana'],
-        likes: ['calabacín'],
-        dislikes: ['cilantro'],
-        notes: ''
-      }
-    ]);
-
-    component.requestMealReplacement();
-
-    expect(aiService.replaceMeal).toHaveBeenCalledOnceWith({
-      mealId: 'meal-1',
-      householdMemberIds: ['member-1'],
-      guests: [
-        {
-          allergies: ['cacahuete', 'huevo'],
-          intolerances: ['lactosa'],
-          diets: ['vegetariana'],
-          likes: ['calabacín'],
-          dislikes: ['cilantro'],
-          notes: ''
-        }
-      ]
-    });
-    expect(component.replacementCandidate()).toEqual(candidate);
-    expect(calendar.updateMeal).not.toHaveBeenCalled();
-
-    component.applyMealReplacement();
-
-    expect(calendar.updateMeal).toHaveBeenCalledTimes(1);
-    expect((calendar.updateMeal as jasmine.Spy).calls.mostRecent().args).toEqual([
-      'meal-1',
-      { recipeId: null, customMeal: 'Arroz vegetal' }
-    ]);
-    expect(toast.success).toHaveBeenCalledOnceWith('calendar.replacement_applied', 'Arroz vegetal');
-    expect(component.isMealModalOpen()).toBeFalse();
-  });
-
-  it('sends full-length guest allergy details and notes to meal replacement', () => {
-    const longText = 'A'.repeat(2_501);
-    const meal = {
-      id: 'meal-long-guest-text',
-      date: '2026-10-05',
-      mealType: 'dinner' as const,
-      title: 'Pasta actual',
-      recipeId: 'recipe-1',
-      servings: 4,
-      completed: false
-    };
-    const guest = {
-      allergies: [longText],
-      intolerances: [],
-      diets: [],
-      likes: [],
-      dislikes: [],
-      notes: longText
-    };
-    aiService.replaceMeal.and.returnValue(of(null));
-    component.openEditModal(meal);
-    component.toggleReplacementForm();
-    component.replacementMemberIds.set(['member-1']);
-    component.updateReplacementGuests([guest]);
-
-    component.requestMealReplacement();
-
-    expect(aiService.replaceMeal).toHaveBeenCalledOnceWith({
-      mealId: meal.id,
-      householdMemberIds: ['member-1'],
-      guests: [guest]
-    });
-  });
-
-  it('does not persist a failed proposal and allows a retry to be confirmed', () => {
-    const meal = {
-      id: 'meal-retry',
-      date: '2026-10-05',
-      mealType: 'dinner' as const,
-      title: 'Pasta original',
-      recipeId: 'recipe-1',
-      servings: 2,
-      completed: false
-    };
-    const failedRequest = new Subject<{
-      name: string;
-      description: string;
-      ingredients: string[];
-      estimatedTime: number;
-      servings: number;
-    } | null>();
-    const retryRequest = new Subject<{
-      name: string;
-      description: string;
-      ingredients: string[];
-      estimatedTime: number;
-      servings: number;
-    } | null>();
-    aiService.replaceMeal.and.returnValues(
-      failedRequest.asObservable(),
-      retryRequest.asObservable()
-    );
-    component.openEditModal(meal);
-    component.toggleReplacementForm();
-
-    component.requestMealReplacement();
-    failedRequest.error(new Error('network unavailable'));
-
-    expect(component.replacementFailed()).toBeTrue();
-    expect(component.replacementCandidate()).toBeNull();
-    expect(calendar.updateMeal).not.toHaveBeenCalled();
-
-    component.requestMealReplacement();
-    retryRequest.next({
-      name: 'Sopa de verduras',
-      description: 'Alternativa de prueba.',
-      ingredients: ['zanahoria', 'patata'],
-      estimatedTime: 20,
-      servings: 2
-    });
-
-    expect(component.replacementFailed()).toBeFalse();
-    expect(calendar.updateMeal).not.toHaveBeenCalled();
-    component.applyMealReplacement();
-    expect(calendar.updateMeal).toHaveBeenCalledOnceWith('meal-retry', {
-      recipeId: null,
-      customMeal: 'Sopa de verduras'
-    } as never);
-  });
-
-  it('cancels an in-flight proposal when the meal editor closes without saving', () => {
-    const pending = new Subject<{
-      name: string;
-      description: string;
-      ingredients: string[];
-      estimatedTime: number;
-      servings: number;
-    } | null>();
-    aiService.replaceMeal.and.returnValue(pending.asObservable());
-    component.openEditModal({
-      id: 'meal-cancel',
+  it('opens linked recipes in cooking mode and requests one recipe for a legacy meal', () => {
+    const recipeMeal: CalendarMeal = {
+      id: 'meal-recipe',
       date: '2026-10-05',
       mealType: 'dinner',
-      title: 'Pasta original',
+      title: 'Lentejas de prueba',
       recipeId: 'recipe-1',
-      servings: 2,
+      servings: 4,
       completed: false
-    });
-    component.toggleReplacementForm();
-    component.requestMealReplacement();
-    expect(pending.observed).toBeTrue();
+    };
 
-    component.closeMealModal();
-    pending.next({
-      name: 'No debe guardarse',
-      description: 'Propuesta descartada.',
-      ingredients: ['arroz'],
-      estimatedTime: 10,
-      servings: 2
-    });
+    component.openCalendarMeal(recipeMeal);
 
-    expect(pending.observed).toBeFalse();
-    expect(component.replacementCandidate()).toBeNull();
-    expect(calendar.updateMeal).not.toHaveBeenCalled();
+    expect(routerNavigate).toHaveBeenCalledOnceWith(['/recipes'], {
+      queryParams: { recipe: 'recipe-1', mode: 'cooking' }
+    });
+    expect(component.isMealModalOpen()).toBeFalse();
+
+    const customMeal: CalendarMeal = {
+      ...recipeMeal,
+      id: 'meal-custom',
+      title: 'Comida escrita',
+      recipeId: null,
+      customMeal: 'Comida escrita'
+    };
+    const pendingGeneration = new Subject<string | null>();
+    calendar.generateRecipeForMeal.and.returnValue(pendingGeneration);
+    component.openCalendarMeal(customMeal);
+
+    expect(calendar.generateRecipeForMeal).toHaveBeenCalledOnceWith('meal-custom');
+    expect(component.generatingRecipeMealId()).toBe('meal-custom');
+    expect(component.isMealModalOpen()).toBeFalse();
+    expect(routerNavigate).toHaveBeenCalledTimes(1);
+    component.openCalendarMeal(customMeal);
+    expect(calendar.generateRecipeForMeal).toHaveBeenCalledTimes(1);
+
+    pendingGeneration.next('recipe-generated-1');
+    pendingGeneration.complete();
+
+    expect(component.generatingRecipeMealId()).toBeNull();
+    expect(component.recipeGenerationFailedMeal()).toBeNull();
+    expect(routerNavigate).toHaveBeenCalledWith(['/recipes'], {
+      queryParams: { recipe: 'recipe-generated-1', mode: 'cooking' }
+    });
   });
 
-  it('invalidates an in-flight replacement and selects only members of the newly active household', () => {
+  it('announces generation progress and an accessible retryable error without changing the meal', () => {
+    const customMeal: CalendarMeal = {
+      id: 'meal-custom-failure',
+      date: '2026-10-05',
+      mealType: 'dinner',
+      title: 'Comida escrita',
+      recipeId: null,
+      customMeal: 'Comida escrita',
+      servings: 4,
+      completed: false
+    };
+    calendar.generateRecipeForMeal.and.returnValue(of(null));
+
+    component.openCalendarMeal(customMeal);
+
+    expect(component.generatingRecipeMealId()).toBeNull();
+    expect(component.recipeGenerationFailedMeal()).toEqual(customMeal);
+    expect(component.isMealModalOpen()).toBeFalse();
+    expect(routerNavigate).not.toHaveBeenCalled();
+
+    component.retryRecipeGeneration();
+    expect(calendar.generateRecipeForMeal).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a pending recipe result after switching household context', () => {
+    const customMeal: CalendarMeal = {
+      id: 'meal-context-change',
+      date: '2026-10-05',
+      mealType: 'dinner',
+      title: 'Comida escrita',
+      recipeId: null,
+      servings: 2,
+      completed: false
+    };
+    const pendingGeneration = new Subject<string | null>();
+    calendar.generateRecipeForMeal.and.returnValue(pendingGeneration);
+
+    component.openCalendarMeal(customMeal);
+    contextRevisionState.update((revision) => revision + 1);
+    fixture.detectChanges();
+    pendingGeneration.next('stale-recipe');
+    pendingGeneration.complete();
+
+    expect(component.generatingRecipeMealId()).toBeNull();
+    expect(component.recipeGenerationFailedMeal()).toBeNull();
+    expect(routerNavigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps shared recipe meals in the consumption flow', () => {
+    const permissions = {
+      pantry: { view: true, edit: true, manage: true },
+      recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
+      calendar: { view: true, edit: true },
+      members: { invite: true, kick: true, manageRoles: true },
+      settings: true
+    };
+    const household = householdState()!;
+    householdState.set({
+      ...household,
+      myPermissions: permissions,
+      members: household.members.map((member) => ({
+        ...member,
+        userId: 'user-1',
+        permissions
+      }))
+    });
+    const sharedMeal: CalendarMeal = {
+      id: 'shared-recipe-meal',
+      date: '2026-10-05',
+      mealType: 'dinner',
+      title: 'Comida compartida',
+      recipeId: 'shared-recipe',
+      servings: 2,
+      completed: false,
+      isShared: true,
+      participantIds: ['user-1'],
+      canRecordConsumption: true
+    };
+
+    component.openCalendarMeal(sharedMeal);
+
+    expect(component.selectedSharedMeal()).toEqual(sharedMeal);
+    expect(calendar.generateRecipeForMeal).not.toHaveBeenCalled();
+    expect(routerNavigate).not.toHaveBeenCalled();
+  });
+
+  it('sends a single-meal replan to the shared full-page flow', () => {
     const meal = {
       id: 'meal-1',
       date: '2026-10-05',
@@ -1230,47 +1111,33 @@ describe('CalendarComponent meal deletion feedback', () => {
       servings: 4,
       completed: false
     };
-    const pending = new Subject<{
-      name: string;
-      description: string;
-      ingredients: string[];
-      estimatedTime: number;
-      servings: number;
-    } | null>();
-    aiService.replaceMeal.and.returnValue(pending.asObservable());
     component.openEditModal(meal);
-    component.toggleReplacementForm();
+    component.openMealReplan();
     fixture.detectChanges();
-    component.updateReplacementGuests([
-      {
-        allergies: ['huevo'],
-        intolerances: [],
-        diets: [],
-        likes: [],
-        dislikes: [],
-        notes: ''
+    expect(routerNavigate).toHaveBeenCalledWith(['/calendar/planning/replan'], {
+      queryParams: {
+        startDate: '2026-10-05',
+        endDate: '2026-10-11',
+        mealIds: 'meal-1',
+        returnUrl: '/calendar/planning/meals/meal-1'
       }
-    ]);
-    component.requestMealReplacement();
-    expect(component.isReplacingMeal()).toBeTrue();
-
-    activeHouseholdIdState.set('home-2');
-    householdState.set(makeHousehold('home-2', ['member-2']));
-    contextRevisionState.set(1);
-    fixture.detectChanges();
-
-    expect(component.replacementMemberIds()).toEqual(['member-2']);
-    expect(component.replacementGuests()).toEqual([]);
-    expect(component.isReplacingMeal()).toBeFalse();
-    pending.next({
-      name: 'Resultado obsoleto',
-      description: '',
-      ingredients: [],
-      estimatedTime: 1,
-      servings: 1
     });
-    expect(component.replacementCandidate()).toBeNull();
     expect(calendar.updateMeal).not.toHaveBeenCalled();
+  });
+
+  it('opens an individual planning detail from the calendar meal editor', () => {
+    component.openEditModal({
+      id: 'meal-details',
+      date: '2026-10-05',
+      mealType: 'dinner',
+      title: 'Pasta actual',
+      servings: 4,
+      completed: false
+    });
+
+    component.openPlanningDetail();
+
+    expect(routerNavigate).toHaveBeenCalledOnceWith(['/calendar/planning/meals', 'meal-details']);
   });
 
   it('announces a confirmed deletion and closes the meal editor', async () => {
@@ -1385,84 +1252,6 @@ describe('CalendarComponent meal deletion feedback', () => {
       'ui.guardado',
       'calendar.objetivos_de_la_semana'
     );
-  });
-
-  it('rejects an invalid custom plan before entering the busy state', () => {
-    component.generateOptions.goalTypes = ['custom'];
-    component.generateOptions.customDescription = '   ';
-
-    component.generateWeeklyPlan();
-
-    expect(calendar.generateWithAi).not.toHaveBeenCalled();
-    expect(component.isGenerating()).toBeFalse();
-  });
-
-  it('sends a valid multi-goal plan for selected meals, people and guests and handles success', () => {
-    component.jumpTo('2026-10-07');
-    component.generateOptions.goalTypes = ['balanced', 'custom'];
-    component.generateOptions.customDescription = 'Más verduras';
-    component.generateOptions.calories = 1900;
-    component.generateOptions.mealTypes = {
-      breakfast: false,
-      lunch: true,
-      snack: false,
-      dinner: true
-    };
-    component.generateMemberIds.set(['member-1']);
-    component.generateGuests.set([
-      {
-        allergies: ['cacahuete'],
-        intolerances: [],
-        diets: [],
-        likes: [],
-        dislikes: [],
-        notes: 'sin picante'
-      }
-    ]);
-    calendar.generateWithAi.and.returnValue(of({ saved: { created: 2, skipped: 1 } } as never));
-
-    component.generateWeeklyPlan();
-
-    expect(calendar.generateWithAi).toHaveBeenCalledOnceWith({
-      startDate: '2026-10-05',
-      endDate: '2026-10-11',
-      goals: {
-        types: ['balanced', 'custom'],
-        caloriesTarget: 1900,
-        customInstructions: 'Más verduras'
-      },
-      mealTypes: ['lunch', 'dinner'],
-      householdMemberIds: ['member-1'],
-      guests: [
-        {
-          allergies: ['cacahuete'],
-          intolerances: [],
-          diets: [],
-          likes: [],
-          dislikes: [],
-          notes: 'sin picante'
-        }
-      ]
-    });
-    expect(calendar.loadRange).toHaveBeenCalled();
-    expect(calendar.loadHouseholdEvents).toHaveBeenCalled();
-    expect(component.isGenerateModalOpen()).toBeFalse();
-    expect(component.isGenerating()).toBeFalse();
-    expect(toast.success).toHaveBeenCalledWith('calendar.plan_guardado', jasmine.any(String));
-    expect((toast.success as jasmine.Spy).calls.mostRecent().args[1]).toContain(
-      'calendar.hueco_ocupado_uno'
-    );
-  });
-
-  it('reports an empty AI plan without closing the dialog', () => {
-    calendar.generateWithAi.and.returnValue(of({ saved: null } as never));
-    component.isGenerateModalOpen.set(true);
-
-    component.generateWeeklyPlan();
-
-    expect(component.isGenerateModalOpen()).toBeTrue();
-    expect(component.isGenerating()).toBeFalse();
-    expect(toast.error).toHaveBeenCalledWith('ui.error', 'calendar.la_ia_no_devolvio');
   });
 
   it('closes the goal editor and confirms only after the server accepts the update', () => {

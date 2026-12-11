@@ -190,15 +190,12 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
       .toBe('recipe-cooking-title');
     const servings = cookingView.getByRole('spinbutton', { name: 'Comensales' });
     const decreaseServings = cookingView.getByRole('button', { name: 'Restar un comensal' });
-    await page.keyboard.press('Tab');
+    const ingredientsToggle = cookingView.locator('[data-test="cooking-ingredients-toggle"]');
+    const completion = cookingView.locator('[data-test="cooking-completion-status"]');
+    await ingredientsToggle.click();
+    await expect(ingredientsToggle).toHaveAttribute('aria-pressed', 'true');
     await expect(decreaseServings).toBeDisabled();
-    await expect(servings).toBeFocused();
     await expect(servings).toHaveValue('1');
-    const firstStepCheckbox = cookingView.locator('[data-test="cooking-step-check-1"] input');
-    await firstStepCheckbox.focus();
-    await expect(
-      firstStepCheckbox.locator('xpath=following-sibling::span[@aria-hidden="true"]')
-    ).toHaveCSS('outline-style', 'solid');
     await expect(cookingView.locator('[data-test="recipe-cooking-step"]:visible')).toHaveCount(1);
     await expect(cookingView.locator('[data-test="recipe-step-photo"] img')).toHaveAttribute(
       'alt',
@@ -224,9 +221,6 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     await expectTextContrastAA(
       cookingView.locator('[data-test="cooking-timer-step-1"] [role="timer"] .timer__display')
     );
-    if (testInfo.project.name === 'mobile-chrome') {
-      await cookingView.getByRole('button', { name: 'Mostrar ingredientes' }).click();
-    }
     await cookingView.getByRole('button', { name: 'Añadir un comensal' }).click();
     await expect(servings).toHaveValue('2');
     await cookingView.getByRole('button', { name: 'Añadir un comensal' }).click();
@@ -248,9 +242,8 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     );
     await servings.fill('3');
     await servings.press('Tab');
-    if (testInfo.project.name === 'mobile-chrome') {
-      await cookingView.getByRole('button', { name: 'Ocultar ingredientes' }).click();
-    }
+    await ingredientsToggle.click();
+    await expect(ingredientsToggle).toHaveAttribute('aria-pressed', 'false');
     const start = new Date('2026-01-01T00:00:00.000Z');
     await page.clock.install({ time: start });
     await page.clock.pauseAt(start);
@@ -258,9 +251,9 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     await firstTimer.getByRole('button', { name: 'Iniciar' }).click();
     await page.clock.runFor(1_000);
     await expect(firstTimer).toContainText('00:59');
-    await cookingView.locator('[data-test="cooking-step-check-1"]').getByText('Paso listo').click();
-    await expect(firstStepCheckbox).toBeChecked();
-    await cookingView.getByRole('button', { name: 'Siguiente paso' }).click();
+    await cookingView.locator('[data-test="cooking-thumb-done"]').click();
+    await page.clock.runFor(100);
+    await expect(completion).toHaveText('1 de 3 pasos completados');
     await expect(cookingView.locator('[data-test="cooking-step-progress"]')).toHaveText(
       'Paso 2 de 3'
     );
@@ -332,8 +325,9 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     await expect(cookingView.locator('[data-test="cooking-step-progress"]')).toHaveText(
       'Paso 2 de 3'
     );
-    await expect(cookingView.locator('[data-test="cooking-step-check-1"] input')).toBeChecked();
+    await expect(completion).toHaveText('1 de 3 pasos completados');
     await expect(cookingView.locator('[data-test="cooking-active-timers"]')).toContainText('00:57');
+    await ingredientsToggle.click();
     await expect(cookingView.getByRole('spinbutton', { name: 'Comensales' })).toHaveValue('3');
     mkdirSync(screenshotDir, { recursive: true });
     await page.screenshot({
@@ -349,7 +343,7 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     await expect(cookingView.locator('[data-test="cooking-step-progress"]')).toHaveText(
       'Paso 1 de 1'
     );
-    await expect(cookingView.locator('[data-test="cooking-step-check-1"] input')).not.toBeChecked();
+    await expect(completion).toHaveText('0 de 1 pasos completados');
     await expect(cookingView.locator('[data-test^="cooking-timer-step-"]')).toHaveCount(0);
     await expect(cookingView.locator('[data-test="cooking-active-timers"] button')).toHaveCount(0);
     await cookingView.getByRole('button', { name: 'Salir del modo cocina' }).click();
@@ -398,40 +392,34 @@ test('checklist y temporizadores siguen sincronizados al enfocar pasos en móvil
     await cookingView.getByRole('button', { name: 'Siguiente paso' }).click();
     await expect(progress).toHaveText('Paso 3 de 3');
 
-    const markDone = cookingView.locator('[data-test="cooking-step-check-3"]');
-    await markDone.click();
-    await expect(markDone.locator('input')).toBeChecked();
-    await expect(cookingView.locator('[data-test="cooking-completion-status"]')).toHaveText(
-      '1 de 3 pasos completados'
-    );
+    const completion = cookingView.locator('[data-test="cooking-completion-status"]');
+    await cookingView.locator('[data-test="cooking-thumb-done"]').click();
+    await expect(completion).toHaveText('1 de 3 pasos completados');
 
     const timerFocusButton = cookingView
       .locator('[data-test="cooking-active-timers"]')
       .getByRole('button', { name: /Ir al temporizador del paso 2/ });
-    await timerFocusButton.evaluate((button) => button.scrollIntoView({ block: 'start' }));
+    await cookingView.locator('[data-test="cooking-active-timer-pill"]').click();
     await timerFocusButton.click();
     await expect(progress).toHaveText('Paso 2 de 3');
-    await expect(markDone.locator('input')).toBeChecked();
+    await expect(completion).toHaveText('1 de 3 pasos completados');
     await secondTimer.getByRole('button', { name: 'Pausar' }).click();
+    const pauseDialog = page.getByRole('dialog', { name: '¿Pausar «Temporizador del paso 2»?' });
+    await expect(pauseDialog).toBeVisible();
+    await pauseDialog.getByRole('button', { name: 'Pausar' }).click();
     await expectTextContrastAA(secondTimer.locator('.timer__display'));
     await secondTimer.getByRole('button', { name: 'Reanudar' }).click();
     await expect(cookingView.locator('[data-test="cooking-active-timers"]')).toContainText('02:00');
 
     await cookingView.getByRole('button', { name: 'Siguiente paso' }).click();
     await expect(progress).toHaveText('Paso 3 de 3');
-    await expect(markDone.locator('input')).toBeChecked();
+    await expect(completion).toHaveText('1 de 3 pasos completados');
     await page.clock.fastForward(61_000);
-    await expect(cookingView.locator('[data-test="cooking-timer-notice"]')).toHaveText(
-      'El temporizador del paso 1 ha terminado'
-    );
-    await expect(cookingView.locator('[data-test="cooking-timer-notice"]')).toHaveAttribute(
-      'role',
-      'status'
-    );
-    await expect(cookingView.locator('[data-test="cooking-timer-notice"]')).toHaveAttribute(
-      'aria-live',
-      'polite'
-    );
+    const timerAlert = page.getByRole('status').filter({
+      hasText: 'Ha terminado Temporizador del paso 1.'
+    });
+    await expect(timerAlert).toBeVisible();
+    await expect(timerAlert).toHaveAttribute('aria-live', 'polite');
     await expectTextContrastAA(
       cookingView.locator('[data-test="cooking-timer-step-1"] [role="timer"] .timer__display')
     );
@@ -498,7 +486,8 @@ test('los pasos sin temporizador ni temperatura no reservan huecos vacíos', asy
     );
     await expect(cookingView.locator('.recipe-cooking__temperature')).toHaveCount(0);
     await expect(cookingView.locator('[data-test="cooking-timer-step-3"]')).toHaveCount(0);
-    await expect(cookingView.locator('.recipe-cooking__ingredients')).toBeVisible();
+    await cookingView.locator('[data-test="cooking-ingredients-toggle"]').click();
+    await expect(cookingView.locator('[data-test="cooking-ingredients"]')).toBeVisible();
   } finally {
     await deleteSyntheticRecipe(page, recipe);
   }

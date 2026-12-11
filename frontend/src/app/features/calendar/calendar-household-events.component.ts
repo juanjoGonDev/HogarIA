@@ -51,7 +51,12 @@ import {
         @if (!dense && event.authorName) {
           <!-- «De quien es esta suelta» se respondia con dos letras sueltas; ahora es el mismo
                icono que en la lista de la compra y en la auditoria. -->
-          <app-avatar class="cal-evt__who" [name]="event.authorName" [src]="event.authorAvatar ?? undefined" size="xs" />
+          <app-avatar
+            class="cal-evt__who"
+            [name]="event.authorName"
+            [src]="event.authorAvatar ?? undefined"
+            size="xs"
+          />
         }
       </button>
     }
@@ -143,7 +148,6 @@ import {
 export class CalendarHouseholdEventsComponent {
   private readonly i18n = inject(I18nService);
 
-
   @Input() events: HouseholdEvent[] = [];
   @Input() dense = false;
   /**
@@ -152,7 +156,7 @@ export class CalendarHouseholdEventsComponent {
    * aspectos del mismo componente, un solo template —lo que se duplica es el CSS, que es lo
    * que puede cambiar sin que se olvide de hacerlo en el otro sitio.
    */
-  @Input('appearance') @HostBinding('attr.appearance') appearance: 'cell' | 'agenda' = 'cell';
+  @Input() @HostBinding('attr.appearance') appearance: 'cell' | 'agenda' = 'cell';
   @Output() edit = new EventEmitter<HouseholdEvent>();
 
   metaOf(event: HouseholdEvent) {
@@ -169,8 +173,9 @@ export class CalendarHouseholdEventsComponent {
       event.recurrence && event.recurrence !== 'none'
         ? this.i18n.t(HOUSEHOLD_RECURRENCE_META[event.recurrence].labelKey)
         : '';
-    const quien = event.authorName ? this.i18n.t('calendar.de_persona', { name: event.authorName }) : '';
+    const quien = event.authorName
+      ? this.i18n.t('calendar.de_persona', { name: event.authorName })
+      : '';
     return [event.title, eventTimeLabel(event), repetir, quien].filter(Boolean).join(' · ');
   }
-
 }

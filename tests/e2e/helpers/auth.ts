@@ -4,6 +4,7 @@ import { test as base } from '@playwright/test';
 import { dataSeed, seededEmail } from './seed';
 
 const TEST_PASSWORD = 'Test1234';
+const AUTH_TOKEN_KEY = 'hogar:v1:auth_token';
 
 /**
  * Cada prueba registra su propio usuario para no pisarse entre si. El correo
@@ -87,6 +88,37 @@ export async function skipOnboarding(page: Page): Promise<void> {
 
   await page.getByRole('button', { name: /Saltar por ahora/i }).click();
   await page.waitForURL(/.*dashboard/, { timeout: 45000 });
+}
+
+/** Inicia sesión en una cuenta sintética con la contraseña común centralizada. */
+export async function loginUser(page: Page, email: string): Promise<void> {
+  await page.goto('/auth/login');
+  await page.locator('input#email').waitFor({ state: 'visible', timeout: 15000 });
+
+  const pending = page
+    .waitForResponse((response) => response.url().includes('/api/auth/login'), {
+      timeout: 20000
+    })
+    .catch(() => null);
+  await page.fill('input#email', email);
+  await page.fill('input#password', TEST_PASSWORD);
+  await page.locator('button[type="submit"]').click();
+
+  const response = await pending;
+  if (!response?.ok()) {
+    throw new Error(
+      `El inicio de sesión sintético falló (HTTP ${response?.status() ?? 'sin respuesta'}).`
+    );
+  }
+  await page.waitForURL(/.*(dashboard|onboarding|household)/, { timeout: 45000 });
+  await skipOnboarding(page);
+}
+
+/** Reads the authenticated API bearer for same-origin E2E API calls. */
+export async function readAccessToken(page: Page): Promise<string> {
+  const token = await page.evaluate((key) => localStorage.getItem(key), AUTH_TOKEN_KEY);
+  if (!token) throw new Error('Synthetic E2E login did not create an access token.');
+  return token;
 }
 
 /** Registra un usuario nuevo y espera su setup obligatorio sin saltarlo. */

@@ -358,8 +358,9 @@ describe('productKeyOf (la clave con la que se enlaza un producto)', () => {
         'list_event.alguien': 'Alguien'
       };
       let texto = plantillas[key] ?? key;
-      for (const [nombre, valor] of Object.entries(params ?? {}))
+      for (const [nombre, valor] of Object.entries(params ?? {})) {
         texto = texto.split(`{${nombre}}`).join(valor);
+      }
       return texto.replace(/\s{2,}/g, ' ').trim();
     };
 

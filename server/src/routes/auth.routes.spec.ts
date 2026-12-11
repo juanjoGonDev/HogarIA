@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/app.config.js';
+import { demoTodayInMadrid } from '../../../scripts/demo-meal-plan-seed.mjs';
 
 /**
  * La cuenta de la persona: su nombre, su foto y su contrasena. Era el hueco que la app tenia —el
@@ -37,7 +38,10 @@ function withAuth(token: string, init: RequestInit = {}): RequestInit {
   };
 }
 
-async function seedTestHousehold(userId: string): Promise<void> {
+async function seedTestHousehold(
+  userId: string,
+  householdName = 'Hogar sintético de auth'
+): Promise<void> {
   // These tests exercise account/profile routes after onboarding. The real app now gates every
   // other API until the person creates or joins a household; that gate has separate integration
   // coverage in household-required.middleware.spec.ts. Seed membership as fixture data here so
@@ -46,7 +50,7 @@ async function seedTestHousehold(userId: string): Promise<void> {
   const householdId = `auth-spec-home-${userId}`;
   db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
     householdId,
-    'Hogar sintético de auth',
+    householdName,
     `AUTH-${userId}`
   );
   db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(householdId, userId);
@@ -56,8 +60,10 @@ async function seedTestHousehold(userId: string): Promise<void> {
   ).run(`auth-spec-membership-${userId}`, householdId, userId);
 }
 
-async function register(name: string): Promise<{ token: string; email: string; userId: string }> {
-  const email = `${name.toLowerCase().replace(/[^a-z]/g, '')}-${Math.random().toString(36).slice(2, 8)}@hogaria.test`;
+async function register(
+  name: string,
+  email = `${name.toLowerCase().replace(/[^a-z]/g, '')}-${Math.random().toString(36).slice(2, 8)}@hogaria.test`
+): Promise<{ token: string; email: string; userId: string }> {
   const response = await app.request('/api/auth/register', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -321,6 +327,187 @@ describe('la cuenta de la persona', () => {
     expect((await app.request('/api/uploads/avatars/no-existe.png')).status).toBe(404);
     // Un directorio que la app no sirve, aunque el fichero existiera.
     expect((await app.request('/api/uploads/secrets/x.png')).status).toBe(404);
+  });
+});
+
+describe('acceso de perfiles demo', () => {
+  const withDemoProfileTestAccess = async <T>(run: () => Promise<T>): Promise<T> => {
+    const previous = process.env.HOGARIA_DEMO_PROFILE_TEST;
+    process.env.HOGARIA_DEMO_PROFILE_TEST = '1';
+    try {
+      return await run();
+    } finally {
+      if (previous === undefined) delete process.env.HOGARIA_DEMO_PROFILE_TEST;
+      else process.env.HOGARIA_DEMO_PROFILE_TEST = previous;
+    }
+  };
+
+  it('oculta el listado sin la marca explícita de test/demo', async () => {
+    const previous = process.env.HOGARIA_DEMO_PROFILE_TEST;
+    delete process.env.HOGARIA_DEMO_PROFILE_TEST;
+    try {
+      const response = await app.request('/api/auth/demo/profiles');
+      expect(response.status).toBe(404);
+    } finally {
+      if (previous !== undefined) process.env.HOGARIA_DEMO_PROFILE_TEST = previous;
+    }
+  });
+
+  it('lista características guardadas y excluye cuentas ajenas y credenciales', async () => {
+    const suffix = Math.random().toString(36).slice(2, 9);
+    const demo = await register(`Demo ${suffix}`, `ai-${suffix}@hogaria.test`);
+    const regular = await register(`Normal ${suffix}`);
+    const updated = await app.request(
+      '/api/auth/taste',
+      withAuth(demo.token, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          cookingLevel: 'none',
+          modules: ['meals', 'shopping'],
+          taste: {
+            goals: ['variety'],
+            allergies: ['cacahuete'],
+            likes: ['arroz'],
+            dislikes: ['cilantro'],
+            notes: 'Dieta vegetariana; picante bajo; ración pequeña.'
+          }
+        })
+      })
+    );
+    expect(updated.status).toBe(200);
+
+    const response = await withDemoProfileTestAccess(async () =>
+      app.request('/api/auth/demo/profiles')
+    );
+    const payload = await json(response);
+    const listed = payload.data.profiles.find(
+      (profile: { id: string }) => profile.id === demo.userId
+    );
+
+    expect(response.status).toBe(200);
+    expect(listed).toMatchObject({
+      id: demo.userId,
+      name: `Demo ${suffix}`,
+      householdName: 'Hogar sintético de auth',
+      householdSize: 1,
+      role: 'admin',
+      cookingLevel: 'none',
+      modules: ['meals', 'shopping'],
+      goals: ['variety'],
+      allergies: ['cacahuete'],
+      likes: ['arroz'],
+      dislikes: ['cilantro'],
+      notes: 'Dieta vegetariana; picante bajo; ración pequeña.'
+    });
+    expect(
+      payload.data.profiles.some((profile: { id: string }) => profile.id === regular.userId)
+    ).toBe(false);
+    expect(JSON.stringify(payload)).not.toMatch(
+      /password_hash|refreshToken|accessToken|@hogaria\.test/i
+    );
+  });
+
+  it('resume la planificación guardada desde hoy solo para perfiles con comidas activas', async () => {
+    const suffix = Math.random().toString(36).slice(2, 9);
+    const planned = await register(`Planifica ${suffix}`, `ai-plan-${suffix}@hogaria.test`);
+    const empty = await register(`Sin plan ${suffix}`, `ai-empty-${suffix}@hogaria.test`);
+    const inactive = await register(`Inactivo ${suffix}`, `ai-off-${suffix}@hogaria.test`);
+    const db = (await import('../config/database.js')).getDatabase();
+    const addDays = (date: string, days: number): string =>
+      new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const today = demoTodayInMadrid();
+
+    for (const [user, modules] of [
+      [planned, ['meals']],
+      [empty, ['meals', 'pantry']],
+      [inactive, ['pantry']]
+    ] as const) {
+      const patched = await app.request(
+        '/api/auth/taste',
+        withAuth(user.token, {
+          method: 'PATCH',
+          body: JSON.stringify({ cookingLevel: 'none', modules })
+        })
+      );
+      expect(patched.status).toBe(200);
+    }
+
+    const insertMeals = (userId: string, dates: Array<[string, string]>) => {
+      const householdId = `auth-spec-home-${userId}`;
+      const calendarId = `plan-cal-${userId}`;
+      db.prepare(
+        `INSERT INTO weekly_calendars (id, household_id, user_id, week_start, week_end, goals)
+         VALUES (?, ?, ?, ?, ?, '{}')`
+      ).run(calendarId, householdId, userId, addDays(today, -40), addDays(today, 40));
+      dates.forEach(([date, mealType], index) => {
+        db.prepare(
+          `INSERT INTO meals (id, calendar_id, date, meal_type, custom_meal, servings)
+           VALUES (?, ?, ?, ?, 'Plato', 1)`
+        ).run(`plan-meal-${userId}-${index}`, calendarId, date, mealType);
+      });
+    };
+    insertMeals(planned.userId, [
+      [addDays(today, -3), 'lunch'],
+      [addDays(today, 0), 'lunch'],
+      [addDays(today, 0), 'dinner'],
+      [addDays(today, 5), 'dinner'],
+      [addDays(today, 13), 'lunch']
+    ]);
+    insertMeals(inactive.userId, [[addDays(today, 1), 'lunch']]);
+
+    const response = await withDemoProfileTestAccess(async () =>
+      app.request('/api/auth/demo/profiles')
+    );
+    const profiles = (await json(response)).data.profiles as Array<{
+      id: string;
+      planning: unknown;
+    }>;
+    const planningOf = (userId: string) => profiles.find(({ id }) => id === userId)?.planning;
+
+    expect(planningOf(planned.userId)).toEqual({
+      active: true,
+      from: today,
+      to: addDays(today, 13),
+      days: 3
+    });
+    expect(planningOf(empty.userId)).toEqual({ active: true, from: null, to: null, days: 0 });
+    expect(planningOf(inactive.userId)).toEqual({ active: false, from: null, to: null, days: 0 });
+  });
+
+  it('cambia sesión con un perfil sintético, pero nunca admite una cuenta normal', async () => {
+    const suffix = Math.random().toString(36).slice(2, 9);
+    const demo = await register(`Demo login ${suffix}`, `ai-${suffix}@hogaria.test`);
+    const regular = await register(`Regular login ${suffix}`);
+
+    const result = await withDemoProfileTestAccess(async () => {
+      const loginResponse = await app.request(
+        `/api/auth/demo/profiles/${encodeURIComponent(demo.userId)}/login`,
+        { method: 'POST' }
+      );
+      const loginPayload = await json(loginResponse);
+      const profileResponse = await app.request(
+        '/api/auth/profile',
+        withAuth(loginPayload.data.token)
+      );
+      const denied = await app.request(
+        `/api/auth/demo/profiles/${encodeURIComponent(regular.userId)}/login`,
+        { method: 'POST' }
+      );
+      const missing = await app.request('/api/auth/demo/profiles/not-a-demo-user/login', {
+        method: 'POST'
+      });
+      return { loginResponse, loginPayload, profileResponse, denied, missing };
+    });
+    const profilePayload = await json(result.profileResponse);
+
+    expect(result.loginResponse.status).toBe(200);
+    expect(result.loginPayload.data.user.id).toBe(demo.userId);
+    expect(result.loginPayload.data.token).toBeTruthy();
+    expect(result.loginPayload.data.refreshToken).toBeTruthy();
+    expect(result.denied.status).toBe(404);
+    expect(result.missing.status).toBe(404);
+    expect(profilePayload.data.id).toBe(demo.userId);
+    expect(JSON.stringify(result.loginPayload)).not.toMatch(/password_hash/i);
   });
 });
 

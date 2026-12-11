@@ -26,12 +26,13 @@ export interface DayPlan {
 export interface Meal {
   id: string;
   type: MealType;
-  recipeId?: string;
+  recipeId?: string | null;
   recipeName?: string;
-  customMeal?: string;
-  time?: string;
+  customMeal?: string | null;
+  time?: string | null;
   servings: number;
-  notes?: string;
+  notes?: string | null;
+  recipeSnapshot?: Record<string, unknown> | null;
   completed: boolean;
   completedAt?: Date;
 }
@@ -186,6 +187,8 @@ export interface CalendarMeal {
   participantIds?: string[];
   /** Derived client-side permission for the currently active member; never persisted. */
   canRecordConsumption?: boolean;
+  /** Redacted snapshot for explicitly shared recipe meals; ordinary meals resolve via recipeId. */
+  recipeSnapshot?: Record<string, unknown> | null;
 }
 
 /** Household checklist task projected read-only into the existing calendar range. */
