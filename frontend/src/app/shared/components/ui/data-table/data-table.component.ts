@@ -1471,8 +1471,9 @@ export class DataTableComponent implements AfterContentInit, OnInit {
     const filtros = this.filtros();
     for (const col of columnas) {
       const f = filtros[col.clave];
-      if (f && filtroActivo(f))
+      if (f && filtroActivo(f)) {
         activos.push({ columna: col.clave, tipo: this.tipoDe(col), filtro: f });
+      }
     }
     const filtradas = pasarFiltros(this.filas(), activos, this.leedor, hoyLocal());
     return ordenar(filtradas, this.orden(), this.leedor, (clave) => {
@@ -1559,9 +1560,9 @@ export class DataTableComponent implements AfterContentInit, OnInit {
     const tiene = base.includes(valor);
     const nuevos = tiene ? base.filter((v) => v !== valor) : [...base, valor];
     // Volver a marcarlo todo DESACTIVA el filtro (es lo que el embudo pintaba: sin punto = sin filtro).
-    if (nuevos.length === todos.length)
+    if (nuevos.length === todos.length) {
       this.escribirFiltro(col.clave, { tipo: 'valores', activos: null });
-    else this.escribirFiltro(col.clave, { tipo: 'valores', activos: nuevos });
+    } else this.escribirFiltro(col.clave, { tipo: 'valores', activos: nuevos });
   }
   protected marcarTodos(col: DataTableColumna): void {
     this.escribirFiltro(col.clave, { tipo: 'valores', activos: null });
@@ -1787,8 +1788,9 @@ export class DataTableComponent implements AfterContentInit, OnInit {
       evento.key !== ' ' &&
       evento.key !== 'Spacebar' &&
       evento.key !== 'Enter'
-    )
+    ) {
       return;
+    }
     this.gestoShift = evento.shiftKey;
   }
 

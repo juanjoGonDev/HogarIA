@@ -211,7 +211,7 @@ describe('InputComponent', () => {
       i18n.setLang('es');
       fixture.detectChanges();
 
-      let toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.input__toggle');
+      const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.input__toggle');
       expect(toggle.getAttribute('aria-label')).toBe('Mostrar contraseña');
       expect(toggle.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 

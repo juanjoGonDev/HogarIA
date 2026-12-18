@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import { nanoid } from 'nanoid';
 import { config } from '../config/app.config.js';
 import { getDatabase } from '../config/database.js';
+import { isDemoProfileAccessEnabled } from '../config/demo-mode.js';
+import { demoTodayInMadrid, isDemoPlanningActive } from '../config/demo-planning.js';
 import { readForm } from '../utils/form-body.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
 import {
@@ -23,6 +25,92 @@ import { readTasteResponse, saveTasteProfile, updateTasteSchema } from '../utils
 
 const authRoutes = new Hono<AppEnv>();
 
+interface DemoProfileRow {
+  id: string;
+  name: string;
+  household_name: string | null;
+  role: string | null;
+  household_size: number;
+}
+
+interface DemoPlanningRow {
+  user_id: string;
+  first_date: string;
+  last_date: string;
+  days: number;
+}
+
+/** Personal planned days from today on, per user, in one grouped query. */
+function readDemoPlanningByUser(
+  db: ReturnType<typeof getDatabase>,
+  userIds: string[]
+): Map<string, DemoPlanningRow> {
+  if (userIds.length === 0) return new Map();
+  const rows = db
+    .prepare(
+      `SELECT wc.user_id, MIN(m.date) AS first_date, MAX(m.date) AS last_date,
+         COUNT(DISTINCT m.date) AS days
+       FROM meals m
+       JOIN weekly_calendars wc ON wc.id = m.calendar_id
+       JOIN users u ON u.id = wc.user_id AND wc.household_id IS u.household_id
+       WHERE m.date >= ? AND m.source_proposal_id IS NULL
+         AND wc.user_id IN (${userIds.map(() => '?').join(', ')})
+       GROUP BY wc.user_id`
+    )
+    .all(demoTodayInMadrid(), ...userIds) as DemoPlanningRow[];
+  return new Map(rows.map((row) => [row.user_id, row]));
+}
+
+function listDemoProfiles() {
+  const db = getDatabase();
+  const rows = db
+    .prepare(
+      `SELECT u.id, u.name, h.name AS household_name, hm.role,
+         COALESCE((
+           SELECT COUNT(*) FROM household_members active
+           WHERE active.household_id = h.id AND active.is_active = 1
+         ), 0) AS household_size
+       FROM users u
+       LEFT JOIN households h ON h.id = u.household_id
+       LEFT JOIN household_members hm
+         ON hm.user_id = u.id AND hm.household_id = h.id AND hm.is_active = 1
+       WHERE u.email LIKE 'ai-%@hogaria.test'
+       ORDER BY COALESCE(h.name, ''), u.name, u.id`
+    )
+    .all() as DemoProfileRow[];
+
+  const planningByUser = readDemoPlanningByUser(
+    db,
+    rows.map(({ id }) => id)
+  );
+
+  return rows.map((row) => {
+    const profile = readTasteResponse(db, row.id);
+    const active = isDemoPlanningActive(profile.profile.modules);
+    const planning = active ? planningByUser.get(row.id) : undefined;
+    return {
+      id: row.id,
+      name: row.name,
+      householdName: row.household_name,
+      householdSize: row.household_size,
+      role: row.role,
+      cookingLevel: profile.profile.cookingLevel,
+      modules: profile.profile.modules,
+      planning: {
+        active,
+        from: planning?.first_date ?? null,
+        to: planning?.last_date ?? null,
+        days: planning?.days ?? 0
+      },
+      goals: profile.taste.goals,
+      allergies: profile.taste.allergies,
+      likes: profile.taste.likes,
+      dislikes: profile.taste.dislikes,
+      notes: profile.taste.notes
+    };
+  });
+}
+
 // Helper to generate tokens
 function generateTokens(userId: string, email: string) {
   // Cast explícito: los tipos de jsonwebtoken exigen `number | StringValue`,
@@ -40,7 +128,7 @@ function generateTokens(userId: string, email: string) {
 
 // Helper to get user without password and convert snake_case DB columns to camelCase
 function sanitizeUser(raw: any) {
-  const { password_hash, ...u } = raw;
+  const { password_hash: _passwordHash, ...u } = raw;
   return {
     id: u.id,
     email: u.email,
@@ -116,6 +204,38 @@ authRoutes.post('/register', async (c) => {
     },
     201
   );
+});
+
+// GET /api/auth/demo/profiles — solo durante la ejecución demo y nunca en producción.
+authRoutes.get('/demo/profiles', async (c) => {
+  if (!isDemoProfileAccessEnabled()) {
+    return c.json({ success: false, message: 'Demo profiles are not available' }, 404);
+  }
+
+  return c.json({ success: true, data: { profiles: listDemoProfiles() } });
+});
+
+// POST /api/auth/demo/profiles/:profileId/login — inicia/cambia a una cuenta sintética.
+authRoutes.post('/demo/profiles/:profileId/login', async (c) => {
+  if (!isDemoProfileAccessEnabled()) {
+    return c.json({ success: false, message: 'Demo profiles are not available' }, 404);
+  }
+
+  const profileId = c.req.param('profileId');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(profileId)) {
+    return c.json({ success: false, message: 'Demo profile not found' }, 404);
+  }
+
+  const db = getDatabase();
+  const user = db
+    .prepare("SELECT * FROM users WHERE id = ? AND email LIKE 'ai-%@hogaria.test'")
+    .get(profileId) as any;
+  if (!user) return c.json({ success: false, message: 'Demo profile not found' }, 404);
+
+  return c.json({
+    success: true,
+    data: { user: sanitizeUser(user), ...generateTokens(user.id, user.email) }
+  });
 });
 
 // POST /api/auth/login

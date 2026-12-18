@@ -12,7 +12,6 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
 import { ChipSelectComponent } from '../../shared/components/ui/chip-select/chip-select.component';
 import { HomeProfilePickerComponent } from '../../shared/components/ui/home-profile-picker/home-profile-picker.component';
 import {
-  COOKING_LEVEL_LABEL_KEYS,
   cookingLevelWord,
   DEFAULT_HOME_PROFILE,
   HomeProfile,

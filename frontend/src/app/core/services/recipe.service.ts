@@ -94,8 +94,7 @@ export class RecipeService {
     const cached = this.stepPhotoSearchRequests.get(scene);
     if (cached) return cached;
 
-    let request$: Observable<RecipeStepPhoto | null>;
-    request$ = this.http
+    const request$: Observable<RecipeStepPhoto | null> = this.http
       .get<{ data: RecipeStepPhoto | null }>(`${this.apiUrl}/step-photos`, {
         params: { scene }
       })
@@ -122,8 +121,7 @@ export class RecipeService {
     const cached = this.stepVideoSearchRequests.get(scene);
     if (cached) return cached;
 
-    let request$: Observable<RecipeStepVideoCandidate[]>;
-    request$ = this.http
+    const request$: Observable<RecipeStepVideoCandidate[]> = this.http
       .get<{ data?: RecipeStepVideoCandidate[] }>(`${this.apiUrl}/step-videos/search`, {
         params: { scene },
         context: new HttpContext().set(SILENT_TOAST, true)
@@ -182,8 +180,7 @@ export class RecipeService {
     const cached = this.stepPhotoImageRequests.get(id);
     if (cached) return cached;
 
-    let request$: Observable<string>;
-    request$ = this.http
+    const request$: Observable<string> = this.http
       .get(`${this.apiUrl}/step-photos/${encodeURIComponent(id)}/image`, {
         responseType: 'blob'
       })

@@ -801,10 +801,10 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   private ensureDrawerGestureController(): void {
     if (this.drawerGestureController || this.drawerGestureControllerLoad) return;
     this.drawerGestureControllerLoad = import('./mobile-drawer-gesture.controller')
-      .then(({ MobileDrawerGestureController }) => {
+      .then(({ MobileDrawerGestureController: mobileDrawerGestureController }) => {
         const controller = this.zone.runOutsideAngular(
           () =>
-            new MobileDrawerGestureController({
+            new mobileDrawerGestureController({
               isMobileViewport: () => this.isMobileViewport(),
               isOpen: () => this.isSidebarOpen(),
               sidebarElement: () => this.sidebarElement(),

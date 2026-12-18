@@ -6,6 +6,79 @@ import { createHousehold, registerAndGoto } from './helpers/auth';
 
 type ProviderRequest = ResponsesRequest;
 
+test('los indicadores de pasos caben en móvil sin recorte horizontal', async ({ page }) => {
+  await registerAndGoto(page, '/calendar', 'Indicadores responsive');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /Planificar IA/ }).click();
+  const steps = page.locator('[data-test="weekly-planning-page"] .planning-steps li');
+  await expect(steps).toHaveCount(3);
+  const tabs = page.getByRole('tab');
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await tabs.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel')).toHaveAttribute('id', 'planning-panel-list');
+  await tabs.nth(0).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tabpanel')).toHaveAttribute('id', 'planning-panel-create');
+
+  const overflows: Array<{
+    viewport: string;
+    label: string;
+    labelRight: number;
+    itemRight: number;
+    fontSize: string;
+    direction: string;
+  }> = [];
+  const viewports = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 568, height: 320 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 }
+  ];
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    overflows.push(
+      ...(await steps.evaluateAll((items) =>
+        items.map((item) => {
+          const itemBounds = item.getBoundingClientRect();
+          const element = item.children[1] as HTMLElement;
+          const label = element.getBoundingClientRect();
+          return {
+            viewport: `${window.innerWidth}×${window.innerHeight}`,
+            label: element.textContent?.trim() ?? '',
+            labelRight: label.right,
+            itemRight: itemBounds.right,
+            fontSize: getComputedStyle(element).fontSize,
+            direction: getComputedStyle(item).flexDirection
+          };
+        })
+      ))
+    );
+    const plannerBounds = await page
+      .locator('[data-test="weekly-planning-page"]')
+      .evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          left: bounds.left,
+          right: bounds.right,
+          clientWidth: element.clientWidth,
+          scrollWidth: element.scrollWidth,
+          viewportWidth: window.innerWidth
+        };
+      });
+    expect(
+      plannerBounds.scrollWidth,
+      `contenido horizontal del planificador a ${viewport.width}×${viewport.height}`
+    ).toBeLessThanOrEqual(plannerBounds.clientWidth + 1);
+    expect(plannerBounds.left).toBeGreaterThanOrEqual(-1);
+    expect(plannerBounds.right).toBeLessThanOrEqual(plannerBounds.viewportWidth + 1);
+  }
+
+  expect(overflows.filter((item) => item.labelRight > item.itemRight + 1)).toEqual([]);
+});
+
 test('la planificación semanal reintenta tras error y no duplica comidas', async ({ page }) => {
   const expectedStart = '2026-10-19';
   const expectedEnd = '2026-10-25';
@@ -99,20 +172,19 @@ test('la planificación semanal reintenta tras error y no duplica comidas', asyn
     });
     expect(configResponse.status(), await configResponse.text()).toBe(201);
 
-    await page.goto(`/calendar?view=week&date=2026-10-21`);
-    await expect(page.locator('h1.calendar__title')).toBeVisible();
-
     const openAndPreparePlan = async () => {
+      await page.goto(`/calendar?view=week&date=2026-10-21`);
+      await expect(page.locator('h1.calendar__title')).toBeVisible();
       await page.getByRole('button', { name: /Planificar IA/ }).click();
-      const dialog = page.getByRole('dialog', { name: 'Planificar con IA' });
-      await expect(dialog).toBeVisible();
+      const planner = page.locator('[data-test="weekly-planning-page"]');
+      await expect(planner).toBeVisible();
 
       for (const meal of ['breakfast', 'snack', 'dinner']) {
-        const checkbox = dialog.locator(`[data-test="gen-meal-${meal}"] button[role="checkbox"]`);
-        if ((await checkbox.getAttribute('aria-checked')) === 'true') await checkbox.click();
+        const checkbox = planner.locator(`[data-test="planning-meal-${meal}"]`);
+        if (await checkbox.isChecked()) await checkbox.uncheck();
       }
-      const lunch = dialog.locator('[data-test="gen-meal-lunch"] button[role="checkbox"]');
-      if ((await lunch.getAttribute('aria-checked')) !== 'true') await lunch.click();
+      const lunch = planner.locator('[data-test="planning-meal-lunch"]');
+      if (!(await lunch.isChecked())) await lunch.check();
 
       for (const goal of [
         'balanced',
@@ -123,23 +195,27 @@ test('la planificación semanal reintenta tras error y no duplica comidas', asyn
         'variety',
         'custom'
       ]) {
-        const button = dialog.locator(`[data-test="generate-goal-${goal}"]`);
+        const button = planner.locator(`[data-test="planning-goal-${goal}"]`);
         const shouldSelect = ['weight-loss', 'custom'].includes(goal);
         if ((await button.getAttribute('aria-pressed')) !== String(shouldSelect)) {
           await button.click();
         }
       }
-      await dialog.locator('#gen-custom').fill('Preferencia sintética: cenas sencillas.');
-      return { dialog, submit: dialog.locator('button.cal-btn--primary') };
+      await planner
+        .locator('[name="planningGoalFeedback"]')
+        .fill('Preferencia sintética: cenas sencillas.');
+      return { planner, submit: planner.getByTestId('planning-generate') };
     };
 
     const first = await openAndPreparePlan();
     const firstRequest = page.waitForRequest(
-      (request) => request.url().includes('/api/ai/plan-week') && request.method() === 'POST'
+      (request) =>
+        request.url().includes('/api/ai/plan-week/preview') && request.method() === 'POST'
     );
     const firstResponse = page.waitForResponse(
       (response) =>
-        response.url().includes('/api/ai/plan-week') && response.request().method() === 'POST'
+        response.url().includes('/api/ai/plan-week/preview') &&
+        response.request().method() === 'POST'
     );
     await first.submit.click();
 
@@ -165,8 +241,8 @@ test('la planificación semanal reintenta tras error y no duplica comidas', asyn
     await expect(first.submit).toHaveAttribute('aria-busy', 'true');
     const failed = await firstResponse;
     expect(failed.ok()).toBe(false);
-    await expect(page.getByText('No se pudo generar el plan')).toBeVisible();
-    await expect(first.dialog).toBeVisible();
+    await expect(page.getByText('No se pudo generar una propuesta')).toBeVisible();
+    await expect(first.planner.locator('[data-test="planning-step-setup"]')).toBeVisible();
     await expect(first.submit).toBeEnabled();
     expect(providerRequests).toHaveLength(1);
 
@@ -177,20 +253,36 @@ test('la planificación semanal reintenta tras error y no duplica comidas', asyn
     expect(failedRange.data.meals).toHaveLength(0);
 
     const retryRequest = page.waitForRequest(
-      (request) => request.url().includes('/api/ai/plan-week') && request.method() === 'POST'
+      (request) =>
+        request.url().includes('/api/ai/plan-week/preview') && request.method() === 'POST'
     );
     const retryResponse = page.waitForResponse(
       (response) =>
-        response.url().includes('/api/ai/plan-week') && response.request().method() === 'POST'
+        response.url().includes('/api/ai/plan-week/preview') &&
+        response.request().method() === 'POST'
     );
     await first.submit.click();
     const retryPayload = await retryResponse;
     expect(retryPayload.status()).toBe(200);
     await retryRequest;
     const retryResult = (await retryPayload.json()) as {
-      data: { saved: { created: number; skipped: number } };
+      data: { days: Array<{ meals: { lunch: { name: string } } }> };
     };
-    expect(retryResult.data.saved).toMatchObject({ created: 1, skipped: 0 });
+    expect(retryResult.data.days[0]?.meals.lunch?.name).toBe('Comida sintética sin duplicados');
+    await expect(first.planner.locator('[data-test="planning-step-review"]')).toBeVisible();
+    await first.planner.getByRole('button', { name: 'Continuar' }).click();
+    const applyResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/calendar/weekly-plans/apply' &&
+        response.request().method() === 'POST'
+    );
+    await page.getByTestId('planning-apply').click();
+    const applied = await applyResponse;
+    expect(applied.status(), await applied.text()).toBe(200);
+    const appliedBody = (await applied.json()) as {
+      data: { created: number; skipped: number };
+    };
+    expect(appliedBody.data).toMatchObject({ created: 1, skipped: 0 });
     await expect(page.getByText('Plan guardado')).toBeVisible();
 
     const successfulProviderRequest = providerRequests[1];
@@ -227,15 +319,30 @@ test('la planificación semanal reintenta tras error y no duplica comidas', asyn
     const repeated = await openAndPreparePlan();
     const repeatedResponse = page.waitForResponse(
       (response) =>
-        response.url().includes('/api/ai/plan-week') && response.request().method() === 'POST'
+        response.url().includes('/api/ai/plan-week/preview') &&
+        response.request().method() === 'POST'
     );
     await repeated.submit.click();
     const repeatedPlan = await repeatedResponse;
     expect(repeatedPlan.status()).toBe(200);
     const repeatedResult = (await repeatedPlan.json()) as {
-      data: { saved: { created: number; skipped: number } };
+      data: { days: Array<{ meals: { lunch: { name: string } } }> };
     };
-    expect(repeatedResult.data.saved).toMatchObject({ created: 0, skipped: 1 });
+    expect(repeatedResult.data.days[0]?.meals.lunch?.name).toBe('Comida sintética sin duplicados');
+    await expect(repeated.planner.locator('[data-test="planning-step-review"]')).toBeVisible();
+    await repeated.planner.getByRole('button', { name: 'Continuar' }).click();
+    const repeatApplyResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/calendar/weekly-plans/apply' &&
+        response.request().method() === 'POST'
+    );
+    await page.getByTestId('planning-apply').click();
+    const repeatedApply = await repeatApplyResponse;
+    expect(repeatedApply.status(), await repeatedApply.text()).toBe(200);
+    const repeatedApplyBody = (await repeatedApply.json()) as {
+      data: { created: number; skipped: number };
+    };
+    expect(repeatedApplyBody.data).toMatchObject({ created: 0, skipped: 1 });
     expect(providerRequests).toHaveLength(3);
 
     const afterRepeat = await page.request.get(rangeUrl, { headers });

@@ -14,12 +14,7 @@ import {
 import { MealPlan, MealTimes, resolveMealPlan, resolveMealTimes } from '../meal-times';
 import { MealType } from '../../shared/models/calendar.model';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
-import {
-  DEFAULT_HOME_PROFILE,
-  HomeModule,
-  HomeProfile,
-  toHomeProfile
-} from '../../shared/models/home-profile';
+import { DEFAULT_HOME_PROFILE, HomeProfile, toHomeProfile } from '../../shared/models/home-profile';
 
 /**
  * Gustos, alergias y objetivo del comensal.

@@ -1,5 +1,3 @@
-import { Injectable } from '@angular/core';
-
 /**
  * Set de iconos de Hogaria (HOGARIA-SPEC §8f).
  *

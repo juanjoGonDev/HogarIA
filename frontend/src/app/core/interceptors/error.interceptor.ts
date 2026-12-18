@@ -71,8 +71,9 @@ function formatValidationMessage(body: unknown, status: number, i18n: I18nServic
 }
 
 function validationField(path: unknown): string {
-  if (Array.isArray(path))
+  if (Array.isArray(path)) {
     return path.filter((part) => typeof part === 'string' || typeof part === 'number').join('.');
+  }
   return typeof path === 'string' ? path.trim() : '';
 }
 
@@ -255,7 +256,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         // Server-side error
         if (validationMessage) {
           errorMessage = validationMessage;
-        } else
+        } else {
           switch (error.status) {
             case 400:
               errorMessage = error.error?.message || i18n.t('ui.solicitud_incorrecta');
@@ -289,6 +290,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
               errorMessage = i18n.t('ui.servicio_no_disponible');
               break;
           }
+        }
       }
 
       // Un 429 llega en tanda (cada peticion en vuelo lo recibe), y un toast por cada

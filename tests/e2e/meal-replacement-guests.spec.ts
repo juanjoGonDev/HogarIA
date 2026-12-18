@@ -90,50 +90,34 @@ test('sustituye una sola comida con restricciones efímeras de invitados tras re
     });
     expect(mealResponse.ok()).toBeTruthy();
     mealId = ((await mealResponse.json()) as { data: { id: string } }).data.id;
-    await page.reload();
-    const meal = page
-      .locator('[data-test="timeline-block-meal"]')
-      .filter({ hasText: 'Pasta original QA' });
-    await expect(meal).toHaveCount(1);
-    await meal.click();
-
-    const editor = page.locator('app-modal:has(#meal-custom)');
-    await editor.locator('.modal').evaluate(async (element) => {
-      await Promise.all(
-        element
-          .getAnimations({ subtree: true })
-          .map((animation) => animation.finished.catch(() => undefined))
-      );
-    });
-    const replacementToggle = editor.locator('[data-test="open-meal-replacement"]');
-    const toggleGeometry = await replacementToggle.boundingBox();
-    await replacementToggle.click();
-    const replacementRequest = editor.locator('[data-test="request-meal-replacement"]');
-    const requestGeometry = await replacementRequest.boundingBox();
-    const replacementWidth = await editor
-      .locator('[data-test="meal-replacement"]')
-      .evaluate((element) => element.getBoundingClientRect().width);
-    expect(toggleGeometry).not.toBeNull();
-    expect(requestGeometry).not.toBeNull();
-    expect(toggleGeometry!.width).toBeLessThan(replacementWidth - 24);
-    expect(
-      Math.abs(toggleGeometry!.height - requestGeometry!.height),
-      JSON.stringify({ toggleGeometry, requestGeometry })
-    ).toBeLessThanOrEqual(1);
-    const participants = editor.locator('[data-test="ai-participants"]');
+    await page.goto(`/calendar/planning/meals/${mealId}`);
+    const detail = page.locator('[data-test="planning-meal-detail"]');
+    await expect(detail.locator('h1')).toHaveText('Pasta original QA');
+    const replanButton = detail.getByRole('button', { name: 'Pedir una alternativa a la IA' });
+    const replanButtonGeometry = await replanButton.boundingBox();
+    expect(replanButtonGeometry).not.toBeNull();
+    await replanButton.click();
+    const replan = page.locator('[data-test="calendar-replan-modal"]');
+    await expect(replan).toBeVisible();
+    await expect(replan.locator('[data-test^="replan-meal-"]:checked')).toHaveCount(1);
+    const participants = replan.locator('[data-test="ai-participants"]');
     await expect(participants).toBeVisible();
     const safetyNote = participants.locator('[data-test="ai-participants-safety-note"]');
     await expect(safetyNote).toContainText('La app no puede garantizar');
     await safetyNote.scrollIntoViewIfNeeded();
     await expect(safetyNote).toBeInViewport({ ratio: 0.9 });
     await expectAiParticipantsSafetyNoteGeometry(safetyNote);
-    if (process.env.E2E_SCREENSHOT_DIR) {
-      mkdirSync(process.env.E2E_SCREENSHOT_DIR, { recursive: true });
+    if (testInfo.project.name === 'chromium' || testInfo.project.name === 'mobile-chrome') {
+      const screenshotDirectory = resolve(
+        process.env.E2E_SCREENSHOT_DIR ?? '.e2e-screenshots/weekly-planning'
+      );
+      mkdirSync(screenshotDirectory, { recursive: true });
       await page.screenshot({
         path: resolve(
-          process.env.E2E_SCREENSHOT_DIR,
-          `${testInfo.project.name}-meal-replacement-allergy-safety-note.png`
+          screenshotDirectory,
+          `${testInfo.project.name}-replan-allergy-safety-note.png`
         ),
+        fullPage: true,
         animations: 'disabled'
       });
     }
@@ -170,15 +154,26 @@ test('sustituye una sola comida con restricciones efímeras de invitados tras re
     await participants.locator('[data-test="ai-guest-1-allergies-option-gluten"]').click();
     await participants.locator('[data-test="ai-guest-1-diets-toggle"]').click();
     await participants.locator('[data-test="ai-guest-1-diets-option-vegana"]').click();
-    await editor.locator('[data-test="request-meal-replacement"]').click();
-    const candidate = editor.locator('[data-test="replacement-candidate"]');
+    const candidate = replan.locator('[data-test="replan-preview"]');
+    await replan.getByTestId('replan-generate').click();
     await expect(candidate).toContainText('Arroz de verduras QA');
     await expect(
       candidate.locator('text=Revisa la propuesta y las etiquetas del producto')
     ).toBeVisible();
 
     // Generar una propuesta no escribe nada; solo el botón de aplicación altera el slot seleccionado.
-    await expect(editor.locator('#meal-custom')).toHaveValue('Pasta original QA');
+    await expect(detail.locator('h1')).toHaveText('Pasta original QA');
+    const beforeApply = await page.request.get(
+      `/api/calendar/range?startDate=${dateOfToday()}&endDate=${dateOfToday()}`,
+      { headers }
+    );
+    expect(beforeApply.ok()).toBeTruthy();
+    const beforeApplyMeal = (
+      (await beforeApply.json()) as {
+        data: { meals: Array<{ id: string; custom_meal: string }> };
+      }
+    ).data.meals.find((item) => item.id === mealId);
+    expect(beforeApplyMeal?.custom_meal).toBe('Pasta original QA');
     const requestContent = JSON.stringify(providerRequests[0]?.input ?? {});
     expect(requestContent).toContain('cacahuete');
     expect(requestContent).toContain('huevo');
@@ -191,32 +186,14 @@ test('sustituye una sola comida con restricciones efímeras de invitados tras re
     expect(requestContent).not.toContain(activeMember!.id);
 
     if (testInfo.project.name === 'chromium' || testInfo.project.name === 'mobile-chrome') {
-      const directory = resolve('.e2e-screenshots/meal-replacement-shared-picker-20261006');
-      mkdirSync(directory, { recursive: true });
-      const secondGuestDiets = participants.locator('[data-test="ai-guest-1-diets-toggle"]');
-      if ((await secondGuestDiets.getAttribute('aria-expanded')) === 'true') {
-        await secondGuestDiets.click();
-      }
-      await participants.locator('[data-test="ai-guest-0-notes"]').fill('');
-      await participants.locator('[data-test="ai-guest-1-notes"]').fill('');
-      await editor.locator('.modal__body').evaluate((element) => {
-        element.scrollTop = 0;
-      });
-      const viewportWidth = await page.evaluate(() => window.innerWidth);
-      const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(documentWidth).toBeLessThanOrEqual(viewportWidth);
-      await page.screenshot({
-        path: resolve(directory, `${testInfo.project.name}.png`),
-        fullPage: false,
-        animations: 'disabled'
-      });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        await page.evaluate(() => window.innerWidth)
+      );
     }
 
-    await editor.locator('[data-test="apply-meal-replacement"]').click();
-    await expect(page.locator('.modal-overlay')).toHaveCount(0);
-    await expect(page.locator('[data-test="timeline-block-meal"]')).toContainText(
-      'Arroz de verduras QA'
-    );
+    await replan.getByTestId('replan-apply').click();
+    await expect(page).toHaveURL(new RegExp(`/calendar/planning/meals/${mealId}`));
+    await expect(detail.locator('h1')).toHaveText('Arroz de verduras QA');
     const persistedResponse = await page.request.get(
       `/api/calendar/range?startDate=${dateOfToday()}&endDate=${dateOfToday()}`,
       { headers }

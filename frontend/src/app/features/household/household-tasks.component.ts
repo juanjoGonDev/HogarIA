@@ -598,8 +598,9 @@ export class HouseholdTasksComponent implements OnChanges {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (snapshot) => {
-          if (generation !== this.planGeneration || requestedHouseholdId !== this.householdId)
+          if (generation !== this.planGeneration || requestedHouseholdId !== this.householdId) {
             return;
+          }
           this.plan.set(snapshot.plan);
           this.planVersion.set(snapshot.version);
           this.spaces.set(snapshot.plan?.floors.flatMap((floor) => floor.spaces) ?? []);
@@ -617,8 +618,9 @@ export class HouseholdTasksComponent implements OnChanges {
           this.loadingSpaces.set(false);
         },
         error: () => {
-          if (generation !== this.planGeneration || requestedHouseholdId !== this.householdId)
+          if (generation !== this.planGeneration || requestedHouseholdId !== this.householdId) {
             return;
+          }
           this.spaces.set([]);
           this.plan.set(null);
           this.planVersion.set(0);

@@ -37,7 +37,12 @@ export type TimerState = 'idle' | 'running' | 'paused' | 'finished';
           {{ (state === 'paused' ? 'ui.reanudar' : 'ui.iniciar') | t }}
         </app-button>
 
-        <app-button *ngIf="state === 'running'" variant="outline" size="sm" (onClick)="pause()">
+        <app-button
+          *ngIf="state === 'running'"
+          variant="outline"
+          size="sm"
+          (onClick)="requestPause()"
+        >
           {{ 'ui.pausar' | t }}
         </app-button>
 
@@ -64,6 +69,7 @@ export type TimerState = 'idle' | 'running' | 'paused' | 'finished';
         font-size: var(--text-sm);
         color: var(--text-secondary);
         text-align: center;
+        overflow-wrap: anywhere;
       }
 
       .timer__display {
@@ -169,9 +175,11 @@ export class TimerComponent implements OnInit, OnDestroy {
   @Input() label = '';
   @Input() autoStart = false;
   @Input() compact = false;
+  @Input() pauseRequiresConfirmation = false;
 
   @Output() timerStart = new EventEmitter<void>();
   @Output() timerPause = new EventEmitter<void>();
+  @Output() timerPauseRequested = new EventEmitter<void>();
   @Output() timerComplete = new EventEmitter<void>();
   @Output() timerReset = new EventEmitter<void>();
   @Output() timerTick = new EventEmitter<number>();
@@ -218,6 +226,15 @@ export class TimerComponent implements OnInit, OnDestroy {
     this.deadline = null;
     this.stopInterval();
     this.timerPause.emit();
+  }
+
+  requestPause(): void {
+    if (this.state !== 'running') return;
+    if (this.pauseRequiresConfirmation) {
+      this.timerPauseRequested.emit();
+      return;
+    }
+    this.pause();
   }
 
   reset(): void {

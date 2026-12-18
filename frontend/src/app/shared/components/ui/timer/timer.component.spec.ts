@@ -35,6 +35,15 @@ describe('TimerComponent', () => {
     expect(timer?.getAttribute('aria-live')).toBe('off');
   });
 
+  it('wraps long timer names instead of forcing horizontal overflow', () => {
+    component.label = 'L'.repeat(80);
+    fixture.detectChanges();
+
+    const label = fixture.nativeElement.querySelector('.timer__label') as HTMLElement | null;
+    expect(label).not.toBeNull();
+    expect(getComputedStyle(label!).overflowWrap).toBe('anywhere');
+  });
+
   it('keeps the default timer layout and supports a compact recipe layout', () => {
     const timer = fixture.nativeElement.querySelector('[role="timer"]') as HTMLElement;
     const startButton = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
@@ -81,6 +90,29 @@ describe('TimerComponent', () => {
     expect(component.currentTime).toBe(58); // Should not change
   }));
 
+  it('allows the owning flow to require confirmation before pause', fakeAsync(() => {
+    component.start();
+    tick(1_000);
+    component.pauseRequiresConfirmation = true;
+    const pauseRequest = spyOn(component.timerPauseRequested, 'emit');
+
+    component.requestPause();
+
+    expect(pauseRequest).toHaveBeenCalledTimes(1);
+    expect(component.state).toBe('running');
+    expect(component.currentTime).toBe(59);
+  }));
+
+  it('keeps the original immediate pause behavior when confirmation is not required', fakeAsync(() => {
+    component.start();
+    tick(1_000);
+
+    component.requestPause();
+
+    expect(component.state).toBe('paused');
+    expect(component.currentTime).toBe(59);
+  }));
+
   it('should resume timer', fakeAsync(() => {
     component.start();
     tick(2000);
@@ -90,6 +122,26 @@ describe('TimerComponent', () => {
     tick(1000);
 
     expect(component.currentTime).toBe(57);
+  }));
+
+  it('runs concurrent timer instances independently', fakeAsync(() => {
+    component.duration = 1;
+    component.currentTime = 1;
+    const secondFixture = TestBed.createComponent(TimerComponent);
+    secondFixture.componentInstance.duration = 2;
+    secondFixture.detectChanges();
+
+    component.start();
+    secondFixture.componentInstance.start();
+    tick(1_000);
+
+    expect(component.state).toBe('finished');
+    expect(secondFixture.componentInstance.state).toBe('running');
+    expect(secondFixture.componentInstance.currentTime).toBe(1);
+
+    tick(1_000);
+    expect(secondFixture.componentInstance.state).toBe('finished');
+    secondFixture.destroy();
   }));
 
   it('should reset timer', fakeAsync(() => {

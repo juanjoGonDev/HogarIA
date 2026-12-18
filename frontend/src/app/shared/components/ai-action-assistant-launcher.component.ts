@@ -307,8 +307,9 @@ export class AiActionAssistantLauncherComponent implements AfterViewInit, OnChan
         Number.parseFloat(view.getComputedStyle(host.ownerDocument.documentElement).fontSize)
       );
     }
-    if (value.endsWith('em'))
+    if (value.endsWith('em')) {
       return amount * Number.parseFloat(view.getComputedStyle(host).fontSize);
+    }
     return amount;
   }
 

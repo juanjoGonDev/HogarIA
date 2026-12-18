@@ -19,8 +19,9 @@ describe('isAiExecutionRequest', () => {
       '/api/shopping/lists/synthetic-list/photo/analyze',
       '/api/receipts'
     ];
-    for (const route of routes)
+    for (const route of routes) {
       expect(isAiExecutionRequest('POST', route)).withContext(route).toBeTrue();
+    }
   });
 
   it('excludes queue polling, reads, configuration changes, and unrelated writes', () => {

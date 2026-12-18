@@ -55,6 +55,7 @@ describe('saveTasteProfile', () => {
       goalNotes: '',
       allergies: [],
       likes: [],
+      diets: [],
       dislikes: [],
       notes: ''
     });
@@ -418,6 +419,32 @@ describe('tastePromptLines', () => {
     expect(taste.tastePromptLines(empty)).toBe('');
   });
 
+  it('guarda y devuelve las dietas, y un PATCH sin dietas las conserva', () => {
+    const user = 'taste-diets-user';
+    db.prepare('INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)').run(
+      user,
+      `${user}@taste.test`,
+      user,
+      'hash'
+    );
+
+    taste.saveTasteProfile(
+      db,
+      user,
+      taste.updateTasteSchema.parse({ taste: { diets: [' vegetariana ', 'vegetariana'] } })
+    );
+    taste.saveTasteProfile(
+      db,
+      user,
+      taste.updateTasteSchema.parse({ taste: { likes: ['setas'] } })
+    );
+
+    expect(taste.readTasteResponse(db, user).taste).toMatchObject({
+      diets: ['vegetariana'],
+      likes: ['setas']
+    });
+  });
+
   it('prioriza las alergias y arrastra el objetivo y las notas', () => {
     const lines = taste
       .tastePromptLines({
@@ -426,6 +453,7 @@ describe('tastePromptLines', () => {
         allergies: ['Lactosa'],
         likes: ['Verduras'],
         dislikes: ['Marisco'],
+        diets: [],
         notes: 'Ceno a las 21:00'
       })
       .split('\n');

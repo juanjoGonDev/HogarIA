@@ -336,21 +336,17 @@ test.describe('Onboarding — gustos, alergias y objetivo', () => {
     await expect(page.locator('h1.calendar__title')).toBeVisible();
     await page.getByRole('button', { name: /Planificar IA/ }).click();
 
-    await expect(page.locator('[data-test="generate-goal-muscle-gain"]')).toHaveAttribute(
+    await expect(page.locator('[data-test="planning-goal-muscle-gain"]')).toHaveAttribute(
       'aria-pressed',
       'true'
     );
 
-    // Las cuatro comidas vienen marcadas; desmarcar la merienda es decirle a la IA que no la escriba
-    await expect(page.locator('[data-test="gen-meals"]')).toBeVisible();
-    await expect(page.locator('[data-test="gen-meal-breakfast"]')).toBeVisible();
-    // `app-checkbox` es un `button[role="checkbox"]` con el `data-test` en el propio elemento: no hay ningun
-    // input dentro que marcar (esperarlo era esperar 45 segundos a un localizador que no existe). Se pulsa por
-    // su rol y se comprueba por `aria-checked`, igual que en `pantry-managers.spec.ts`.
-    const casilla = (comida: string) =>
-      page.locator(`[data-test="gen-meal-${comida}"] [role="checkbox"]`);
-    await casilla('snack').click();
-    await casilla('dinner').click();
-    await expect(casilla('snack')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('[data-test="planning-meal-breakfast"]')).toBeVisible();
+    const snack = page.locator('[data-test="planning-meal-snack"]');
+    const dinner = page.locator('[data-test="planning-meal-dinner"]');
+    await snack.uncheck();
+    await dinner.uncheck();
+    await expect(snack).not.toBeChecked();
+    await expect(dinner).not.toBeChecked();
   });
 });

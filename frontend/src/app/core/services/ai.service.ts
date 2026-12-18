@@ -26,6 +26,11 @@ export type AITestConnectionOutcome = AITestConnectionResponse | AITestConnectio
 export type AIDeleteConfigOutcome =
   { deleted: true } | { deleted: false; reason: 'test_running' | 'unknown' };
 
+interface AiApiEnvelope<T> {
+  success?: boolean;
+  data?: T;
+}
+
 function isActiveTestDeleteConflict(error: unknown): boolean {
   if (error === null || typeof error !== 'object') return false;
   const failure = error as { status?: unknown; error?: unknown; original?: unknown };
@@ -111,8 +116,9 @@ export class AiService {
       .pipe(
         map((response) => response?.data ?? null),
         tap((assignment) => {
-          if (!assignment || this.functionAssignmentGeneration.get(functionKey) !== generation)
+          if (!assignment || this.functionAssignmentGeneration.get(functionKey) !== generation) {
             return;
+          }
           this.functionProvidersSignal.update((items) => [
             ...items.filter((item) => item.functionKey !== functionKey),
             assignment
@@ -155,7 +161,9 @@ export class AiService {
 
   createConfig(config: Partial<AIProviderConfig>): Observable<AIProviderConfig | null> {
     return this.http
-      .post<any>(`${this.apiUrl}/configs`, config, { context: this.silentContext() })
+      .post<AiApiEnvelope<AIProviderConfig>>(`${this.apiUrl}/configs`, config, {
+        context: this.silentContext()
+      })
       .pipe(
         map((response) => response?.data ?? null),
         tap((created) => {
@@ -169,7 +177,9 @@ export class AiService {
 
   updateConfig(id: string, config: Partial<AIProviderConfig>): Observable<AIProviderConfig | null> {
     return this.http
-      .patch<any>(`${this.apiUrl}/configs/${id}`, config, { context: this.silentContext() })
+      .patch<AiApiEnvelope<AIProviderConfig>>(`${this.apiUrl}/configs/${id}`, config, {
+        context: this.silentContext()
+      })
       .pipe(
         map((response) => response?.data ?? null),
         tap((updated) => {
@@ -184,7 +194,9 @@ export class AiService {
 
   deleteConfig(id: string): Observable<AIDeleteConfigOutcome> {
     return this.http
-      .delete<any>(`${this.apiUrl}/configs/${id}`, { context: this.silentContext() })
+      .delete<AiApiEnvelope<unknown>>(`${this.apiUrl}/configs/${id}`, {
+        context: this.silentContext()
+      })
       .pipe(
         map((response): AIDeleteConfigOutcome =>
           response?.success === true ? { deleted: true } : { deleted: false, reason: 'unknown' }
@@ -218,8 +230,10 @@ export class AiService {
     timeout?: number;
   }): Observable<AITestConnectionOutcome | null> {
     return this.http
-      .post<any>(`${this.apiUrl}/test-connection`, params, { context: this.silentContext() })
-      .pipe(map((response) => (response as { data?: AITestConnectionOutcome })?.data ?? null));
+      .post<AiApiEnvelope<AITestConnectionOutcome>>(`${this.apiUrl}/test-connection`, params, {
+        context: this.silentContext()
+      })
+      .pipe(map((response) => response?.data ?? null));
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -282,12 +296,12 @@ export class AiService {
       );
   }
 
-  getRecommendations(params: any): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/recommendations`, params);
+  getRecommendations(params: unknown): Observable<unknown> {
+    return this.http.post<unknown>(`${this.apiUrl}/recommendations`, params);
   }
 
-  generateWeeklyPlan(params: any): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/plan-week`, params);
+  generateWeeklyPlan(params: unknown): Observable<unknown> {
+    return this.http.post<unknown>(`${this.apiUrl}/plan-week`, params);
   }
 
   replaceMeal(request: {
@@ -295,6 +309,8 @@ export class AiService {
     guests?: AIReplacementGuest[];
     householdMemberIds?: string[];
     goals?: { types: string[]; caloriesTarget?: number; customInstructions?: string };
+    feedback?: string;
+    currentRecipe?: AIRecipeResponse;
   }): Observable<AIReplacementCandidate | null> {
     return this.http
       .post<{ data?: AIReplacementCandidate }>(`${this.apiUrl}/replace-meal`, request, {

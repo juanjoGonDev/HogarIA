@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { guestPreferencesSchema } from './ai.schema.js';
+import { formField } from './form.js';
 
 export const recipeImproveScopeSchema = z.enum([
   'details',
@@ -129,7 +131,10 @@ export const editableRecipeForImprovementSchema = z.union([
 export const improveRecipeRequestSchema = z
   .object({
     recipe: editableRecipeForImprovementSchema,
-    scopes: z.array(recipeImproveScopeSchema).min(1).max(7)
+    scopes: z.array(recipeImproveScopeSchema).min(1).max(7),
+    feedback: formField(z.string().trim().min(1).max(1000)),
+    householdMemberIds: formField(z.array(z.string().trim().min(1).max(100)).max(32)),
+    guests: formField(z.array(guestPreferencesSchema).max(8))
   })
   .strict()
   .superRefine((request, context) => {

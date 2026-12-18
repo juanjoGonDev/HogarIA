@@ -1086,10 +1086,12 @@ export class PantryProductsComponent implements OnInit {
     let filas = this.lista();
     if (activa === 'staples') filas = filas.filter((fila) => fila.quantity === 0);
     else if (activa === 'in-pantry') filas = filas.filter((fila) => fila.quantity > 0);
-    else if (activa === 'expiring')
+    else if (activa === 'expiring') {
       filas = filas.filter((fila) => caducaEnTresDias(fila.expirationDate));
-    if (consulta.trim())
+    }
+    if (consulta.trim()) {
       filas = filas.filter((fila) => coincideGestor([fila.name, ...fila.aliases], consulta));
+    }
     return filas;
   });
 
@@ -1231,8 +1233,9 @@ export class PantryProductsComponent implements OnInit {
     if (dias === null) return null;
     if (dias < 0) return { variant: 'error', label: this.i18n.t('pantry.caducado') };
     if (dias === 0) return { variant: 'warning', label: this.i18n.t('pantry.caduca_hoy') };
-    if (dias <= 3)
+    if (dias <= 3) {
       return { variant: 'warning', label: this.i18n.t('pantry.caduca_en_dias', { days: dias }) };
+    }
     return null;
   }
 

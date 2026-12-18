@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslatePipe } from '../../../../core/pipes/translate.pipe';
 import { IconComponent } from '../icon/icon.component';
@@ -79,7 +79,7 @@ import type { IconName } from '../icon/icon-paths';
     `
   ]
 })
-export class RatingComponent {
+export class RatingComponent implements OnInit {
   @Input() value = 0;
   @Input() maxStars = 5;
   @Input() disabled = false;
