@@ -120,6 +120,60 @@ describe('AuthService', () => {
     });
   });
 
+  describe('perfiles demo', () => {
+    const demoProfile = {
+      id: 'demo-user-2',
+      name: 'Perfil sintético dos',
+      householdName: 'Hogar sintético dos',
+      householdSize: 2,
+      role: 'member',
+      cookingLevel: 'expert',
+      modules: ['shopping'],
+      planning: { active: false, from: null, to: null, days: 0 },
+      goals: ['variety'],
+      allergies: ['cacahuete'],
+      likes: ['arroz'],
+      dislikes: [],
+      notes: 'Dieta vegetariana.'
+    };
+
+    it('loads the available synthetic profiles without a global error toast', () => {
+      service.listDemoProfiles().subscribe((profiles) => {
+        expect(profiles).toEqual([demoProfile]);
+      });
+
+      const request = httpMock.expectOne('/api/auth/demo/profiles');
+      expect(request.request.method).toBe('GET');
+      expect(request.request.context.get(SILENT_TOAST)).toBeTrue();
+      request.flush({ success: true, data: { profiles: [demoProfile] } });
+    });
+
+    it('replaces an existing session without logging out or navigating first', () => {
+      const signedIn = createSignedInService();
+      const nextUser: User = { ...TEST_USER, id: 'demo-user-2', name: 'Perfil sintético dos' };
+      let result: unknown;
+
+      signedIn.loginDemoProfile(nextUser.id).subscribe((response) => (result = response));
+      const request = httpMock.expectOne('/api/auth/demo/profiles/demo-user-2/login');
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toEqual({});
+      expect(request.request.context.get(SILENT_TOAST)).toBeTrue();
+      request.flush({
+        data: { user: nextUser, token: 'demo-access', refreshToken: 'demo-refresh' }
+      });
+
+      expect((result as { user: User }).user.id).toBe(nextUser.id);
+      expect(signedIn.currentUser()?.id).toBe(nextUser.id);
+      expect(signedIn.isAuthenticated()).toBeTrue();
+      expect(localStorage.getItem(STORAGE_KEYS.authToken)).toBe('demo-access');
+      expect(localStorage.getItem(STORAGE_KEYS.refreshToken)).toBe('demo-refresh');
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.currentUser) ?? '{}').id).toBe(
+        nextUser.id
+      );
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('register', () => {
     it('should register successfully', () => {
       const data = {

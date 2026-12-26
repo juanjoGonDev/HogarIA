@@ -721,8 +721,9 @@ export class PantryCatalogComponent implements OnInit {
     this.guardando = true;
     await this.pantry.cargarInventarioCompleto();
     const porClave = new Map<string, string>();
-    for (const ing of this.pantry.ingredients())
+    for (const ing of this.pantry.ingredients()) {
       porClave.set(claveDeProductoCasa(ing.name), ing.id);
+    }
     let quitados = 0;
     const perdidos: string[] = [];
     for (const fila of objetivos) {
@@ -742,11 +743,12 @@ export class PantryCatalogComponent implements OnInit {
     this.loteAnular();
     await this.cargar();
     if (quitados > 0) this.toast.success(this.i18n.t('pantry.lote_borrados', { n: quitados }));
-    if (perdidos.length > 0)
+    if (perdidos.length > 0) {
       this.toast.info(
         this.i18n.t('pantry.catalogo_lote_quitar_perdidos', { n: perdidos.length }),
         this.i18n.t('pantry.catalogo_lote_quitar_perdidos_detalle')
       );
+    }
   }
 
   /**

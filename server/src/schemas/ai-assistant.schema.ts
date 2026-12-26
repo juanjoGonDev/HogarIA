@@ -760,7 +760,7 @@ function decodeAssistantActionProviderPayload(
     return z.NEVER;
   }
 
-  const { payloadJson, ...metadata } = action;
+  const { payloadJson: _payloadJson, ...metadata } = action;
   return { ...metadata, payload };
 }
 

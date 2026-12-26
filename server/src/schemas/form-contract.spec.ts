@@ -94,6 +94,8 @@ import {
   createSuggestedListSchema,
   discountSchema,
   listFilterSchema,
+  itemLocationsSchema,
+  locationCandidatesSchema,
   orderSchema,
   photoLinesSchema,
   priceFilterSchema,
@@ -107,6 +109,7 @@ import {
 } from './receipts.schema.js';
 import {
   aiFunctionProviderAssignmentSchema,
+  applyWeeklyPlanSchema,
   createAiConfigSchema,
   generateRecipeSchema,
   generateWeeklyPlanSchema,
@@ -781,6 +784,18 @@ const ROWS: Row[] = [
   { name: 'completeListSchema', schema: completeListSchema },
   { name: 'photoLinesSchema', schema: photoLinesSchema, required: { lines: [] } },
   { name: 'applyLinesSchema', schema: applyLinesSchema, required: { lines: [{ name: 'Pan' }] } },
+  {
+    name: 'locationCandidatesSchema',
+    schema: locationCandidatesSchema,
+    required: { latitude: 40.4168, longitude: -3.7038 },
+    note: 'La búsqueda consentida exige coordenadas válidas; el radio es opcional y limitado.'
+  },
+  {
+    name: 'itemLocationsSchema',
+    schema: itemLocationsSchema,
+    required: { itemIds: ['item-1'], store: { source: 'manual', name: 'Tienda', address: '' } },
+    note: 'La tienda elegida es obligatoria al guardar; la ubicación manual puede quedar sin dirección resoluble.'
+  },
   query('listFilterSchema', listFilterSchema),
   query('priceFilterSchema', priceFilterSchema),
 
@@ -994,12 +1009,25 @@ const ROWS: Row[] = [
   {
     name: 'replaceMealSchema',
     schema: replaceMealSchema,
-    required: { mealId: 'meal-1', guests: [] }
+    required: { mealId: 'meal-1', guests: [] },
+    except: {
+      currentRecipe: 'El borrador anterior se omite si falta; la interfaz nunca envía null.'
+    }
   },
   {
     name: 'generateWeeklyPlanSchema',
     schema: generateWeeklyPlanSchema,
     required: { startDate: '2026-03-09', endDate: '2026-03-15', goals: { type: 'balanced' } }
+  },
+  {
+    name: 'applyWeeklyPlanSchema',
+    schema: applyWeeklyPlanSchema,
+    required: {
+      startDate: '2026-03-09',
+      endDate: '2026-03-15',
+      goals: { type: 'balanced' },
+      plan: { days: [], shoppingList: [] }
+    }
   },
   { name: 'getRecommendationsSchema', schema: getRecommendationsSchema },
 

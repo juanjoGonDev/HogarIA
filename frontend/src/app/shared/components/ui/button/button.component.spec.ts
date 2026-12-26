@@ -73,6 +73,24 @@ describe('ButtonComponent', () => {
     expect(button.disabled).toBeTrue();
   });
 
+  it('forwards disclosure state and its controlled region to the native button', () => {
+    component.expanded = true;
+    component.controls = 'timer-form';
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.getAttribute('aria-controls')).toBe('timer-form');
+  });
+
+  it('forwards an explicit accessible label to the native button', () => {
+    (component as ButtonComponent & { ariaLabel?: string }).ariaLabel = 'Entrar como Ana';
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(button.getAttribute('aria-label')).toBe('Entrar como Ana');
+  });
+
   it('should disable button when loading', () => {
     component.loading = true;
     fixture.detectChanges();

@@ -1028,6 +1028,7 @@ test.describe('Generación de recetas IA', () => {
       await expect(page.locator('[data-test="cooking-batch-warning"]')).toContainText(
         batchCookingWarning
       );
+      await page.locator('[data-test="cooking-ingredients-toggle"]').click();
       const cookingServings = page.locator('[data-test="cooking-serving-count"]');
       await expect(cookingServings).toHaveValue('1');
       await cookingServings.fill('4');

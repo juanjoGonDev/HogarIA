@@ -16,7 +16,7 @@ type RefreshState = { kind: 'success'; token: string } | { kind: 'failure' } | n
 
 // Prevent infinite refresh loops when several requests fail with 401 at once.
 let isRefreshing = false;
-let refreshTokenSubject = new BehaviorSubject<RefreshState>(null);
+const refreshTokenSubject = new BehaviorSubject<RefreshState>(null);
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);

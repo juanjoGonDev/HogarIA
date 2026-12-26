@@ -3,6 +3,8 @@ import { nanoid } from 'nanoid';
 import { isDeepStrictEqual } from 'node:util';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { applyWeeklyPlanSchema } from '../schemas/ai.schema.js';
+import { weeklyPlanResponseSchema } from '../schemas/ai-generated-output.schema.js';
 import { zoneStampValue } from '../middleware/timestamp.middleware.js';
 import {
   ASSISTANT_HOUSEHOLD_CONTEXT_CHANGED,
@@ -28,6 +30,19 @@ import {
 } from '../schemas/calendar.schema.js';
 import { assistantUpdateCalendarEventSchema } from '../schemas/ai-assistant-calendar-update.schema.js';
 import { ensureWeekCalendar } from '../utils/week-calendar.js';
+import { resolveAiParticipantContext } from '../utils/ai-participants.js';
+import {
+  findIngredientRestrictionConflicts,
+  findUnsupportedStrictRestrictions
+} from '../utils/recipe-replacement.js';
+import { plannedMealTypes, readMealPlan, readMealTimes } from '../utils/taste-profile.js';
+import { persistWeeklyPlan, resolveMealTypes } from '../utils/weekly-plan.js';
+import {
+  logWeeklyPlanRejection,
+  weeklyPlanHasVerifiableMealIngredients,
+  weeklyPlanIngredientNames,
+  weeklyPlanRestrictionError
+} from '../utils/weekly-plan-validation.js';
 import {
   dayFromISO,
   expandOccurrences,
@@ -316,6 +331,102 @@ calendarRoutes.post('/meals', async (c) => {
   return c.json({ success: true, data: meal }, 201);
 });
 
+// POST /api/calendar/weekly-plans/apply — persist only a reviewed weekly-plan draft.
+calendarRoutes.post('/weekly-plans/apply', async (c) => {
+  const userId = c.get('userId');
+  const parsed = await readForm(c, applyWeeklyPlanSchema, 'Plan semanal');
+  if (!parsed.ok) return parsed.response;
+  const input = parsed.data;
+  const db = getDatabase();
+  const participants = resolveAiParticipantContext(
+    db,
+    userId,
+    input.householdMemberIds ?? undefined,
+    input.guests ?? undefined
+  );
+  if (!participants.valid) {
+    return c.json(
+      {
+        success: false,
+        code: 'INVALID_HOUSEHOLD_MEMBER_SELECTION',
+        message: 'Revisa los miembros seleccionados para esta petición.'
+      },
+      400
+    );
+  }
+  if (findUnsupportedStrictRestrictions(participants.strictRestrictions).length > 0) {
+    return c.json(
+      {
+        success: false,
+        code: 'UNSUPPORTED_STRICT_RESTRICTION',
+        message: 'No se puede verificar una restricción alimentaria con el comprobador disponible.'
+      },
+      422
+    );
+  }
+
+  const allowedMealTypes = plannedMealTypes(readMealPlan(db, userId));
+  const mealTypes = resolveMealTypes(input.mealTypes).filter((meal) =>
+    allowedMealTypes.includes(meal)
+  );
+  if (mealTypes.length === 0) {
+    return c.json(
+      {
+        success: false,
+        code: 'MEAL_PLAN_ALL_BLOCKED',
+        message: 'Todas las comidas están bloqueadas en Preferencias.'
+      },
+      400
+    );
+  }
+
+  const planResult = weeklyPlanResponseSchema(mealTypes).safeParse(input.plan);
+  if (!planResult.success) {
+    return c.json(
+      {
+        success: false,
+        code: 'INVALID_WEEKLY_PLAN_DRAFT',
+        message: 'La propuesta cambió y no respeta el formato esperado. No se ha guardado.'
+      },
+      422
+    );
+  }
+  const plan = planResult.data;
+  if (participants.strictRestrictions.length > 0 && !weeklyPlanHasVerifiableMealIngredients(plan)) {
+    logWeeklyPlanRejection('PARTICIPANT_RESTRICTIONS_UNVERIFIABLE', 'confirmed_draft');
+    return c.json(
+      { success: false, ...weeklyPlanRestrictionError('PARTICIPANT_RESTRICTIONS_UNVERIFIABLE') },
+      422
+    );
+  }
+  if (
+    findIngredientRestrictionConflicts(
+      weeklyPlanIngredientNames(plan),
+      participants.strictRestrictions
+    ).length > 0
+  ) {
+    logWeeklyPlanRejection('PARTICIPANT_RESTRICTION_CONFLICT', 'confirmed_draft');
+    return c.json(
+      { success: false, ...weeklyPlanRestrictionError('PARTICIPANT_RESTRICTION_CONFLICT') },
+      422
+    );
+  }
+
+  const saved = db.transaction(() =>
+    persistWeeklyPlan(db, {
+      userId,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      goals: input.goals,
+      plan,
+      mealTypes,
+      mealTimes: readMealTimes(db, userId),
+      servings: participants.servings
+    })
+  )();
+  return c.json({ success: true, data: saved });
+});
+
 // PATCH /api/calendar/meals/bulk/replace-selected — atomic planner replan commit.
 calendarRoutes.patch('/meals/bulk/replace-selected', async (c) => {
   const userId = c.get('userId');
@@ -358,17 +469,74 @@ calendarRoutes.patch('/meals/bulk/replace-selected', async (c) => {
   }
 
   const select = db.prepare('SELECT * FROM meals WHERE id = ?');
-  const update = db.prepare(`
-    UPDATE meals
-    SET recipe_id = NULL, custom_meal = ?, completed = 0, completed_at = NULL
-    WHERE id = ?
-  `);
   const applyAll = db.transaction(() => {
-    for (const replacement of replacements) update.run(replacement.customMeal, replacement.id);
+    for (const replacement of replacements) {
+      const updates = [
+        'recipe_id = NULL',
+        'custom_meal = ?',
+        'completed = 0',
+        'completed_at = NULL'
+      ];
+      const values: Array<string | number | null> = [replacement.customMeal];
+      if (replacement.recipeSnapshot) {
+        updates.push('recipe_snapshot = ?');
+        values.push(JSON.stringify(replacement.recipeSnapshot));
+      }
+      if (replacement.notes !== undefined) {
+        updates.push('notes = ?');
+        values.push(replacement.notes);
+      }
+      if (replacement.servings !== undefined) {
+        updates.push('servings = ?');
+        values.push(replacement.servings);
+      }
+      db.prepare(`UPDATE meals SET ${updates.join(', ')} WHERE id = ?`).run(
+        ...values,
+        replacement.id
+      );
+    }
     return replacements.map(({ id }) => select.get(id));
   });
   const meals = applyAll();
   return c.json({ success: true, data: meals });
+});
+
+// GET /api/calendar/meals/:id — personal meal or a meal visible through explicit household sharing.
+calendarRoutes.get('/meals/:id', async (c) => {
+  const userId = c.get('userId');
+  const id = c.req.param('id');
+  const db = getDatabase();
+  const householdId = activeHouseholdId(db, userId);
+  const personal = db
+    .prepare(
+      `SELECT m.*, r.name AS recipe_name, r.calories AS recipe_calories
+       FROM meals m
+       LEFT JOIN recipes r ON r.id = m.recipe_id
+       JOIN weekly_calendars wc ON wc.id = m.calendar_id
+       WHERE m.id = ? AND m.source_proposal_id IS NULL
+         AND wc.user_id = ? AND wc.household_id IS ?`
+    )
+    .get(id, userId, householdId);
+  if (personal) return c.json({ success: true, data: personal });
+
+  const sharedMetadata = db
+    .prepare(
+      `SELECT m.date FROM meals m
+       JOIN weekly_calendars wc ON wc.id = m.calendar_id
+       WHERE m.id = ? AND m.source_proposal_id IS NOT NULL AND wc.household_id = ?`
+    )
+    .get(id, householdId) as { date: string } | undefined;
+  if (sharedMetadata) {
+    const shared = listSharedMealsForHouseholdViewer(
+      db,
+      userId,
+      householdId,
+      sharedMetadata.date,
+      sharedMetadata.date
+    ).find((meal) => meal.id === id);
+    if (shared) return c.json({ success: true, data: shared });
+  }
+  return c.json({ success: false, code: 'MEAL_NOT_FOUND' }, 404);
 });
 
 // PATCH /api/calendar/meals/:id
@@ -407,6 +575,14 @@ calendarRoutes.patch('/meals/:id', async (c) => {
   if (input.notes !== undefined) {
     updates.push('notes = ?');
     values.push(input.notes);
+  }
+  if (input.recipeSnapshot !== undefined) {
+    updates.push('recipe_snapshot = ?');
+    values.push(input.recipeSnapshot ? JSON.stringify(input.recipeSnapshot) : null);
+    if (input.recipeSnapshot) {
+      updates.push('recipe_id = NULL', 'custom_meal = ?');
+      values.push(input.recipeSnapshot.name);
+    }
   }
   if (input.completed !== undefined) {
     updates.push('completed = ?');

@@ -444,7 +444,7 @@ test('la CTA de planificación conserva su geometría mientras carga y está des
   const responseHeld = new Promise<void>((resolve) => {
     releaseResponse = resolve;
   });
-  await page.route('**/api/ai/plan-week', async (route) => {
+  await page.route('**/api/ai/plan-week/preview', async (route) => {
     await responseHeld;
     await route.fulfill({
       status: 503,
@@ -455,11 +455,11 @@ test('la CTA de planificación conserva su geometría mientras carga y está des
 
   try {
     await page.getByRole('button', { name: 'Planificar IA', exact: true }).click();
-    const modal = page.locator('.modal-overlay');
-    await modal.locator('[data-test="generate-goal-custom"]').click();
-    await modal.locator('#gen-custom').fill('Fixture de geometría');
+    const planner = page.locator('[data-test="weekly-planning-page"]');
+    await planner.locator('[data-test="planning-goal-custom"]').click();
+    await planner.locator('[name="planningGoalFeedback"]').fill('Fixture de geometría');
 
-    const generateButton = modal.locator('.meal-form__actions .cal-btn--primary');
+    const generateButton = planner.getByTestId('planning-generate');
     await expect(generateButton).toBeEnabled();
     const screenshotDirectory =
       process.env.E2E_SCREENSHOT_DIR ?? '.e2e-screenshots/qa-layout-ai-loading';
@@ -503,13 +503,14 @@ test('la CTA de planificación conserva su geometría mientras carga y está des
     const readyGeometry = await measure();
     const request = page.waitForRequest(
       (candidate) =>
-        new URL(candidate.url()).pathname === '/api/ai/plan-week' && candidate.method() === 'POST'
+        new URL(candidate.url()).pathname === '/api/ai/plan-week/preview' &&
+        candidate.method() === 'POST'
     );
     await generateButton.click();
     await request;
     await expect(generateButton).toBeDisabled();
     await expect(generateButton).toHaveAttribute('aria-busy', 'true');
-    await expect(generateButton).toHaveAttribute('aria-label', /Planificando/);
+    await expect(generateButton).toContainText('Generando propuesta');
     await generateButton.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: join(screenshotDirectory, `plan-cta-loading-${mobile ? 'mobile' : 'desktop'}.png`)

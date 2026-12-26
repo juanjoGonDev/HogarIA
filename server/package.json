@@ -11,8 +11,8 @@
     "test": "vitest run --maxWorkers=2",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --maxWorkers=2",
-    "lint": "eslint src --ext .ts",
-    "lint:fix": "eslint src --ext .ts --fix",
+    "lint": "eslint src",
+    "lint:fix": "eslint src --fix",
     "migrate": "tsx src/migrate.ts"
   },
   "engines": {

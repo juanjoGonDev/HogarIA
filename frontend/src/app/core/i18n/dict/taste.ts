@@ -9,6 +9,7 @@
 export const tasteEs = {
   'taste.goal.balanced': 'Equilibrada',
   'taste.goal.custom': 'Personalizada',
+  'taste.goal.maintenance': 'Mantener el peso',
   'taste.goal.muscle-gain': 'Ganar músculo',
   'taste.goal.variety': 'Variada',
   'taste.goal.weight-gain': 'Ganar peso',
@@ -84,12 +85,13 @@ export const tasteEs = {
   'taste.muy_dulce': 'Muy dulce',
   'taste.fritos': 'Fritos',
   'taste.nata_y_queso_crema': 'Nata y queso crema',
-  'taste.crudos_sashimi_steak_tartar': 'Crudos (sashimi, steak tartar)',
+  'taste.crudos_sashimi_steak_tartar': 'Crudos (sashimi, steak tartar)'
 } as const;
 
 export const tasteEn: Record<keyof typeof tasteEs, string> = {
   'taste.goal.balanced': 'Balanced',
   'taste.goal.custom': 'Custom',
+  'taste.goal.maintenance': 'Maintain weight',
   'taste.goal.muscle-gain': 'Build muscle',
   'taste.goal.variety': 'Variety',
   'taste.goal.weight-gain': 'Gain weight',
@@ -165,5 +167,5 @@ export const tasteEn: Record<keyof typeof tasteEs, string> = {
   'taste.muy_dulce': 'Very sweet',
   'taste.fritos': 'Fried food',
   'taste.nata_y_queso_crema': 'Cream and cream cheese',
-  'taste.crudos_sashimi_steak_tartar': 'Raw (sashimi, steak tartare)',
+  'taste.crudos_sashimi_steak_tartar': 'Raw (sashimi, steak tartare)'
 };

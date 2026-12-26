@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpHandlerFn, HttpRequest, HttpResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Observable, Subject, Subscription, of, throwError } from 'rxjs';
+import { Subject, Subscription, of, throwError } from 'rxjs';
 import { authResponse } from './auth.interceptor.test-fixtures';
 import { AuthService } from '../services/auth.service';
 import { authInterceptor } from './auth.interceptor';

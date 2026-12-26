@@ -173,8 +173,9 @@ export class RecipeStepVideoPlayerComponent implements OnChanges, OnDestroy {
   }
 
   private preparePlayback(autoplay: boolean): void {
-    if (!this.recipeId || !this.videoId || !this.video || this.playbackState === 'preparing')
+    if (!this.recipeId || !this.videoId || !this.video || this.playbackState === 'preparing') {
       return;
+    }
     this.playbackRequest?.unsubscribe();
     this.playbackState = 'preparing';
     this.autoPlay = autoplay;

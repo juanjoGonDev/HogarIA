@@ -26,12 +26,7 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { CheckboxComponent } from '../../shared/components/ui/checkbox/checkbox.component';
 import { SwitchComponent } from '../../shared/components/ui/switch/switch.component';
-import {
-  MEAL_ORDER,
-  type MealPlan,
-  type MealTimes,
-  type MealType
-} from '../../shared/models/calendar.model';
+import { MEAL_ORDER, type MealTimes, type MealType } from '../../shared/models/calendar.model';
 import {
   GOAL_LABEL_KEYS,
   GOAL_OPTIONS,

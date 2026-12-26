@@ -1,19 +1,32 @@
 import type { RecipeDetailLevel } from '../../shared/models/recipe-instructions';
 import type { TranslationKey } from '../../core/i18n';
-import { COOKING_LEVEL_LABEL_KEYS } from '../../shared/models/home-profile';
-import type { CookingLevel } from '../../shared/models/home-profile';
+import type { MeasurementUnit } from '../../shared/models/recipe.model';
 
 export type RecipeDetailPreferences = Readonly<Record<string, RecipeDetailLevel>>;
 
-const DETAIL_LEVEL_COOKING_LEVEL: Record<RecipeDetailLevel, CookingLevel> = {
-  basic: 'beginner',
-  intermediate: 'intermediate',
-  expert: 'expert'
+export const RECIPE_MEASUREMENT_UNITS: readonly MeasurementUnit[] = [
+  'g',
+  'kg',
+  'ml',
+  'l',
+  'cup',
+  'tbsp',
+  'tsp',
+  'unit',
+  'bunch',
+  'slice',
+  'piece'
+];
+
+const DETAIL_LEVEL_LABEL_KEYS: Record<RecipeDetailLevel, TranslationKey> = {
+  basic: 'recipes.detail.level.basic',
+  intermediate: 'recipes.detail.level.intermediate',
+  expert: 'recipes.detail.level.expert'
 };
 
-/** Reuse the personal-profile labels so the recipe selector names the same skill levels. */
+/** Use labels from the recipe bundle so embedded details translate on every route. */
 export function recipeDetailLevelLabelKey(level: RecipeDetailLevel): TranslationKey {
-  return COOKING_LEVEL_LABEL_KEYS[DETAIL_LEVEL_COOKING_LEVEL[level]];
+  return DETAIL_LEVEL_LABEL_KEYS[level];
 }
 
 /** Keep recipe generation aligned with the cook's profile: unknown/none means beginner detail. */

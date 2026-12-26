@@ -22,7 +22,7 @@ describe('CalendarMealCompletionComponent', () => {
 
   it('announces the current state and emits each user toggle', () => {
     const toggle = jasmine.createSpy('toggle');
-    component.toggle.subscribe(toggle);
+    component.toggled.subscribe(toggle);
     fixture.componentRef.setInput('completed', false);
     fixture.detectChanges();
 

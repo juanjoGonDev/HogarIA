@@ -78,6 +78,65 @@ async function data(response: Response) {
   return body.data;
 }
 
+function completeRecipeSnapshot(name = 'Arroz mediterráneo') {
+  const step = {
+    stepNumber: 1,
+    instruction: 'Sofríe las verduras y añade el arroz.',
+    duration: 12,
+    temperature: null,
+    timerRequired: true,
+    timerDuration: 12,
+    tips: 'Remueve suavemente.',
+    warning: null,
+    illustration: null
+  };
+  return {
+    name,
+    description: 'Arroz con verduras de temporada.',
+    difficulty: 'easy',
+    cuisine: 'Mediterránea',
+    totalTime: 30,
+    prepTime: 10,
+    cookTime: 20,
+    restTime: null,
+    baseServings: 1,
+    calories: 420,
+    ingredients: [
+      {
+        name: 'arroz',
+        quantity: 80,
+        unit: 'g',
+        preparation: null,
+        isOptional: false,
+        substitutes: [],
+        notes: null
+      }
+    ],
+    utensils: ['Cazuela'],
+    guidance: {
+      appliances: ['Fogón'],
+      parallelTasks: [],
+      tipsAndVariations: ['Añade perejil al final.'],
+      batchCookingWarning: null
+    },
+    instructionsByLevel: {
+      basic: [step],
+      intermediate: [step],
+      expert: [step]
+    },
+    nutrition: { calories: 420, protein: 10, carbs: 72, fat: 8, fiber: 5 },
+    storage: {
+      method: 'Refrigerar',
+      duration: '2 días',
+      reheatingInstructions: 'Calentar hasta que esté humeante.',
+      container: 'Recipiente hermético',
+      freezingPossible: true,
+      freezingDuration: '1 mes'
+    },
+    tags: ['vegetariana']
+  } as const;
+}
+
 describe('calendario de la casa (§8f)', () => {
   const householdId = 'hh-cal';
 
@@ -127,6 +186,69 @@ describe('calendario de la casa (§8f)', () => {
     startTime: '17:30',
     endTime: '18:15'
   } as const;
+
+  it('applies an explicitly confirmed weekly-plan draft only after validation', async () => {
+    const user = await makeUser('weekly-plan-apply', null);
+    const response = await call(user, 'POST', '/weekly-plans/apply', {
+      startDate: '2026-03-09',
+      endDate: '2026-03-15',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      plan: {
+        days: [
+          {
+            date: '2026-03-11',
+            meals: { lunch: { name: 'Lentejas', ingredients: ['lentejas'], time: 40 } },
+            totalCalories: 600
+          }
+        ],
+        shoppingList: ['lentejas']
+      }
+    });
+
+    expect(response.status).toBe(200);
+    expect(await data(response)).toMatchObject({ created: 1, skipped: 0 });
+    expect(db.prepare('SELECT custom_meal FROM meals').get()).toEqual({ custom_meal: 'Lentejas' });
+
+    const mealId = (db.prepare('SELECT id FROM meals').get() as { id: string }).id;
+    const detail = await call(user, 'GET', `/meals/${mealId}`);
+    expect(await data(detail)).toMatchObject({ id: mealId, custom_meal: 'Lentejas' });
+    const other = await makeUser('weekly-plan-other', null);
+    expect((await call(other, 'GET', `/meals/${mealId}`)).status).toBe(404);
+  });
+
+  it('does not apply a confirmed draft that conflicts with a strict food restriction', async () => {
+    const user = await makeUser('weekly-plan-allergy', null);
+    db.prepare('UPDATE users SET preferences = ? WHERE id = ?').run(
+      JSON.stringify({ taste: { allergies: ['cacahuete'] } }),
+      user.id
+    );
+    const response = await call(user, 'POST', '/weekly-plans/apply', {
+      startDate: '2026-03-09',
+      endDate: '2026-03-15',
+      goals: { type: 'balanced' },
+      mealTypes: ['lunch'],
+      plan: {
+        days: [
+          {
+            date: '2026-03-11',
+            meals: { lunch: { name: 'Guiso', ingredients: ['cacahuete'], time: 40 } },
+            totalCalories: 600
+          }
+        ],
+        shoppingList: []
+      }
+    });
+
+    expect(response.status).toBe(422);
+    expect(((await response.json()) as { code?: string }).code).toBe(
+      'PARTICIPANT_RESTRICTION_CONFLICT'
+    );
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(user.id)
+    ).toEqual({ count: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
+  });
 
   it('proyecta tareas semanales del hogar en el rango del calendario solo a miembros activos con calendar.view', async () => {
     db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
@@ -1015,6 +1137,33 @@ describe('calendario de la casa (§8f)', () => {
     expect(cleared.time).toBeNull();
   });
 
+  it('guarda y valida el snapshot completo de receta sin alterar una receta canónica', async () => {
+    const alice = await makeUser('cal-recipe-snapshot-alice', householdId, 'Alice');
+    const created = (await data(
+      await call(alice, 'POST', '/meals', {
+        date: '2026-03-11',
+        mealType: 'dinner',
+        time: '20:00',
+        servings: 3
+      })
+    )) as any;
+    const snapshot = completeRecipeSnapshot('Berenjenas al horno');
+
+    const updated = (await data(
+      await call(alice, 'PATCH', `/meals/${created.id}`, { recipeSnapshot: snapshot })
+    )) as any;
+    expect(updated.recipe_id).toBeNull();
+    expect(updated.custom_meal).toBe(snapshot.name);
+    expect(JSON.parse(updated.recipe_snapshot)).toEqual(snapshot);
+
+    const rejected = await call(alice, 'PATCH', `/meals/${created.id}`, {
+      recipeSnapshot: { ...snapshot, instructionsByLevel: { basic: [] } }
+    });
+    expect(rejected.status).toBe(400);
+    const stillSaved = (await data(await call(alice, 'GET', `/meals/${created.id}`))) as any;
+    expect(JSON.parse(stillSaved.recipe_snapshot)).toEqual(snapshot);
+  });
+
   it('sustituye varios platos seleccionados juntos y conserva sus horarios y raciones', async () => {
     const alice = await makeUser('cal-replan-alice', householdId, 'Alice');
     const breakfast = (await data(
@@ -1040,7 +1189,13 @@ describe('calendario de la casa (§8f)', () => {
 
     const response = await call(alice, 'PATCH', '/meals/bulk/replace-selected', {
       replacements: [
-        { id: breakfast.id, customMeal: 'Avena con fruta' },
+        {
+          id: breakfast.id,
+          customMeal: 'Avena con fruta',
+          notes: 'Descripción: cremosa. Ingredientes: avena, manzana. Tiempo: 18 min.',
+          servings: 3,
+          recipeSnapshot: completeRecipeSnapshot('Avena con fruta')
+        },
         { id: dinner.id, customMeal: 'Merluza al horno' }
       ]
     });
@@ -1053,9 +1208,12 @@ describe('calendario de la casa (§8f)', () => {
       'Merluza al horno'
     ]);
     expect(replaced.map((meal) => [meal.time, meal.servings, meal.notes])).toEqual([
-      ['08:00', 2, 'Sin prisa'],
+      ['08:00', 3, 'Descripción: cremosa. Ingredientes: avena, manzana. Tiempo: 18 min.'],
       ['20:30', 4, 'Con ensalada']
     ]);
+    expect(JSON.parse(replaced[0].recipe_snapshot)).toEqual(
+      completeRecipeSnapshot('Avena con fruta')
+    );
   });
 
   it('no aplica sustituciones parciales cuando un plato seleccionado ya no existe', async () => {

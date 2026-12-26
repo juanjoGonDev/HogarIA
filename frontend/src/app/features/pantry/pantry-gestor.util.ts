@@ -32,7 +32,7 @@ export function clavesNoElegiblesComoPadre(
   const clavePropia = categorias.find((categoria) => categoria.id === idPropio)?.key;
   if (!clavePropia) return new Set();
   const prohibidas = new Set<string>([clavePropia]);
-  let pendientes = [clavePropia];
+  const pendientes = [clavePropia];
   const visitadas = new Set<string>([clavePropia]);
   while (pendientes.length > 0) {
     const actual = pendientes.shift()!;
@@ -90,10 +90,12 @@ export function normalizarAlias(
     .trim()
     .slice(0, 60);
   if (!valor) return { error: 'vacio' };
-  if (nombre && valor.toLowerCase() === nombre.trim().toLowerCase())
+  if (nombre && valor.toLowerCase() === nombre.trim().toLowerCase()) {
     return { error: 'es-el-nombre' };
-  if (existentes.some((previo) => previo.toLowerCase() === valor.toLowerCase()))
+  }
+  if (existentes.some((previo) => previo.toLowerCase() === valor.toLowerCase())) {
     return { error: 'repetido' };
+  }
   if (existentes.length >= 20) return null;
   return { valor };
 }
@@ -268,8 +270,9 @@ export function claveDeProductoCasa(nombre: string | null | undefined): string {
   if (!raw) return '';
   let clave = raw;
   for (const patron of RUIDO_PORTUGUES) clave = clave.replace(patron, ' ');
-  for (const [patron, reemplazo] of UNIDADES_PORTUGUES)
+  for (const [patron, reemplazo] of UNIDADES_PORTUGUES) {
     clave = clave.replace(patron, ` ${reemplazo} `);
+  }
   clave = clave.replace(/\b(?:de|del|la|el|los|las)\b/g, ' ');
   return clave.replace(/\s+/g, ' ').trim();
 }

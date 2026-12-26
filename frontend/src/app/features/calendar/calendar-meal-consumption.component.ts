@@ -35,7 +35,7 @@ type EditableStatus = 'realized' | 'not_realized';
       size="sm"
       [closable]="!saving"
       [closeOnOverlay]="!saving"
-      (onClose)="close.emit()"
+      (onClose)="closed.emit()"
     >
       <section class="meal-consumption" [attr.aria-label]="'calendar.consumption.title' | t">
         <p class="meal-consumption__meal">{{ meal.title }}</p>
@@ -139,7 +139,7 @@ type EditableStatus = 'realized' | 'not_realized';
           </p>
 
           <div class="meal-consumption__actions">
-            <button type="button" class="cal-btn" [disabled]="saving" (click)="close.emit()">
+            <button type="button" class="cal-btn" [disabled]="saving" (click)="closed.emit()">
               {{ 'common.cancel' | t }}
             </button>
             <button
@@ -154,7 +154,7 @@ type EditableStatus = 'realized' | 'not_realized';
         </form>
 
         <div *ngIf="!record && !loading && !errorKey" class="meal-consumption__actions">
-          <button type="button" class="cal-btn" (click)="close.emit()">
+          <button type="button" class="cal-btn" (click)="closed.emit()">
             {{ 'common.cancel' | t }}
           </button>
         </div>
@@ -299,7 +299,7 @@ export class CalendarMealConsumptionComponent implements OnChanges {
 
   @Input({ required: true }) meal!: CalendarMeal;
   @Input({ required: true }) householdId!: string;
-  @Output() close = new EventEmitter<void>();
+  @Output() closed = new EventEmitter<void>();
 
   loading = false;
   saving = false;
@@ -407,11 +407,13 @@ export class CalendarMealConsumptionComponent implements OnChanges {
 
   private errorMessage(error: unknown): TranslationKey {
     const code = this.errorCode(error);
-    if (code === 'MEAL_CONSUMPTION_VERSION_CONFLICT')
+    if (code === 'MEAL_CONSUMPTION_VERSION_CONFLICT') {
       return 'calendar.consumption.version_conflict';
+    }
     if (code === 'RECIPE_SNAPSHOT_UNAVAILABLE') return 'calendar.consumption.recipe_changed';
-    if (code === 'MEAL_CONSUMPTION_INVENTORY_UNIT_CHANGED')
+    if (code === 'MEAL_CONSUMPTION_INVENTORY_UNIT_CHANGED') {
       return 'calendar.consumption.unit_changed';
+    }
     if ((error as HttpErrorResponse)?.status === 403) return 'calendar.consumption.not_allowed';
     return 'calendar.consumption.error';
   }
