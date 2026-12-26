@@ -27,6 +27,18 @@ const householdMemberIdsSchema = z
   .max(50)
   .refine((ids) => new Set(ids).size === ids.length, 'Household member selections must be unique');
 
+const MAX_PLAN_DAYS = 31;
+
+function isPlanRange({ startDate, endDate }: { startDate: string; endDate: string }): boolean {
+  const days = (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1;
+  return days >= 1 && days <= MAX_PLAN_DAYS;
+}
+
+const planRangeIssue = {
+  path: ['endDate'],
+  message: `El rango debe tener entre 1 y ${MAX_PLAN_DAYS} días`
+};
+
 const weeklyPlanGoalsSchema = z
   .object({
     /** Forma canónica; `type` sigue admitido como alias de compatibilidad. */
@@ -201,7 +213,8 @@ export const generateWeeklyPlanSchema = z
      */
     mealTypes: formDefault(z.array(z.string().max(20)).max(12), [])
   })
-  .strict();
+  .strict()
+  .refine(isPlanRange, planRangeIssue);
 
 /** Datos mínimos y validados para aplicar un borrador semanal confirmado por la persona. */
 export const applyWeeklyPlanSchema = z
@@ -214,7 +227,8 @@ export const applyWeeklyPlanSchema = z
     mealTypes: formDefault(z.array(z.string().max(20)).max(12), []),
     plan: z.unknown().refine((value) => value !== undefined, 'Plan obligatorio')
   })
-  .strict();
+  .strict()
+  .refine(isPlanRange, planRangeIssue);
 
 // Recommendation schema
 export const getRecommendationsSchema = z.object({
