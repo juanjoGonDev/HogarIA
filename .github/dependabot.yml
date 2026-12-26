@@ -29,7 +29,9 @@ updates:
         patterns:
           - '*'
 
-  # --- Root npm dependencies ---
+  # --- npm workspace (root, frontend and server) ---
+  # Solo desde la raiz: una entrada por subcarpeta cambia su package.json sin tocar
+  # pnpm-lock.yaml y rompe `pnpm install --frozen-lockfile`.
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
@@ -46,43 +48,14 @@ updates:
       include: 'scope'
     reviewers:
       - 'juanjoGonDev'
-    # Allow security patches only for root
     allow:
       - dependency-type: 'direct'
       - dependency-type: 'indirect'
-    groups:
-      # Group minor/patch updates
-      minor-and-patch:
-        update-types:
-          - 'minor'
-          - 'patch'
-
-  # --- Frontend npm dependencies ---
-  - package-ecosystem: 'npm'
-    directory: '/frontend'
-    schedule:
-      interval: 'daily'
-      time: '09:00'
-      timezone: 'Europe/Madrid'
-    open-pull-requests-limit: 10
-    labels:
-      - 'dependencies'
-      - 'npm'
-      - 'frontend'
-      - 'automated'
-    commit-message:
-      prefix: 'deps(frontend)'
-      include: 'scope'
-    reviewers:
-      - 'juanjoGonDev'
-    # Group Angular updates together
     groups:
       angular:
         patterns:
           - '@angular/*'
           - '@angular-devkit/*'
-          - '@angular/cli'
-          - '@angular/compiler-cli'
       typescript-eslint:
         patterns:
           - '@typescript-eslint/*'
@@ -90,31 +63,8 @@ updates:
         patterns:
           - 'karma*'
           - 'jasmine*'
-      minor-and-patch:
-        update-types:
-          - 'minor'
-          - 'patch'
-
-  # --- Server npm dependencies ---
-  - package-ecosystem: 'npm'
-    directory: '/server'
-    schedule:
-      interval: 'daily'
-      time: '09:00'
-      timezone: 'Europe/Madrid'
-    open-pull-requests-limit: 10
-    labels:
-      - 'dependencies'
-      - 'npm'
-      - 'backend'
-      - 'automated'
-    commit-message:
-      prefix: 'deps(server)'
-      include: 'scope'
-    reviewers:
-      - 'juanjoGonDev'
-    groups:
-      # Group database-related deps
+          - 'vitest*'
+          - '@vitest/*'
       database:
         patterns:
           - 'drizzle-*'
@@ -123,10 +73,6 @@ updates:
         patterns:
           - 'hono*'
           - '@hono/*'
-      testing:
-        patterns:
-          - 'vitest*'
-          - '@vitest/*'
       minor-and-patch:
         update-types:
           - 'minor'
