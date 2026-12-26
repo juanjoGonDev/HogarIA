@@ -807,7 +807,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
         color: white;
       }
       .planning-button[data-test='planning-generate'] {
-        min-width: 12rem;
+        min-width: 16rem;
       }
       .planning-button--quiet {
         color: var(--text-secondary);
@@ -1108,7 +1108,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
           padding: 12px 15px;
         }
       }
-      @media (max-width: 380px) {
+      @media (max-width: 389px) {
         .weekly-planning {
           padding-inline: 10px;
         }
