@@ -2,19 +2,11 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { mockAiFunctionAvailable } from './helpers/ai';
+import { recipeCandidate } from './helpers/ai-recipe-candidate';
 import { readAccessToken, registerWithHousehold } from './helpers/auth';
 import type { AIRecipeResponse } from '../../frontend/src/app/shared/models/ai-config.model';
 
 const WEEK_START = '2026-11-30';
-const SYNTHETIC_INGREDIENT = {
-  name: 'Calabacín sintético',
-  quantity: 120,
-  unit: 'g' as const,
-  preparation: null,
-  isOptional: false,
-  substitutes: [],
-  notes: null
-};
 const RESPONSIVE_VIEWPORTS = [
   { width: 320, height: 568 },
   { width: 390, height: 844 },
@@ -29,58 +21,6 @@ async function expectNoHorizontalOverflow(
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     viewportWidth
   );
-}
-
-function recipeCandidate(
-  name: string,
-  description = 'Propuesta sintética completa de prueba.'
-): AIRecipeResponse {
-  const step = (instruction: string) => ({
-    stepNumber: 1,
-    instruction,
-    duration: 12,
-    temperature: null,
-    timerRequired: true,
-    timerDuration: 12,
-    tips: 'Prueba la textura antes de servir.',
-    warning: null,
-    illustration: null
-  });
-  return {
-    name,
-    description,
-    difficulty: 'easy',
-    cuisine: 'Mediterránea',
-    totalTime: 20,
-    prepTime: 8,
-    cookTime: 12,
-    restTime: null,
-    baseServings: 1,
-    calories: 280,
-    ingredients: [{ ...SYNTHETIC_INGREDIENT }],
-    utensils: ['Cazuela'],
-    guidance: {
-      appliances: ['Fogón'],
-      parallelTasks: [],
-      tipsAndVariations: ['Añade hierbas al final.'],
-      batchCookingWarning: null
-    },
-    instructionsByLevel: {
-      basic: [step('Calienta la cazuela y prepara el calabacín.')],
-      intermediate: [step('Saltea el calabacín hasta que esté tierno.')],
-      expert: [step('Dora el calabacín sin perder su estructura.')]
-    },
-    nutrition: { calories: 280, protein: 8, carbs: 32, fat: 10, fiber: 6 },
-    storage: {
-      method: 'Refrigerar',
-      duration: '2 días',
-      reheatingInstructions: 'Calentar a fuego suave.',
-      container: 'Recipiente cerrado',
-      freezingPossible: false,
-      freezingDuration: null
-    },
-    tags: ['vegetariana']
-  };
 }
 
 test.beforeEach(async ({ page }) => {
@@ -329,7 +269,7 @@ test('mantiene la pantalla de replanificación montada mientras espera a la IA',
     .locator(`[data-test="planning-list-item-${meal!.id}"]`)
     .getByRole('button', { name: 'Ver detalle' })
     .click();
-  await page.locator('[data-test="planning-detail-replan"]').click();
+  await page.locator('[data-test="planning-detail-replan-missing"]').click();
   const replan = page.locator('[data-test="calendar-replan-modal"]');
   await expect(replan).toBeVisible();
 

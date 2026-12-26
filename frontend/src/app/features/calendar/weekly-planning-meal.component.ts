@@ -94,7 +94,7 @@ import { RECIPE_MEASUREMENT_UNITS } from '../recipes/recipe-detail.util';
             <button
               type="button"
               class="planning-detail__button planning-detail__button--primary"
-              *ngIf="!current.isShared && !current.completed && !editing()"
+              *ngIf="recipe() && !current.isShared && !current.completed && !editing()"
               data-test="planning-detail-replan"
               (click)="replan()"
             >
@@ -461,7 +461,7 @@ import { RECIPE_MEASUREMENT_UNITS } from '../recipes/recipe-detail.util';
           flex: 1 1 auto;
         }
       }
-      @media (max-width: 380px) {
+      @media (max-width: 389px) {
         .planning-detail {
           padding-inline: 10px;
         }

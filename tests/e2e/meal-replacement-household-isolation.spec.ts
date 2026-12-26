@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './fixtures';
+import { recipeCandidate } from './helpers/ai-recipe-candidate';
 import { responsesCompleted, type ResponsesRequest } from './helpers/ai-responses';
 import { createHousehold, registerAndGoto } from './helpers/auth';
 
@@ -36,11 +37,10 @@ test('sustituir una comida usa solo miembros elegidos del hogar activo y persist
           responsesCompleted(
             JSON.stringify({
               safe: true,
-              name: 'Arroz vegetal multicasa QA',
-              description: 'Alternativa sintética para comprobar aislamiento.',
-              ingredients: ['arroz', 'calabacín'],
-              estimatedTime: 25,
-              servings: 2
+              recipe: recipeCandidate(
+                'Arroz vegetal multicasa QA',
+                'Alternativa sintética para comprobar aislamiento.'
+              )
             })
           )
         )
@@ -180,7 +180,8 @@ test('sustituir una comida usa solo miembros elegidos del hogar activo y persist
     expect(request).toEqual({
       mealId,
       householdMemberIds: [selectedMember!.id],
-      guests: []
+      guests: [],
+      goals: { types: ['balanced'] }
     });
     const response = await replacementResponse;
     expect(response.status(), await response.text()).toBe(200);

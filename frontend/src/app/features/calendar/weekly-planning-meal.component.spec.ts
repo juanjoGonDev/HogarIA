@@ -240,6 +240,7 @@ describe('WeeklyPlanningMealComponent', () => {
       '[data-test="planning-detail-replan-missing"]'
     ) as HTMLButtonElement;
     expect(generateButton).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-test="planning-detail-replan"]')).toBeNull();
 
     generateButton.click();
     fixture.detectChanges();

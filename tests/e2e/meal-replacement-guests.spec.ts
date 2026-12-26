@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './fixtures';
+import { recipeCandidate } from './helpers/ai-recipe-candidate';
 import { responsesCompleted, type ResponsesRequest } from './helpers/ai-responses';
 import { expectAiParticipantsSafetyNoteGeometry } from './helpers/ai-participants';
 import { registerAndGoto } from './helpers/auth';
@@ -38,11 +39,10 @@ test('sustituye una sola comida con restricciones efímeras de invitados tras re
           responsesCompleted(
             JSON.stringify({
               safe: true,
-              name: 'Arroz de verduras QA',
-              description: 'Una alternativa vegetal sintética para la prueba.',
-              ingredients: ['arroz', 'calabacín', 'tomate'],
-              estimatedTime: 30,
-              servings: 2
+              recipe: recipeCandidate(
+                'Arroz de verduras QA',
+                'Una alternativa vegetal sintética para la prueba.'
+              )
             })
           )
         )
@@ -158,7 +158,7 @@ test('sustituye una sola comida con restricciones efímeras de invitados tras re
     await replan.getByTestId('replan-generate').click();
     await expect(candidate).toContainText('Arroz de verduras QA');
     await expect(
-      candidate.locator('text=Revisa la propuesta y las etiquetas del producto')
+      candidate.getByText('El calendario no cambia hasta que apliques los cambios')
     ).toBeVisible();
 
     // Generar una propuesta no escribe nada; solo el botón de aplicación altera el slot seleccionado.
