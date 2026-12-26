@@ -33,6 +33,8 @@ import {
 } from './weekly-planning.state';
 import { PlanningNavigationService } from './planning-navigation';
 import { CalendarReplanComponent } from './calendar-replan.component';
+import { WeeklyPlanProposalMealComponent } from './weekly-plan-proposal-meal.component';
+import { isCompleteRecipeSnapshot } from './calendar-recipe.util';
 
 const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
 
@@ -46,7 +48,8 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
     TranslatePipe,
     IconComponent,
     AiParticipantsComponent,
-    CalendarReplanComponent
+    CalendarReplanComponent,
+    WeeklyPlanProposalMealComponent
   ],
   template: `
     <main class="weekly-planning" data-test="weekly-planning-page">
@@ -116,7 +119,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
               <h2>{{ 'calendar.planning.setup_title' | t }}</h2>
               <p>{{ 'calendar.planning.setup_hint' | t }}</p>
             </div>
-            <span class="planning-week-tag">{{ weekLabel() }}</span>
+            <span class="planning-week-tag">{{ planRangeLabel() }}</span>
           </div>
           <p *ngIf="caducanPronto().length" class="planning-hint" data-test="gen-caducidades">
             {{ 'calendar.caducan_pronto' | t: { productos: caducanPronto().join(', ') } }}
@@ -124,14 +127,26 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
 
           <div class="planning-form-grid">
             <label class="planning-field">
-              <span>{{ 'calendar.planning.week_start' | t }}</span>
+              <span>{{ 'calendar.planning.range_start' | t }}</span>
               <input
                 type="date"
-                name="planWeekStart"
-                [(ngModel)]="weekStart"
-                (ngModelChange)="onWeekStartChanged()"
+                name="planStartDate"
+                [(ngModel)]="planStartDate"
+                (ngModelChange)="onPlanningRangeChanged()"
                 [disabled]="isBusy()"
-                data-test="planning-week-start"
+                data-test="planning-range-start"
+              />
+            </label>
+            <label class="planning-field">
+              <span>{{ 'calendar.planning.range_end' | t }}</span>
+              <input
+                type="date"
+                name="planEndDate"
+                [min]="planStartDate"
+                [(ngModel)]="planEndDate"
+                (ngModelChange)="onPlanningRangeChanged()"
+                [disabled]="isBusy()"
+                data-test="planning-range-end"
               />
             </label>
             <label class="planning-field">
@@ -148,6 +163,14 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
               />
             </label>
           </div>
+          <p
+            *ngIf="!isValidPlanningRange()"
+            class="planning-hint"
+            role="alert"
+            data-test="planning-range-error"
+          >
+            {{ 'calendar.planning.range_limit' | t }}
+          </p>
 
           <fieldset class="planning-fieldset">
             <legend>{{ 'calendar.objetivo' | t }}</legend>
@@ -255,47 +278,58 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
           <p *ngIf="!proposal()" class="planning-alert" role="alert">
             {{ 'calendar.planning.no_proposal' | t }}
           </p>
+          <div class="planning-selection-actions" data-test="proposal-selection-actions">
+            <span>{{
+              'calendar.planning.selected_count' | t: { count: selectedProposalMealIds.length }
+            }}</span>
+            <div>
+              <button
+                type="button"
+                class="planning-link-button"
+                (click)="selectAllProposalMeals()"
+                [disabled]="
+                  !proposalMealCount() || selectedProposalMealIds.length === proposalMealCount()
+                "
+              >
+                {{ 'calendar.planning.select_all' | t }}
+              </button>
+              <button
+                type="button"
+                class="planning-link-button"
+                (click)="clearProposalSelection()"
+                [disabled]="!selectedProposalMealIds.length"
+              >
+                {{ 'calendar.planning.clear_selection' | t }}
+              </button>
+              <button
+                type="button"
+                class="planning-link-button"
+                (click)="removeSelectedProposalMeals()"
+                [disabled]="!selectedProposalMealIds.length"
+              >
+                {{ 'calendar.planning.proposal.remove_selected' | t }}
+              </button>
+            </div>
+          </div>
           <article *ngFor="let day of proposal()?.days; trackBy: trackDay" class="planning-day">
             <header class="planning-day__header">
               <h3>{{ formatDate(day.date) }}</h3>
               <span>{{ day.totalCalories | number }} kcal</span>
             </header>
-            <div
+            <app-weekly-plan-proposal-meal
               *ngFor="let entry of draftMeals(day); trackBy: trackDraftMeal"
-              class="planning-proposal-meal"
-            >
-              <div class="planning-proposal-meal__meta">
-                <strong>{{ mealLabel(entry[0]) }}</strong>
-                <span>{{ entry[1].time }} {{ 'calendar.planning.minutes' | t }}</span>
-              </div>
-              <label class="planning-field">
-                <span>{{ 'calendar.planning.meal_name' | t }}</span>
-                <input
-                  [(ngModel)]="entry[1].name"
-                  (ngModelChange)="saveSession()"
-                  [disabled]="isBusy()"
-                />
-              </label>
-              <label class="planning-field">
-                <span>{{ 'calendar.planning.ingredients' | t }}</span>
-                <textarea
-                  rows="2"
-                  [ngModel]="entry[1].ingredients.join(', ')"
-                  (ngModelChange)="updateIngredients(entry[1], $event)"
-                  [disabled]="isBusy()"
-                ></textarea>
-              </label>
-              <label class="planning-field planning-field--time">
-                <span>{{ 'calendar.planning.estimated_time' | t }}</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="360"
-                  [(ngModel)]="entry[1].time"
-                  (ngModelChange)="saveSession()"
-                />
-              </label>
-            </div>
+              [meal]="entry[1]"
+              [mealType]="entry[0]"
+              [date]="day.date"
+              [householdMemberIds]="householdMemberIds"
+              [guests]="guests"
+              [selected]="selectedProposalMealIds.includes(proposalMealId(day.date, entry[0]))"
+              [canMoveEarlier]="canMoveProposal(day.date, -1)"
+              [canMoveLater]="canMoveProposal(day.date, 1)"
+              (changed)="saveSession()"
+              (selectedChange)="toggleProposalMealSelection(day.date, entry[0], $event)"
+              (moveRequested)="moveProposalMeal(day.date, entry[0], $event)"
+            />
           </article>
           <section *ngIf="proposal()?.shoppingList?.length" class="planning-shopping-list">
             <h3>{{ 'calendar.planning.shopping_list' | t }}</h3>
@@ -315,7 +349,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
             <button
               type="button"
               class="planning-button planning-button--primary"
-              [disabled]="!proposal()"
+              [disabled]="!proposal() || proposalMealCount() === 0"
               (click)="setStep(3)"
             >
               {{ 'calendar.planning.continue' | t }}
@@ -328,7 +362,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
           <p>
             {{
               'calendar.planning.confirm_hint'
-                | t: { period: weekLabel(), count: proposalMealCount() }
+                | t: { period: planRangeLabel(), count: proposalMealCount() }
             }}
           </p>
           <div class="planning-confirm-summary">
@@ -676,7 +710,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
       }
       .planning-form-grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 14px;
       }
       .planning-field {
@@ -854,29 +888,6 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
         color: var(--text-secondary);
         font-size: 0.85rem;
       }
-      .planning-proposal-meal {
-        display: grid;
-        grid-template-columns: minmax(120px, 0.7fr) minmax(0, 2fr) minmax(0, 2fr) minmax(
-            105px,
-            0.55fr
-          );
-        gap: 12px;
-        align-items: start;
-        padding: 12px 0;
-        border-top: 1px solid var(--border-default);
-      }
-      .planning-proposal-meal__meta {
-        display: grid;
-        gap: 4px;
-        padding-top: 11px;
-      }
-      .planning-proposal-meal__meta span {
-        color: var(--text-secondary);
-        font-size: 0.84rem;
-      }
-      .planning-field--time input {
-        max-width: 120px;
-      }
       .planning-shopping-list {
         margin-top: 14px;
         padding: 12px 16px;
@@ -1052,22 +1063,6 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
         .planning-meal-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .planning-proposal-meal {
-          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-          gap: 8px 12px;
-        }
-        .planning-proposal-meal__meta {
-          grid-column: 1 / -1;
-          display: flex;
-          justify-content: space-between;
-          padding-top: 2px;
-        }
-        .planning-field--time {
-          grid-column: 1 / -1;
-        }
-        .planning-field--time input {
-          max-width: none;
-        }
         .planning-card__heading--list {
           flex-direction: column;
           align-items: stretch;
@@ -1168,7 +1163,10 @@ export class WeeklyPlanningComponent implements OnDestroy {
   readonly allowedMealTypes = computed(() => plannedMealTypes(this.taste.mealPlan()));
   readonly proposalMealCount = computed(
     () =>
-      this.proposal()?.days.reduce((total, day) => total + Object.keys(day.meals).length, 0) ?? 0
+      this.proposal()?.days.reduce(
+        (total, day) => total + Object.values(day.meals).filter((meal) => meal.name.trim()).length,
+        0
+      ) ?? 0
   );
   readonly eligibleMeals = computed(() => this.meals().filter((meal) => !meal.completed));
   readonly caducanPronto = computed(() =>
@@ -1180,6 +1178,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
   );
 
   weekStart = toISODate(startOfWeek(new Date()));
+  planStartDate = this.weekStart;
+  planEndDate = toISODate(addDays(startOfWeek(new Date()), 6));
   goalTypes: TasteGoal[] = ['balanced'];
   caloriesTarget: number | null = 2000;
   customInstructions = '';
@@ -1187,6 +1187,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   householdMemberIds: string[] = [];
   guests: AIGuestPreferences[] = [];
   selectedMealIds: string[] = [];
+  selectedProposalMealIds: string[] = [];
   feedback = '';
   isReplanModalOpen = false;
   get planningReturnUrl(): string {
@@ -1242,6 +1243,10 @@ export class WeeklyPlanningComponent implements OnDestroy {
     if (restoredTab === 'list' || restoredTab === 'plan') this.tab.set(restoredTab);
     const requestedStart = parseISODate(this.route.snapshot.queryParamMap.get('startDate'));
     if (requestedStart) this.weekStart = toISODate(startOfWeek(requestedStart));
+    this.planStartDate = this.weekStart;
+    this.planEndDate = toISODate(
+      addDays(parseISODate(this.planStartDate) ?? startOfWeek(new Date()), 6)
+    );
     this.isInterrupted.set(this.navigation.consumeInterruptedOperation());
     if (this.isInterrupted()) this.errorKey.set('calendar.planning.interrupted');
   }
@@ -1260,6 +1265,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.weekStart = toISODate(
       startOfWeek(parseISODate(this.route.snapshot.queryParamMap.get('startDate')) ?? new Date())
     );
+    this.planStartDate = this.weekStart;
+    this.planEndDate = toISODate(addDays(parseISODate(this.planStartDate) ?? new Date(), 6));
     this.goalTypes = ['balanced'];
     this.caloriesTarget = 2000;
     this.customInstructions = '';
@@ -1267,6 +1274,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.householdMemberIds = [];
     this.guests = [];
     this.selectedMealIds = [];
+    this.selectedProposalMealIds = [];
     this.feedback = '';
     this.isReplanModalOpen = false;
     this.meals.set([]);
@@ -1290,6 +1298,28 @@ export class WeeklyPlanningComponent implements OnDestroy {
     return `${formatter.format(start)} – ${formatter.format(end)}`;
   }
 
+  planRangeLabel(): string {
+    const start = parseISODate(this.planStartDate);
+    const end = parseISODate(this.planEndDate);
+    if (!start || !end) return '';
+    const formatter = new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'short' });
+    return `${formatter.format(start)} – ${formatter.format(end)}`;
+  }
+
+  isValidPlanningRange(): boolean {
+    const start = parseISODate(this.planStartDate);
+    const end = parseISODate(this.planEndDate);
+    if (!start || !end || end < start) return false;
+    const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+    const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
+    const days = Math.floor((endUtc - startUtc) / 86_400_000) + 1;
+    return days <= 31;
+  }
+
+  onPlanningRangeChanged(): void {
+    if (this.isValidPlanningRange()) this.saveSession();
+  }
+
   formatDate(iso: string): string {
     const date = parseISODate(iso);
     return date
@@ -1308,6 +1338,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   canGenerate(): boolean {
     return (
       !this.isBusy() &&
+      this.isValidPlanningRange() &&
       this.selectedPlanningMeals.length > 0 &&
       this.goalTypes.length > 0 &&
       (!this.goalTypes.includes('custom') || Boolean(this.customInstructions.trim()))
@@ -1316,12 +1347,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
 
   canApply(): boolean {
     const proposal = this.proposal();
-    return (
-      !this.isBusy() &&
-      Boolean(proposal) &&
-      this.proposalMealCount() > 0 &&
-      proposal!.days.every((day) => Object.values(day.meals).every((meal) => meal.name.trim()))
-    );
+    return !this.isBusy() && Boolean(proposal) && this.proposalMealCount() > 0;
   }
 
   selectTab(tab: 'plan' | 'list'): void {
@@ -1422,6 +1448,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
           return;
         }
         this.proposal.set(result);
+        this.selectedProposalMealIds = [];
         this.step.set(2);
         this.saveSession();
       },
@@ -1466,24 +1493,117 @@ export class WeeklyPlanningComponent implements OnDestroy {
       });
   }
 
-  draftMeals(day: WeeklyPlanProposalDay): Array<[string, WeeklyPlanProposalMeal]> {
-    return Object.entries(day.meals);
+  draftMeals(day: WeeklyPlanProposalDay): Array<[MealType, WeeklyPlanProposalMeal]> {
+    return Object.entries(day.meals)
+      .filter(([, meal]) => Boolean(meal.name.trim()))
+      .map(([type, meal]) => [type as MealType, meal]);
   }
 
   trackDay(_index: number, day: WeeklyPlanProposalDay): string {
     return day.date;
   }
 
-  trackDraftMeal(_index: number, meal: [string, WeeklyPlanProposalMeal]): string {
+  trackDraftMeal(_index: number, meal: [MealType, WeeklyPlanProposalMeal]): string {
     return meal[0];
   }
 
-  updateIngredients(meal: WeeklyPlanProposalMeal, value: string): void {
-    meal.ingredients = value
-      .split(',')
-      .map((part) => part.trim())
-      .filter(Boolean);
+  proposalMealId(date: string, type: MealType): string {
+    return `${date}:${type}`;
+  }
+
+  toggleProposalMealSelection(date: string, type: MealType, selected: boolean): void {
+    const id = this.proposalMealId(date, type);
+    const current = new Set(this.selectedProposalMealIds);
+    if (selected) current.add(id);
+    else current.delete(id);
+    this.selectedProposalMealIds = [...current];
     this.saveSession();
+  }
+
+  selectAllProposalMeals(): void {
+    this.selectedProposalMealIds = this.proposalEntries().map(({ id }) => id);
+    this.saveSession();
+  }
+
+  clearProposalSelection(): void {
+    this.selectedProposalMealIds = [];
+    this.saveSession();
+  }
+
+  async removeSelectedProposalMeals(): Promise<void> {
+    if (!this.selectedProposalMealIds.length) return;
+    const accepted = await this.confirm.confirm({
+      title: this.i18n.t('calendar.planning.proposal.remove_title'),
+      message: this.i18n.t('calendar.planning.proposal.remove_message'),
+      confirmText: this.i18n.t('calendar.planning.proposal.remove_selected'),
+      variant: 'danger'
+    });
+    if (!accepted) return;
+    const selected = new Set(this.selectedProposalMealIds);
+    const proposal = this.proposal();
+    if (!proposal) return;
+    const days = proposal.days.map((day) => {
+      const meals = { ...day.meals };
+      for (const [type, meal] of Object.entries(meals)) {
+        if (!selected.has(this.proposalMealId(day.date, type as MealType))) continue;
+        meals[type] = { ...meal, name: '', ingredients: [] };
+        delete meals[type].recipe;
+      }
+      return { ...day, meals };
+    });
+    this.proposal.set({
+      ...proposal,
+      days,
+      shoppingList: [
+        ...new Set(
+          days.flatMap((day) =>
+            Object.values(day.meals).flatMap((meal) => (meal.name.trim() ? meal.ingredients : []))
+          )
+        )
+      ]
+    });
+    this.selectedProposalMealIds = [];
+    this.saveSession();
+  }
+
+  canMoveProposal(date: string, direction: -1 | 1): boolean {
+    const days = this.proposal()?.days ?? [];
+    const index = days.findIndex((day) => day.date === date);
+    return index >= 0 && index + direction >= 0 && index + direction < days.length;
+  }
+
+  moveProposalMeal(date: string, type: MealType, direction: -1 | 1): void {
+    const proposal = this.proposal();
+    if (!proposal) return;
+    const sourceIndex = proposal.days.findIndex((day) => day.date === date);
+    const targetIndex = sourceIndex + direction;
+    if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= proposal.days.length) return;
+    const days = proposal.days.map((day) => ({ ...day, meals: { ...day.meals } }));
+    const source = days[sourceIndex]?.meals[type];
+    const target = days[targetIndex]?.meals[type];
+    if (!source || !days[sourceIndex] || !days[targetIndex]) return;
+    if (target?.name.trim()) {
+      days[sourceIndex]!.meals[type] = target;
+    } else {
+      days[sourceIndex]!.meals[type] = { ...source, name: '', ingredients: [] };
+      delete days[sourceIndex]!.meals[type].recipe;
+    }
+    days[targetIndex]!.meals[type] = source;
+    this.proposal.set({ ...proposal, days });
+    this.selectedProposalMealIds = [];
+    this.saveSession();
+  }
+
+  private proposalEntries(): Array<{ id: string; date: string; type: MealType }> {
+    return (this.proposal()?.days ?? []).flatMap((day) =>
+      Object.entries(day.meals)
+        .filter(([, meal]) => Boolean(meal.name.trim()))
+        .map(([type]) => ({
+          id: this.proposalMealId(day.date, type as MealType),
+          date: day.date,
+          type: type as MealType
+        }))
+    );
   }
 
   trackMeal(_index: number, meal: CalendarMeal): string {
@@ -1547,8 +1667,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
       goals.customInstructions = this.customInstructions.trim();
     }
     return {
-      startDate: this.weekStart,
-      endDate: this.weekEnd,
+      startDate: this.planStartDate,
+      endDate: this.planEndDate,
       goals,
       mealTypes: this.selectedPlanningMeals,
       householdMemberIds: [...this.householdMemberIds],
@@ -1603,7 +1723,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
           ingredients: meal['ingredients'].filter(
             (item): item is string => typeof item === 'string'
           ),
-          time: meal['time']
+          time: meal['time'],
+          ...(isCompleteRecipeSnapshot(meal['recipe']) ? { recipe: meal['recipe'] } : {})
         };
       }
       days.push({
@@ -1627,6 +1748,9 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.tab.set(requestedTab === 'list' || requestedTab === 'plan' ? requestedTab : state.tab);
     this.step.set(state.step);
     this.weekStart = state.weekStart;
+    this.planStartDate = state.planStartDate ?? state.weekStart;
+    this.planEndDate =
+      state.planEndDate ?? toISODate(addDays(parseISODate(this.planStartDate) ?? new Date(), 6));
     this.goalTypes = state.goalTypes as TasteGoal[];
     this.caloriesTarget = state.caloriesTarget;
     this.customInstructions = state.customInstructions;
@@ -1635,6 +1759,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.guests = state.guests;
     this.proposal.set(state.proposal);
     this.selectedMealIds = [...state.selectedMealIds];
+    this.selectedProposalMealIds = [...(state.selectedProposalMealIds ?? [])];
     this.feedback = state.feedback;
     return true;
   }
@@ -1647,6 +1772,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
       tab: this.tab(),
       step: this.step(),
       weekStart: this.weekStart,
+      planStartDate: this.planStartDate,
+      planEndDate: this.planEndDate,
       goalTypes: [...this.goalTypes],
       caloriesTarget: this.caloriesTarget,
       customInstructions: this.customInstructions,
@@ -1655,6 +1782,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
       guests: this.guests.map((guest) => ({ ...guest })),
       proposal: this.proposal(),
       selectedMealIds: [...this.selectedMealIds],
+      selectedProposalMealIds: [...this.selectedProposalMealIds],
       feedback: this.feedback
     };
     saveWeeklyPlanningState(state);

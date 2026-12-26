@@ -72,6 +72,8 @@ export interface RecommendationsConfig {
 }
 
 export interface AIRecipeRequest {
+  /** Optional recipe title/context supplied by an unsaved weekly-plan draft. */
+  recipeName?: string;
   ingredients: AIIngredient[];
   utensils: AIUtensil[];
   servings: number;
@@ -154,6 +156,9 @@ export type AIRecipeImproveInput = Partial<AIRecipeResponse> & {
 export interface AIRecipeImproveRequest {
   recipe: AIRecipeImproveInput;
   scopes: RecipeImproveScope[];
+  feedback?: string;
+  householdMemberIds?: string[];
+  guests?: AIGuestPreferences[];
 }
 
 export type AIRecipeImprovePatch = Partial<

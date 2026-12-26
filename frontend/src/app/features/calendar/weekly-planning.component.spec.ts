@@ -214,6 +214,61 @@ describe('WeeklyPlanningComponent', () => {
     expect(navigation.finish).toHaveBeenCalled();
   });
 
+  it('renders the generated proposal as a meal list, not as directly editable fields', () => {
+    component.proposal.set(PROPOSAL);
+    component.setStep(2);
+    fixture.detectChanges();
+
+    const review = fixture.nativeElement.querySelector('[data-test="planning-step-review"]');
+    expect(review.querySelector('[data-test="planning-proposal-meal-lunch"]')).not.toBeNull();
+    expect(review.querySelector('[data-test="planning-proposal-name"]')?.textContent).toContain(
+      'Lentejas'
+    );
+    expect(review.querySelector('[data-test="proposal-meal-open"]')).not.toBeNull();
+    component.selectAllProposalMeals();
+    fixture.detectChanges();
+    expect(
+      (review.querySelector('[data-test="proposal-meal-select"]') as HTMLInputElement).checked
+    ).toBeTrue();
+    expect(review.querySelector('input:not([type="checkbox"]), textarea')).toBeNull();
+  });
+
+  it('removes selected proposals only from the transient draft after confirmation', async () => {
+    component.proposal.set(PROPOSAL);
+    component.setStep(2);
+    component.selectedProposalMealIds = ['2026-11-30:lunch'];
+
+    await component.removeSelectedProposalMeals();
+    fixture.detectChanges();
+
+    expect(component.proposalMealCount()).toBe(0);
+    expect(component.proposal()?.shoppingList).toEqual([]);
+    expect(calendar.applyWeeklyPlanDraft).not.toHaveBeenCalled();
+    expect(component.canApply()).toBeFalse();
+  });
+
+  it('moves a meal to the adjacent day and swaps an occupied slot', () => {
+    const twoDayProposal = {
+      ...PROPOSAL,
+      days: [
+        ...PROPOSAL.days,
+        {
+          date: '2026-12-01',
+          meals: {
+            lunch: { name: 'Sopa', ingredients: ['calabacín'], time: 25 }
+          },
+          totalCalories: 400
+        }
+      ]
+    };
+    component.proposal.set(twoDayProposal);
+
+    component.moveProposalMeal('2026-11-30', 'lunch', 1);
+
+    expect(component.proposal()?.days[0]?.meals['lunch']?.name).toBe('Sopa');
+    expect(component.proposal()?.days[1]?.meals['lunch']?.name).toBe('Lentejas');
+  });
+
   it('requires at least one allowed meal type before enabling generation', () => {
     component.mealTypes = [];
 

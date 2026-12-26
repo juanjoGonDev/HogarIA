@@ -116,13 +116,38 @@ export const calendarEs = {
   'calendar.planning.generating': 'Generando propuesta…',
   'calendar.planning.review_title': 'Revisa la propuesta',
   'calendar.planning.review_hint':
-    'Puedes corregir nombres, ingredientes y tiempo antes de continuar.',
+    'Abre cada propuesta para consultar la receta completa. Editar o pedir cambios a la IA no la guarda hasta confirmar.',
+  'calendar.planning.proposal.open_recipe': 'Ver receta completa',
+  'calendar.planning.proposal.hide_recipe': 'Ocultar receta',
+  'calendar.planning.proposal.edit_recipe': 'Editar esta receta',
+  'calendar.planning.proposal.ask_ai': 'Pedir cambios a la IA',
+  'calendar.planning.proposal.save_edit': 'Guardar en borrador',
+  'calendar.planning.proposal.cancel_edit': 'Cancelar edición',
+  'calendar.planning.proposal.generating_recipe': 'Preparando receta completa…',
+  'calendar.planning.proposal.recipe_failed':
+    'No se pudo preparar la receta. El borrador semanal sigue intacto; inténtalo de nuevo.',
+  'calendar.planning.proposal.chat_title': 'Ajustar receta con IA',
+  'calendar.planning.proposal.chat_hint':
+    'Describe qué quieres cambiar. La IA preparará una propuesta que podrás revisar antes de aplicarla.',
+  'calendar.planning.proposal.chat_send': 'Pedir cambios',
+  'calendar.planning.proposal.chat_apply': 'Aplicar al borrador',
+  'calendar.planning.proposal.chat_ready':
+    'He preparado otra versión. Revísala y aplícala si te encaja.',
+  'calendar.planning.proposal.chat_failed':
+    'No se pudo preparar una alternativa. La receta anterior no ha cambiado.',
+  'calendar.planning.proposal.move_earlier': 'Mover al día anterior',
+  'calendar.planning.proposal.move_later': 'Mover al día siguiente',
+  'calendar.planning.proposal.remove_selected': 'Eliminar seleccionadas',
+  'calendar.planning.proposal.remove_title': 'Eliminar propuestas seleccionadas',
+  'calendar.planning.proposal.remove_message':
+    'Se quitarán del borrador y no se añadirán al calendario. Puedes cancelar sin perder ningún cambio.',
   'calendar.planning.edit_criteria': 'Volver a criterios',
+  'calendar.planning.range_start': 'Desde',
+  'calendar.planning.range_end': 'Hasta',
+  'calendar.planning.range_limit':
+    'El rango debe incluir como máximo 31 días y la fecha final no puede ser anterior a la inicial.',
   'calendar.planning.no_proposal':
     'La respuesta no contiene una propuesta válida. No se ha guardado nada; vuelve a intentarlo.',
-  'calendar.planning.meal_name': 'Nombre de la comida',
-  'calendar.planning.ingredients': 'Ingredientes',
-  'calendar.planning.estimated_time': 'Minutos',
   'calendar.planning.minutes': 'min',
   'calendar.planning.shopping_list': 'Lista de la compra sugerida',
   'calendar.planning.previous': 'Anterior',
@@ -458,13 +483,37 @@ export const calendarEn: Record<keyof typeof calendarEs, string> = {
   'calendar.planning.generating': 'Generating proposal…',
   'calendar.planning.review_title': 'Review the proposal',
   'calendar.planning.review_hint':
-    'You can edit meal names, ingredients, and time before continuing.',
+    'Open a proposal to review its complete recipe. Edits and AI suggestions stay in the draft until you confirm.',
+  'calendar.planning.proposal.open_recipe': 'View full recipe',
+  'calendar.planning.proposal.hide_recipe': 'Hide recipe',
+  'calendar.planning.proposal.edit_recipe': 'Edit this recipe',
+  'calendar.planning.proposal.ask_ai': 'Ask AI for changes',
+  'calendar.planning.proposal.save_edit': 'Save to draft',
+  'calendar.planning.proposal.cancel_edit': 'Cancel editing',
+  'calendar.planning.proposal.generating_recipe': 'Preparing the full recipe…',
+  'calendar.planning.proposal.recipe_failed':
+    'Could not prepare the recipe. Your weekly draft is unchanged; try again.',
+  'calendar.planning.proposal.chat_title': 'Adjust recipe with AI',
+  'calendar.planning.proposal.chat_hint':
+    'Describe what you would like to change. AI will prepare a proposal for you to review before applying.',
+  'calendar.planning.proposal.chat_send': 'Request changes',
+  'calendar.planning.proposal.chat_apply': 'Apply to draft',
+  'calendar.planning.proposal.chat_ready':
+    'A new version is ready. Review and apply it if it works for you.',
+  'calendar.planning.proposal.chat_failed':
+    'Could not prepare an alternative. The previous recipe is unchanged.',
+  'calendar.planning.proposal.move_earlier': 'Move to previous day',
+  'calendar.planning.proposal.move_later': 'Move to next day',
+  'calendar.planning.proposal.remove_selected': 'Remove selected',
+  'calendar.planning.proposal.remove_title': 'Remove selected proposals',
+  'calendar.planning.proposal.remove_message':
+    'They will be removed from this draft and will not be added to the calendar. You can cancel without losing any changes.',
   'calendar.planning.edit_criteria': 'Back to criteria',
+  'calendar.planning.range_start': 'From',
+  'calendar.planning.range_end': 'To',
+  'calendar.planning.range_limit': 'Choose a valid date range of up to 31 days.',
   'calendar.planning.no_proposal':
     'The response did not contain a valid proposal. Nothing was saved; try again.',
-  'calendar.planning.meal_name': 'Meal name',
-  'calendar.planning.ingredients': 'Ingredients',
-  'calendar.planning.estimated_time': 'Minutes',
   'calendar.planning.minutes': 'min',
   'calendar.planning.shopping_list': 'Suggested shopping list',
   'calendar.planning.previous': 'Previous',
