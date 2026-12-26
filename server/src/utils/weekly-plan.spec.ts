@@ -256,6 +256,42 @@ describe('persistWeeklyPlan', () => {
     expect(calendarsOf(user)).toHaveLength(0);
   });
 
+  it('reparte un rango de varias semanas y respeta lo ya planificado en cada una', () => {
+    const userId = createUser('varias-semanas@test.dev');
+    const lunch = (name: string) => ({
+      lunch: { name, ingredients: ['lentejas'], time: 30 }
+    });
+    const save = (startDate: string, endDate: string, days: unknown[]) =>
+      persistWeeklyPlan(db, {
+        userId,
+        startDate,
+        endDate,
+        mealTypes: ['lunch'],
+        plan: { days, shoppingList: [] }
+      });
+
+    save('2026-09-21', '2026-09-27', [
+      { date: '2026-09-22', meals: lunch('Mi comida'), totalCalories: 0 }
+    ]);
+    const result = save('2026-09-14', '2026-09-27', [
+      { date: '2026-09-15', meals: lunch('Primera semana'), totalCalories: 0 },
+      { date: '2026-09-22', meals: lunch('No debe duplicar'), totalCalories: 0 },
+      { date: '2026-09-23', meals: lunch('Segunda semana'), totalCalories: 0 }
+    ]);
+
+    expect(result).toMatchObject({ created: 2, skipped: 1, weekStart: '2026-09-14' });
+    expect(mealsOf(userId).map((meal) => [meal.date, meal.custom_meal])).toEqual([
+      ['2026-09-15', 'Primera semana'],
+      ['2026-09-22', 'Mi comida'],
+      ['2026-09-23', 'Segunda semana']
+    ]);
+    expect(
+      calendarsOf(userId)
+        .map((calendar) => calendar.week_start)
+        .sort()
+    ).toEqual(['2026-09-14', '2026-09-21']);
+  });
+
   it('ancla la semana en lunes aunque la pida empezando en otro dia', () => {
     const user = createUser('martes@test');
     // Miercoles de la misma semana => el plan va al calendario del lunes

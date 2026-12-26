@@ -107,29 +107,29 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
           </app-button>
         </div>
       </header>
+      <h2
+        *ngIf="embedded && showEmbeddedTitle && !inlineEditing"
+        id="recipe-embedded-title"
+        class="recipe-detail__embedded-title"
+      >
+        {{ recipe.name }}
+      </h2>
+      <label
+        *ngIf="embedded && showEmbeddedTitle && inlineEditing"
+        class="recipe-detail__inline-field recipe-detail__embedded-title-editor"
+      >
+        <span>{{ 'recipes.editor.name' | t }}</span>
+        <input [(ngModel)]="recipe.name" required maxlength="200" data-test="recipe-name-input" />
+      </label>
       <article
         class="recipe-detail"
-        [class.recipe-detail--preparation]="detailSection === 'preparation'"
+        [class.recipe-detail--preparation]="detailSection === 'preparation' && !inlineEditing"
         [class.recipe-detail--no-cover]="!imageUrl"
         [class.recipe-detail--has-batch-warning]="
           !isCookingMode && !!recipe.guidance?.batchCookingWarning
         "
         data-test="recipe-full-detail"
       >
-        <h2
-          *ngIf="embedded && showEmbeddedTitle && !inlineEditing"
-          id="recipe-embedded-title"
-          class="recipe-detail__embedded-title"
-        >
-          {{ recipe.name }}
-        </h2>
-        <label
-          *ngIf="embedded && showEmbeddedTitle && inlineEditing"
-          class="recipe-detail__inline-field recipe-detail__embedded-title-editor"
-        >
-          <span>{{ 'recipes.editor.name' | t }}</span>
-          <input [(ngModel)]="recipe.name" required maxlength="200" data-test="recipe-name-input" />
-        </label>
         <app-recipe-cooking-view
           *ngIf="hasCookingSession"
           [hidden]="!isCookingMode"
@@ -277,6 +277,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
         >
           <h3>{{ 'recipes.batch_cooking_warning_heading' | t }}</h3>
           <textarea
+            class="recipe-detail__batch-input"
             *ngIf="inlineEditing"
             [ngModel]="recipe.guidance?.batchCookingWarning ?? ''"
             (ngModelChange)="updateBatchCookingWarning($event)"

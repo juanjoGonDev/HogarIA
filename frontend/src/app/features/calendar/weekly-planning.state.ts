@@ -1,9 +1,10 @@
-import type { AIGuestPreferences } from '../../shared/models/ai-config.model';
+import type { AIGuestPreferences, AIRecipeResponse } from '../../shared/models/ai-config.model';
 
 export interface WeeklyPlanProposalMeal {
   name: string;
   ingredients: string[];
   time: number;
+  recipe?: AIRecipeResponse;
 }
 
 export interface WeeklyPlanProposalDay {
@@ -23,6 +24,9 @@ export interface WeeklyPlanningSession {
   tab: 'plan' | 'list';
   step: 1 | 2 | 3;
   weekStart: string;
+  planStartDate?: string;
+  planEndDate?: string;
+  selectedProposalMealIds?: string[];
   goalTypes: string[];
   caloriesTarget: number | null;
   customInstructions: string;
@@ -68,6 +72,14 @@ function validSession(value: unknown): value is WeeklyPlanningSession {
     (value['step'] === 1 || value['step'] === 2 || value['step'] === 3) &&
     typeof value['weekStart'] === 'string' &&
     /^\d{4}-\d{2}-\d{2}$/.test(value['weekStart']) &&
+    (value['planStartDate'] === undefined ||
+      (typeof value['planStartDate'] === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value['planStartDate']))) &&
+    (value['planEndDate'] === undefined ||
+      (typeof value['planEndDate'] === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value['planEndDate']))) &&
+    (value['selectedProposalMealIds'] === undefined ||
+      Array.isArray(value['selectedProposalMealIds'])) &&
     Array.isArray(value['goalTypes']) &&
     (value['caloriesTarget'] === null || typeof value['caloriesTarget'] === 'number') &&
     typeof value['customInstructions'] === 'string' &&

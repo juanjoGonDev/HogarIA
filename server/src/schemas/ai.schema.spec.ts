@@ -107,6 +107,22 @@ describe('generateRecipeSchema servings', () => {
   });
 });
 
+describe('weekly plan date range', () => {
+  it.each([
+    ['2026-09-14', '2026-09-14', true],
+    ['2026-09-01', '2026-10-01', true],
+    ['2026-09-01', '2026-10-02', false],
+    ['2026-09-14', '2026-09-13', false],
+    ['2026-13-40', '2026-13-41', false]
+  ])('from %s to %s is accepted: %s', async (startDate, endDate, accepted) => {
+    const { applyWeeklyPlanSchema, generateWeeklyPlanSchema } = await import('./ai.schema.js');
+    const request = { startDate, endDate, goals: { types: ['balanced'] } };
+
+    expect(generateWeeklyPlanSchema.safeParse(request).success).toBe(accepted);
+    expect(applyWeeklyPlanSchema.safeParse({ ...request, plan: {} }).success).toBe(accepted);
+  });
+});
+
 describe('generateWeeklyPlanSchema participants', () => {
   const base = {
     startDate: '2026-10-05',

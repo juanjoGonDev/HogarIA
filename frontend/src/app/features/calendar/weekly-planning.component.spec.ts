@@ -12,6 +12,7 @@ import { TasteProfileService } from '../../core/services/taste-profile.service';
 import { ToastService } from '../../core/services/toast.service';
 import type { CalendarMeal } from '../../shared/models/calendar.model';
 import { PlanningNavigationService } from './planning-navigation';
+import { PROPOSAL_RECIPE } from './weekly-plan-proposal.fixture.spec';
 import { clearWeeklyPlanningState, readWeeklyPlanningState } from './weekly-planning.state';
 import { WeeklyPlanningComponent } from './weekly-planning.component';
 
@@ -212,6 +213,102 @@ describe('WeeklyPlanningComponent', () => {
     expect(calendar.applyWeeklyPlanDraft).not.toHaveBeenCalled();
     expect(navigation.begin).toHaveBeenCalledOnceWith('/calendar/planning');
     expect(navigation.finish).toHaveBeenCalled();
+  });
+
+  it('renders the generated proposal as a meal list, not as directly editable fields', () => {
+    component.proposal.set(PROPOSAL);
+    component.setStep(2);
+    fixture.detectChanges();
+
+    const review = fixture.nativeElement.querySelector('[data-test="planning-step-review"]');
+    expect(review.querySelector('[data-test="planning-proposal-meal-lunch"]')).not.toBeNull();
+    expect(review.querySelector('[data-test="planning-proposal-name"]')?.textContent).toContain(
+      'Lentejas'
+    );
+    expect(review.querySelector('[data-test="proposal-meal-open"]')).not.toBeNull();
+    component.selectAllProposalMeals();
+    fixture.detectChanges();
+    expect(
+      (review.querySelector('[data-test="proposal-meal-select"]') as HTMLInputElement).checked
+    ).toBeTrue();
+    expect(review.querySelector('input:not([type="checkbox"]), textarea')).toBeNull();
+  });
+
+  it('removes selected proposals only from the transient draft after confirmation', async () => {
+    component.proposal.set(PROPOSAL);
+    component.setStep(2);
+    component.selectedProposalMealIds = ['2026-11-30:lunch'];
+
+    await component.removeSelectedProposalMeals();
+    fixture.detectChanges();
+
+    expect(component.proposalMealCount()).toBe(0);
+    expect(component.proposal()?.shoppingList).toEqual([]);
+    expect(calendar.applyWeeklyPlanDraft).not.toHaveBeenCalled();
+    expect(component.canApply()).toBeFalse();
+  });
+
+  it('moves a meal to the adjacent day and swaps an occupied slot', () => {
+    const twoDayProposal = {
+      ...PROPOSAL,
+      days: [
+        ...PROPOSAL.days,
+        {
+          date: '2026-12-01',
+          meals: {
+            lunch: { name: 'Sopa', ingredients: ['calabacín'], time: 25 }
+          },
+          totalCalories: 400
+        }
+      ]
+    };
+    component.proposal.set(twoDayProposal);
+
+    component.moveProposalMeal('2026-11-30', 'lunch', 1);
+
+    expect(component.proposal()?.days[0]?.meals['lunch']?.name).toBe('Sopa');
+    expect(component.proposal()?.days[1]?.meals['lunch']?.name).toBe('Lentejas');
+  });
+
+  it('updates one or several draft meals from the chat and restores them after a reload', () => {
+    component.proposal.set({
+      ...PROPOSAL,
+      days: [
+        {
+          ...PROPOSAL.days[0]!,
+          meals: {
+            ...PROPOSAL.days[0]!.meals,
+            dinner: { name: 'Sopa', ingredients: ['calabacín'], time: 25 }
+          }
+        }
+      ]
+    });
+    component.setStep(2);
+    component.selectAllProposalMeals();
+    component.openProposalChat(component.selectedProposalMealIds);
+    expect(component.proposalChatTargets.map(({ type }) => type)).toEqual(['lunch', 'dinner']);
+
+    component.applyProposalChat([
+      { date: '2026-11-30', type: 'lunch', recipe: PROPOSAL_RECIPE },
+      { date: '2026-11-30', type: 'dinner', recipe: { ...PROPOSAL_RECIPE, name: 'Sopa nueva' } }
+    ]);
+
+    const saved = readWeeklyPlanningState('home-a')?.proposal;
+    expect(saved?.days[0]?.meals['lunch']?.recipe).toEqual(PROPOSAL_RECIPE);
+    expect(saved?.days[0]?.meals['dinner']?.name).toBe('Sopa nueva');
+    expect(saved?.days[0]?.totalCalories).toBe(840);
+    expect(saved?.shoppingList).toEqual(['lentejas']);
+    expect(component.proposalChatTargets).toEqual([]);
+    expect(calendar.applyWeeklyPlanDraft).not.toHaveBeenCalled();
+  });
+
+  it('drops generated days outside the requested range', () => {
+    calendar.generateWeeklyPlanPreview.and.returnValue(
+      of({ ...PROPOSAL, days: [...PROPOSAL.days, { ...PROPOSAL.days[0]!, date: '2026-12-20' }] })
+    );
+    component.generateWeeklyPlan();
+
+    expect(component.proposal()?.days.map(({ date }) => date)).toEqual(['2026-11-30']);
   });
 
   it('requires at least one allowed meal type before enabling generation', () => {

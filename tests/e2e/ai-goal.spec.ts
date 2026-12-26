@@ -114,8 +114,9 @@ test.describe('Planificación IA — flujo de pantalla completa', () => {
     await page.goto('/calendar?view=week&date=2026-11-30');
     await expect(page.locator('h1.calendar__title')).toBeVisible();
     await openPlanner(page);
-    const dateField = page.getByTestId('planning-week-start');
+    const dateField = page.getByTestId('planning-range-start');
     await expect(dateField).toHaveValue('2026-11-30');
+    await page.getByTestId('planning-range-end').fill('2026-12-13');
 
     const balanced = page.locator('[data-test="planning-goal-balanced"]');
     if ((await balanced.getAttribute('aria-pressed')) === 'true') await balanced.click();
@@ -140,14 +141,20 @@ test.describe('Planificación IA — flujo de pantalla completa', () => {
       types: ['weight-loss', 'muscle-gain', 'custom'],
       customInstructions: 'Más legumbres y cenas sencillas.'
     });
-    const mealName = page
-      .locator('[data-test="planning-step-review"]')
-      .getByRole('textbox', { name: 'Nombre de la comida' });
-    await expect(mealName).toHaveValue('Lentejas sintéticas');
+    expect(payload?.startDate).toBe('2026-11-30');
+    expect(payload?.endDate).toBe('2026-12-13');
+    const review = page.locator('[data-test="planning-step-review"]');
+    await expect(review.locator('[data-test="planning-proposal-name"]')).toContainText(
+      'Lentejas sintéticas'
+    );
+    await expect(review.getByTestId('proposal-meal-open')).toBeVisible();
+    await expect(review.locator('input:not([type="checkbox"]), textarea')).toHaveCount(0);
 
     await page.reload();
     await expect(page.locator('[data-test="planning-step-review"]')).toBeVisible();
-    await expect(mealName).toHaveValue('Lentejas sintéticas');
+    await expect(page.locator('[data-test="planning-proposal-name"]')).toContainText(
+      'Lentejas sintéticas'
+    );
     await page.getByRole('button', { name: 'Continuar' }).click();
     await expect(page.locator('[data-test="planning-step-confirm"]')).toBeVisible();
     await page.reload();

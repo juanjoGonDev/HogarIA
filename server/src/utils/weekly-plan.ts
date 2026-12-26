@@ -150,13 +150,14 @@ export function persistWeeklyPlan(
 
   // Semana de la IA => calendario semanal, creando el que falte (misma regla que
   // POST /api/calendar/meals, ahora en un solo sitio).
-  const calendar = ensureWeekCalendar(db, input.userId, result.weekStart, {
+  const calendarGoals = {
     type: primaryType,
     types: goalTypes,
     ...(customInstructions ? { customInstructions } : {}),
     dailyCalories: input.goals?.caloriesTarget,
     restrictions: input.goals?.restrictions ?? []
-  });
+  };
+  const calendar = ensureWeekCalendar(db, input.userId, result.weekStart, calendarGoals);
   if (!calendar) return result;
 
   result.calendarId = calendar.id;
@@ -170,6 +171,7 @@ export function persistWeeklyPlan(
      VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`
   );
 
+  const touchedCalendars = new Set([calendar.id]);
   for (const rawDay of days) {
     const day = asRecord(rawDay);
     const iso = typeof day?.date === 'string' ? day.date : '';
@@ -178,13 +180,15 @@ export function persistWeeklyPlan(
     if (!date || date < start || date > end) continue;
 
     const meals = asRecord(day?.meals);
-    if (!meals) continue;
+    if (!meals || !types.some((type) => mealName(meals[type]))) continue;
+    const dayCalendar = ensureWeekCalendar(db, input.userId, iso, calendarGoals) ?? calendar;
+    touchedCalendars.add(dayCalendar.id);
 
     for (const type of types) {
       const name = mealName(meals[type]);
       if (!name) continue;
 
-      if (existing.get(calendar.id, iso, type)) {
+      if (existing.get(dayCalendar.id, iso, type)) {
         result.skipped++;
         continue;
       }
@@ -192,7 +196,7 @@ export function persistWeeklyPlan(
       // sin reloj y la rejilla la coloca en su ancla.
       insert.run(
         nanoid(),
-        calendar.id,
+        dayCalendar.id,
         iso,
         type,
         name,
@@ -205,9 +209,10 @@ export function persistWeeklyPlan(
     }
   }
 
-  db.prepare('UPDATE weekly_calendars SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(
-    calendar.id
+  const touch = db.prepare(
+    'UPDATE weekly_calendars SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
   );
+  for (const calendarId of touchedCalendars) touch.run(calendarId);
 
   return result;
 }
