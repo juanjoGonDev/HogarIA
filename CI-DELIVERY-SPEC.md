@@ -163,3 +163,14 @@ El lint solo se ejecutaba a mano: el script del servidor dejó de funcionar con 
 
 - [x] El job `Type Check` ejecuta `pnpm run lint` (servidor y web) tras las reglas de UI.
 - [x] `pnpm run lint` pasa en local sobre `master` (32 s); `check-workflows` y `test:config` pasan.
+
+## Dependabot no rompe `master` — 2026-12-26
+
+Los PR de dependabot creados desde `/server` cambian `server/package.json` sin `pnpm-lock.yaml` (#86–#96), mientras que los creados desde `/` sí lo actualizan (#38, #54). Como las reglas de `master` no exigen checks, `gh pr merge --auto` los fusionó con `Install & warm caches` en rojo y todos los PR posteriores fallaron al instalar.
+
+- [x] Hay una sola entrada npm, en `/`, que cubre el workspace completo y conserva los grupos existentes.
+- [x] El workflow espera al CI del commit exacto antes de aprobar y fusionar; si no termina en `success`, falla sin hacer ninguna de las dos cosas.
+- [x] Las actualizaciones mayores siguen siendo manuales.
+- [ ] Un PR real de dependabot posterior al merge incluye `pnpm-lock.yaml` y se fusiona solo con el CI en verde.
+
+Evidencia: `node --test scripts/ci-delivery-workflows.test.mjs` (8/8; las dos nuevas fallaban antes), bucle de espera ejecutado con respuestas simuladas (éxito, fallo y cancelado), `actionlint` y `check-workflows` sin incidencias.

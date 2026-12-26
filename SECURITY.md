@@ -47,6 +47,7 @@ We use [Volta](https://volta.sh/) instead of nvm for cross-platform version mana
 ```
 
 **Why Volta?**
+
 - Works on Windows, macOS, and Linux
 - No shell configuration needed
 - Automatically uses correct versions per project
@@ -81,13 +82,13 @@ audit-level=moderate
 
 ### Key Security Features
 
-| Setting | Purpose |
-|---------|---------|
-| `ignore-scripts=true` | Prevents malicious install scripts from running |
-| `strict-peer-dependencies=true` | Catches dependency conflicts early |
-| `lockfile-strict=true` | Ensures lockfile is always in sync |
-| `verify-store-integrity=true` | Verifies package integrity |
-| `audit-level=moderate` | Fails on moderate+ vulnerabilities |
+| Setting                         | Purpose                                         |
+| ------------------------------- | ----------------------------------------------- |
+| `ignore-scripts=true`           | Prevents malicious install scripts from running |
+| `strict-peer-dependencies=true` | Catches dependency conflicts early              |
+| `lockfile-strict=true`          | Ensures lockfile is always in sync              |
+| `verify-store-integrity=true`   | Verifies package integrity                      |
+| `audit-level=moderate`          | Fails on moderate+ vulnerabilities              |
 
 ### Running with Scripts (When Needed)
 
@@ -110,18 +111,16 @@ pnpm install --config.ignore-scripts=false
 Dependabot is configured in `.github/dependabot.yml`:
 
 - **GitHub Actions**: Weekly updates (Monday)
-- **Root dependencies**: Weekly updates (Monday)
-- **Frontend dependencies**: Weekly updates (Tuesday)
-- **Backend dependencies**: Weekly updates (Wednesday)
+- **npm workspace** (root, frontend and server): Daily updates from `/`, so `pnpm-lock.yaml` stays in sync
 - **Docker images**: Weekly updates (Thursday)
 
 ### Auto-Merge Rules
 
-| Update Type | Action |
-|-------------|--------|
-| Patch (1.0.x) | Auto-approve + auto-merge |
-| Minor (1.x.0) | Auto-approve + auto-merge |
-| Major (x.0.0) | Comment + request manual review |
+| Update Type   | Action                                     |
+| ------------- | ------------------------------------------ |
+| Patch (1.0.x) | Auto-approve + auto-merge once CI succeeds |
+| Minor (1.x.0) | Auto-approve + auto-merge once CI succeeds |
+| Major (x.0.0) | Comment + request manual review            |
 
 ### Grouped Updates
 

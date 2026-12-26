@@ -200,4 +200,5 @@
 - `frontend`: specs `weekly-plan*` y `recipes/**` pasan (181).
 - E2E por DevBar con base temporal (`E2E: revisión semanal`): Chromium y Chrome móvil, 20 pasan. `weekly-plan-review.spec.ts` recorre generar, mover, editar, abrir receta, chat con dos comidas (fallo y reintento), recarga y aplicar dos semanas; mide overflow y controles de 44 px a 320, 390, 568×320, 768 y 1440 px.
 - Capturas sintéticas en `.e2e-screenshots/weekly-planning/` (`review-*`, `edit-1440`, `chat-*`), ignoradas por Git.
-- Los gates completos de coverage, build y formato se ejecutan en los hooks de push y en CI.
+- Build y formato se comprueban en los hooks de push. CI solo exige coverage en el servidor.
+- Coverage medido a mano sobre `master` (`affe2868`): servidor 89,51 / 81,86 / 95,41 / 92,40 % y cliente 90,11 / 80,42 / 91,95 / 92,86 % (statements, ramas, funciones y líneas).
