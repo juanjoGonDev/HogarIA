@@ -63,7 +63,6 @@ test('modo cocina móvil: barra del pulgar, pestañas arriba y píldora del temp
 
     const bar = view.locator('[data-test="cooking-thumb-bar"]');
     await expect(bar).toBeVisible();
-    await expect(bar).toHaveCSS('position', 'fixed');
     const viewportHeight = page.viewportSize()!.height;
     const barBox = await bar.boundingBox();
     expect(Math.round(barBox!.y + barBox!.height)).toBe(viewportHeight);

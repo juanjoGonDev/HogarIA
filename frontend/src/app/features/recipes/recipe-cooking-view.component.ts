@@ -374,6 +374,7 @@ type CookingMobilePanel = 'steps' | 'timers';
         <app-button
           class="recipe-cooking__thumb-done"
           variant="outline"
+          [fullWidth]="true"
           [touchTarget]="true"
           [class.is-complete]="isStepComplete(focusedStepIndex())"
           data-test="cooking-thumb-done"
