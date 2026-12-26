@@ -196,6 +196,9 @@ jobs:
       - name: UI rules (no emoji, no native select, real data-test)
         run: node scripts/check-ui.mjs
 
+      - name: Lint (server and web)
+        run: pnpm run lint
+
       # Playwright transpila sin mirar los tipos: un matcher con una opcion inexistente
       # no falla, se ignora. Este step costo encontrar uno que hacia justo eso.
       - name: E2E type check (tsc -p tsconfig.e2e.json)
