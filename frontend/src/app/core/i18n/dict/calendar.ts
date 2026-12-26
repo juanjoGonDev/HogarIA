@@ -135,6 +135,13 @@ export const calendarEs = {
     'He preparado otra versión. Revísala y aplícala si te encaja.',
   'calendar.planning.proposal.chat_failed':
     'No se pudo preparar una alternativa. La receta anterior no ha cambiado.',
+  'calendar.planning.proposal.chat_targets': 'Recetas que vas a ajustar',
+  'calendar.planning.proposal.chat_progress': 'Preparando receta {current} de {total}…',
+  'calendar.planning.proposal.chat_selected': 'Pedir cambios',
+  'calendar.planning.proposal.chat_limit':
+    'Puedes pedir cambios para un máximo de {max} comidas a la vez.',
+  'calendar.planning.proposal.edit_invalid':
+    'Revisa la receta: necesita nombre, descripción, tiempos, ingredientes con cantidad y pasos.',
   'calendar.planning.proposal.move_earlier': 'Mover al día anterior',
   'calendar.planning.proposal.move_later': 'Mover al día siguiente',
   'calendar.planning.proposal.remove_selected': 'Eliminar seleccionadas',
@@ -502,6 +509,13 @@ export const calendarEn: Record<keyof typeof calendarEs, string> = {
     'A new version is ready. Review and apply it if it works for you.',
   'calendar.planning.proposal.chat_failed':
     'Could not prepare an alternative. The previous recipe is unchanged.',
+  'calendar.planning.proposal.chat_targets': 'Recipes to adjust',
+  'calendar.planning.proposal.chat_progress': 'Preparing recipe {current} of {total}…',
+  'calendar.planning.proposal.chat_selected': 'Request changes',
+  'calendar.planning.proposal.chat_limit':
+    'You can request changes for up to {max} meals at a time.',
+  'calendar.planning.proposal.edit_invalid':
+    'Check the recipe: it needs a name, description, times, ingredients with quantities, and steps.',
   'calendar.planning.proposal.move_earlier': 'Move to previous day',
   'calendar.planning.proposal.move_later': 'Move to next day',
   'calendar.planning.proposal.remove_selected': 'Remove selected',

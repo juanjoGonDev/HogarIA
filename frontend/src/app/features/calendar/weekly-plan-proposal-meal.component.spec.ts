@@ -1,83 +1,34 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { AiService } from '../../core/services/ai.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ToastService } from '../../core/services/toast.service';
 import type { AIRecipeResponse } from '../../shared/models/ai-config.model';
-import type { WeeklyPlanProposalMeal } from './weekly-planning.state';
 import { WeeklyPlanProposalMealComponent } from './weekly-plan-proposal-meal.component';
-
-const STEP = {
-  stepNumber: 1,
-  instruction: 'Lava las lentejas y reserva.',
-  duration: 2,
-  temperature: null,
-  timerRequired: false,
-  timerDuration: null,
-  tips: null,
-  warning: null,
-  illustration: null
-};
-
-const RECIPE: AIRecipeResponse = {
-  name: 'Lentejas completas',
-  description: 'Un guiso de lentejas con verduras.',
-  difficulty: 'easy',
-  cuisine: 'Mediterránea',
-  totalTime: 35,
-  prepTime: 10,
-  cookTime: 25,
-  restTime: null,
-  baseServings: 1,
-  calories: 420,
-  ingredients: [
-    {
-      name: 'lentejas',
-      quantity: 100,
-      unit: 'g',
-      preparation: null,
-      isOptional: false,
-      substitutes: [],
-      notes: null
-    }
-  ],
-  utensils: ['Olla'],
-  guidance: {
-    appliances: ['Fogón'],
-    parallelTasks: [],
-    tipsAndVariations: ['Añade comino.'],
-    batchCookingWarning: null
-  },
-  instructionsByLevel: {
-    basic: [STEP],
-    intermediate: [{ ...STEP, instruction: 'Cuece las lentejas a fuego suave.' }],
-    expert: [{ ...STEP, instruction: 'Cuece a hervor suave hasta que estén tiernas.' }]
-  },
-  nutrition: { calories: 420, protein: 24, carbs: 60, fat: 8, fiber: 14 },
-  storage: {
-    method: 'Refrigerar',
-    duration: '3 días',
-    reheatingInstructions: 'Calentar hasta que esté humeante.',
-    container: 'Recipiente hermético',
-    freezingPossible: true,
-    freezingDuration: '3 meses'
-  },
-  tags: ['vegetariana']
-};
+import { PROPOSAL_RECIPE } from './weekly-plan-proposal.fixture.spec';
+import type { WeeklyPlanProposalMeal } from './weekly-planning.state';
 
 describe('WeeklyPlanProposalMealComponent', () => {
   let fixture: ComponentFixture<WeeklyPlanProposalMealComponent>;
   let ai: jasmine.SpyObj<AiService>;
-  let meal: WeeklyPlanProposalMeal;
+  let changes: WeeklyPlanProposalMeal[];
+
+  const element = (name: string) =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(`[data-test="${name}"]`);
+  const click = (name: string) => {
+    element(name)!.querySelector('button')!.click();
+    fixture.detectChanges();
+  };
+  const setMeal = (meal: WeeklyPlanProposalMeal) => {
+    fixture.componentRef.setInput('meal', meal);
+    fixture.detectChanges();
+  };
 
   beforeEach(async () => {
-    ai = jasmine.createSpyObj<AiService>('AiService', ['generateRecipe', 'improveRecipe']);
-    ai.generateRecipe.and.returnValue(of(RECIPE));
-    ai.improveRecipe.and.returnValue(
-      of({ proposal: { ...RECIPE, name: 'Lentejas con más verduras' }, patch: {}, scopes: [] })
-    );
-    meal = { name: 'Lentejas', ingredients: ['lentejas', 'zanahoria'], time: 35 };
+    ai = jasmine.createSpyObj<AiService>('AiService', ['generateRecipe']);
+    ai.generateRecipe.and.returnValue(of(PROPOSAL_RECIPE));
+    changes = [];
 
     await TestBed.configureTestingModule({
       imports: [WeeklyPlanProposalMealComponent],
@@ -93,89 +44,137 @@ describe('WeeklyPlanProposalMealComponent', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(WeeklyPlanProposalMealComponent);
-    fixture.componentRef.setInput('meal', meal);
+    fixture.componentRef.setInput('meal', {
+      name: 'Lentejas',
+      ingredients: ['lentejas', 'zanahoria'],
+      time: 35
+    });
     fixture.componentRef.setInput('mealType', 'lunch');
     fixture.componentRef.setInput('date', '2026-11-30');
+    fixture.componentRef.setInput('dateLabel', 'lunes, 30 de noviembre');
     fixture.componentRef.setInput('householdMemberIds', ['member-a']);
+    fixture.componentInstance.mealChange.subscribe((meal) => {
+      changes.push(meal);
+      setMeal(meal);
+    });
     fixture.detectChanges();
   });
 
-  it('keeps the proposal read-only in the list and loads its complete recipe only when opened', () => {
-    expect(
-      fixture.nativeElement.querySelector('[data-test="planning-proposal-name"]')?.textContent
-    ).toContain('Lentejas');
-    expect(fixture.nativeElement.querySelector('[data-test="recipe-name-input"]')).toBeNull();
+  it('loads the complete recipe only when the proposal is opened', () => {
+    expect(element('planning-proposal-name')?.textContent).toContain('Lentejas');
+    expect(ai.generateRecipe).not.toHaveBeenCalled();
 
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-meal-open"]') as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
+    click('proposal-meal-open');
 
     expect(ai.generateRecipe).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ recipeName: 'Lentejas', householdMemberIds: ['member-a'] })
     );
-    expect(fixture.nativeElement.querySelector('[data-test="recipe-full-detail"]')).not.toBeNull();
-    expect(meal.recipe?.instructionsByLevel.expert[0]?.instruction).toContain('hervor suave');
+    expect(element('recipe-full-detail')).not.toBeNull();
+    expect(changes).toEqual([jasmine.objectContaining({ recipe: PROPOSAL_RECIPE, time: 35 })]);
+
+    click('proposal-meal-open');
+    click('proposal-meal-open');
+    expect(ai.generateRecipe).toHaveBeenCalledTimes(1);
   });
 
-  it('edits the full recipe without replacing the proposal view', () => {
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-meal-open"]') as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-meal-edit"]') as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
+  it('keeps the draft after a failed or incomplete recipe and allows retrying', () => {
+    ai.generateRecipe.and.returnValues(
+      throwError(() => new Error('offline')),
+      of({ ...PROPOSAL_RECIPE, ingredients: [] }),
+      of(PROPOSAL_RECIPE)
+    );
 
-    const nameInput = fixture.nativeElement.querySelector(
-      '[data-test="recipe-name-input"]'
-    ) as HTMLInputElement;
-    nameInput.value = 'Lentejas editadas';
-    nameInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-meal-save"]') as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
+    click('proposal-meal-open');
+    expect(element('proposal-meal-retry')).not.toBeNull();
+    click('proposal-meal-retry');
+    expect(element('proposal-meal-retry')).not.toBeNull();
+    expect(changes).toEqual([]);
+    click('proposal-meal-retry');
 
-    expect(
-      fixture.nativeElement.querySelector('[data-test="planning-proposal-name"]')?.textContent
-    ).toContain('Lentejas editadas');
-    expect(meal.recipe?.name).toBe('Lentejas editadas');
+    expect(element('proposal-meal-retry')).toBeNull();
+    expect(changes.length).toBe(1);
   });
 
-  it('opens the AI chat in a modal and applies its full recipe draft explicitly', () => {
-    meal.recipe = RECIPE;
-    fixture.detectChanges();
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-meal-open"]') as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-meal-chat"]') as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[data-test="proposal-chat-modal"]')).not.toBeNull();
+  it('stops loading when the request ends without a response', () => {
+    ai.generateRecipe.and.returnValue(EMPTY);
 
-    const feedback = fixture.nativeElement.querySelector(
-      '[data-test="proposal-chat-feedback"]'
-    ) as HTMLTextAreaElement;
-    feedback.value = 'Añade más verduras.';
-    feedback.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-chat-send"]') as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
-    expect(ai.improveRecipe).toHaveBeenCalled();
-    expect(meal.recipe?.name).toBe('Lentejas completas');
+    click('proposal-meal-open');
 
-    (
-      fixture.nativeElement.querySelector('[data-test="proposal-chat-apply"]') as HTMLButtonElement
-    ).click();
+    expect(fixture.componentInstance.loadingRecipe).toBeFalse();
+    expect(element('proposal-meal-retry')).not.toBeNull();
+  });
+
+  it('saves an edit to the draft and rejects an incomplete recipe', () => {
+    setMeal({ name: 'Lentejas', ingredients: [], time: 35, recipe: PROPOSAL_RECIPE });
+    click('proposal-meal-open');
+    click('proposal-meal-edit');
+    const type = (value: string) => {
+      const input = element('recipe-name-input') as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    type('');
+    click('proposal-meal-save');
+    expect(changes).toEqual([]);
+    expect(element('recipe-name-input')).not.toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')).not.toBeNull();
+
+    type('Lentejas editadas');
+    click('proposal-meal-save');
+    expect(changes[0]?.recipe?.name).toBe('Lentejas editadas');
+    expect(element('planning-proposal-name')?.textContent).toContain('Lentejas editadas');
+    expect(element('recipe-name-input')).toBeNull();
+  });
+
+  it('restores the previous recipe when editing is cancelled', () => {
+    setMeal({ name: 'Lentejas', ingredients: [], time: 35, recipe: PROPOSAL_RECIPE });
+    click('proposal-meal-open');
+    click('proposal-meal-edit');
+    const input = element('recipe-name-input') as HTMLInputElement;
+    input.value = 'Otro nombre';
+    input.dispatchEvent(new Event('input'));
+
+    click('proposal-meal-cancel');
+
+    expect(fixture.componentInstance.recipe?.name).toBe(PROPOSAL_RECIPE.name);
+    expect(changes).toEqual([]);
+  });
+
+  it('shows the recipe of the new meal after a swap and drops the pending request', () => {
+    const pending = new Subject<AIRecipeResponse>();
+    ai.generateRecipe.and.returnValue(pending);
+    click('proposal-meal-open');
+
+    setMeal({
+      name: 'Sopa',
+      ingredients: [],
+      time: 20,
+      recipe: { ...PROPOSAL_RECIPE, name: 'Sopa' }
+    });
+    pending.next(PROPOSAL_RECIPE);
+
+    expect(pending.observed).toBeFalse();
+    expect(changes).toEqual([]);
+    expect(fixture.componentInstance.recipe?.name).toBe('Sopa');
+  });
+
+  it('requests moves, selection and the chat without changing the meal', () => {
+    fixture.componentRef.setInput('canMoveEarlier', true);
+    fixture.componentRef.setInput('canMoveLater', true);
     fixture.detectChanges();
-    expect(meal.recipe?.name).toBe('Lentejas con más verduras');
-    expect(fixture.nativeElement.querySelector('[data-test="proposal-chat-modal"]')).toBeNull();
+    const events: unknown[] = [];
+    fixture.componentInstance.moveRequested.subscribe((value) => events.push(value));
+    fixture.componentInstance.selectedChange.subscribe((value) => events.push(value));
+    fixture.componentInstance.chatRequested.subscribe(() => events.push('chat'));
+
+    click('proposal-meal-move-earlier');
+    click('proposal-meal-move-later');
+    (element('proposal-meal-select') as HTMLInputElement).click();
+    click('proposal-meal-chat');
+
+    expect(events).toEqual([-1, 1, true, 'chat']);
+    expect(changes).toEqual([]);
   });
 });

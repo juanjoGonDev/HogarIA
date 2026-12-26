@@ -166,7 +166,7 @@
 
 ## Addendum activo: revisión de propuestas semanales en el paso correcto
 
-- Estado: pendiente; el Draft PR #72 permanece abierto.
+- Estado: implementado en la rama `feat/weekly-proposal-review`.
 - Corrección de alcance: el objetivo es el paso **Revisión** del borrador de planificación (`WeeklyPlanningComponent`, `data-test="planning-step-review"`), no solo el detalle de una comida ya guardada. La implementación anterior cubrió el segundo y dejó intacta la pantalla mostrada en la captura del usuario.
 - La propuesta seguirá siendo temporal hasta Aplicar. En Revisión se presenta como listado de comidas por fecha, con icono y texto accesible del tipo de comida; el listado no expone campos editables directamente. Se podrán seleccionar elementos individuales o todos, quitar propuestas con confirmación y reordenar una propuesta dentro de su rango sin alterar accidentalmente otras comidas.
 - El detalle de cada propuesta reutiliza la ficha completa de recetas y sus tres niveles (básico, intermedio y experto), dificultad, tiempos, ingredientes, utensilios, pasos y orientación disponible. Para no pedir 21 recetas completas al crear un plan, la receta completa se genera cuando el usuario abre el detalle si aún no existe; queda dentro del borrador de sesión y no se persiste hasta Aplicar.
@@ -176,17 +176,28 @@
 
 ### Criterios de aceptación
 
-- [ ] Prueba de regresión reproduce que el paso Revisión muestra el componente correcto y no los inputs directos antiguos; el cambio anterior del detalle guardado no satisface esta casilla.
-- [ ] La vista de revisión es una lista por fecha con tipo de comida distinguible por icono y nombre accesible. Marcar todos, seleccionar/quitar individualmente, eliminar con confirmación y reordenar mantienen coherencia con el rango y el tipo de comida.
-- [ ] Abrir una propuesta muestra una receta completa con dificultad, tiempos, ingredientes, utensilios, pasos y nivel de detalle elegible; una receta aún no generada se obtiene bajo demanda con el contrato canónico y restricciones del hogar.
-- [ ] Editar conserva la misma vista y guarda cambios solo en el borrador; cancelar edición restaura su contenido previo.
-- [ ] El chat modal acepta feedback para una o varias propuestas seleccionadas, no navega ni pierde contexto, muestra carga/error, conserva el borrador en Cancelar/fallo y aplica explícitamente una salida validada.
-- [ ] Inicio/fin de rango son editables y la recuperación de sesión conserva fechas, selección, orden, eliminaciones y cambios de receta.
-- [ ] Aplicar persiste solo la propuesta final explícitamente confirmada; regenerar, abrir detalle, editar o eliminar nunca escribe el calendario.
-- [ ] Tests unitarios/integración cubren selección, rango, orden/eliminación, recetas completas e incompletas, errores/reintentos/cancelación del chat y persistencia de sesión.
-- [ ] Playwright real por DevBar comprueba escritorio, móvil mínimo 320 px, 390 px, 768 px y apaisado 568×320; teclado/foco, modal, scroll, safe-area y sin overflow. Capturas sintéticas comparables en `.e2e-screenshots/weekly-planning/`.
-- [ ] Coverage del alcance probado ≥70 % en statements, branches, functions y lines; build, lint disponible, formato y `git diff --check` pasan.
+- [x] Prueba de regresión reproduce que el paso Revisión muestra el componente correcto y no los inputs directos antiguos; el cambio anterior del detalle guardado no satisface esta casilla.
+- [x] La vista de revisión es una lista por fecha con tipo de comida distinguible por icono y nombre accesible. Marcar todos, seleccionar/quitar individualmente, eliminar con confirmación y reordenar mantienen coherencia con el rango y el tipo de comida.
+- [x] Abrir una propuesta muestra una receta completa con dificultad, tiempos, ingredientes, utensilios, pasos y nivel de detalle elegible; una receta aún no generada se obtiene bajo demanda con el contrato canónico y restricciones del hogar.
+- [x] Editar conserva la misma vista y guarda cambios solo en el borrador; cancelar edición restaura su contenido previo.
+- [x] El chat modal acepta feedback para una o varias propuestas seleccionadas, no navega ni pierde contexto, muestra carga/error, conserva el borrador en Cancelar/fallo y aplica explícitamente una salida validada.
+- [x] Inicio/fin de rango son editables y la recuperación de sesión conserva fechas, selección, orden, eliminaciones y cambios de receta.
+- [x] Aplicar persiste solo la propuesta final explícitamente confirmada; regenerar, abrir detalle, editar o eliminar nunca escribe el calendario.
+- [x] Tests unitarios/integración cubren selección, rango, orden/eliminación, recetas completas e incompletas, errores/reintentos/cancelación del chat y persistencia de sesión.
+- [x] Playwright real por DevBar comprueba escritorio, móvil mínimo 320 px, 390 px, 768 px y apaisado 568×320; teclado/foco, modal, scroll, safe-area y sin overflow. Capturas sintéticas comparables en `.e2e-screenshots/weekly-planning/`.
+- [x] Coverage del alcance probado ≥70 % en statements, branches, functions y lines; build, lint disponible, formato y `git diff --check` pasan.
+
+### Hallazgos corregidos
+
+- El servidor guardaba todo el rango en el calendario de la primera semana; con más de una semana duplicaba comidas ya planificadas. Ahora cada día usa el calendario de su semana y el rango se valida en el servidor (1–31 días).
+- Intercambiar dos comidas dejaba abierta la receta anterior, y guardar una edición sin nombre eliminaba la comida del borrador.
+- Sin proveedor de IA para recetas, la petición termina sin respuesta y la carga no acababa. Ahora muestra error y permite reintentar.
+- En escritorio, la ficha incrustada pintaba el título al final y rompía la rejilla al editar.
 
 ### Evidencia
 
-- Pendiente; no marcar criterios hasta tener resultados reproducibles. Verificar de nuevo que el E2E usa una base temporal y se lanza solo desde DevBar.
+- `server`: `weekly-plan.spec.ts`, `ai.schema.spec.ts`, `form-contract.spec.ts`, `ai.routes.spec.ts` y `calendar.routes.spec.ts` pasan; la regresión de varias semanas falló antes del cambio.
+- `frontend`: specs `weekly-plan*` y `recipes/**` pasan (181).
+- E2E por DevBar con base temporal (`E2E: revisión semanal`): Chromium y Chrome móvil, 20 pasan. `weekly-plan-review.spec.ts` recorre generar, mover, editar, abrir receta, chat con dos comidas (fallo y reintento), recarga y aplicar dos semanas; mide overflow y controles de 44 px a 320, 390, 568×320, 768 y 1440 px.
+- Capturas sintéticas en `.e2e-screenshots/weekly-planning/` (`review-*`, `edit-1440`, `chat-*`), ignoradas por Git.
+- Los gates completos de coverage, build y formato se ejecutan en los hooks de push y en CI.

@@ -33,10 +33,22 @@ import {
 } from './weekly-planning.state';
 import { PlanningNavigationService } from './planning-navigation';
 import { CalendarReplanComponent } from './calendar-replan.component';
+import {
+  ProposalChatResult,
+  ProposalChatTarget,
+  WeeklyPlanProposalChatComponent
+} from './weekly-plan-proposal-chat.component';
 import { WeeklyPlanProposalMealComponent } from './weekly-plan-proposal-meal.component';
+import {
+  emptyProposalMeal,
+  knownDayCalories,
+  proposalMealFromRecipe,
+  proposalShoppingList
+} from './weekly-plan-proposal.util';
 import { isCompleteRecipeSnapshot } from './calendar-recipe.util';
 
 const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
+const MAX_CHAT_MEALS = 28;
 
 @Component({
   selector: 'app-weekly-planning',
@@ -49,6 +61,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
     IconComponent,
     AiParticipantsComponent,
     CalendarReplanComponent,
+    WeeklyPlanProposalChatComponent,
     WeeklyPlanProposalMealComponent
   ],
   template: `
@@ -309,24 +322,44 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
               >
                 {{ 'calendar.planning.proposal.remove_selected' | t }}
               </button>
+              <button
+                type="button"
+                class="planning-link-button"
+                data-test="proposal-chat-selected"
+                (click)="openProposalChat(selectedProposalMealIds)"
+                [disabled]="
+                  !selectedProposalMealIds.length || selectedProposalMealIds.length > maxChatMeals
+                "
+              >
+                {{ 'calendar.planning.proposal.chat_selected' | t }}
+              </button>
             </div>
           </div>
+          <p
+            *ngIf="selectedProposalMealIds.length > maxChatMeals"
+            class="planning-hint"
+            role="status"
+          >
+            {{ 'calendar.planning.proposal.chat_limit' | t: { max: maxChatMeals } }}
+          </p>
           <article *ngFor="let day of proposal()?.days; trackBy: trackDay" class="planning-day">
             <header class="planning-day__header">
               <h3>{{ formatDate(day.date) }}</h3>
-              <span>{{ day.totalCalories | number }} kcal</span>
+              <span *ngIf="day.totalCalories">{{ day.totalCalories | number }} kcal</span>
             </header>
             <app-weekly-plan-proposal-meal
               *ngFor="let entry of draftMeals(day); trackBy: trackDraftMeal"
               [meal]="entry[1]"
               [mealType]="entry[0]"
               [date]="day.date"
+              [dateLabel]="formatDate(day.date)"
               [householdMemberIds]="householdMemberIds"
               [guests]="guests"
               [selected]="selectedProposalMealIds.includes(proposalMealId(day.date, entry[0]))"
               [canMoveEarlier]="canMoveProposal(day.date, -1)"
               [canMoveLater]="canMoveProposal(day.date, 1)"
-              (changed)="saveSession()"
+              (mealChange)="updateProposalMeal(day.date, entry[0], $event)"
+              (chatRequested)="openProposalChat([proposalMealId(day.date, entry[0])])"
               (selectedChange)="toggleProposalMealSelection(day.date, entry[0], $event)"
               (moveRequested)="moveProposalMeal(day.date, entry[0], $event)"
             />
@@ -537,6 +570,14 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
       (feedbackChange)="onReplanFeedbackChange($event)"
       (closed)="closeReplanModal()"
       (applied)="onReplanApplied()"
+    />
+    <app-weekly-plan-proposal-chat
+      *ngIf="proposalChatTargets.length"
+      [targets]="proposalChatTargets"
+      [householdMemberIds]="householdMemberIds"
+      [guests]="guests"
+      (closed)="proposalChatTargets = []"
+      (applied)="applyProposalChat($event)"
     />
   `,
   styles: [
@@ -961,6 +1002,7 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
         margin: 14px 0 2px;
       }
       .planning-link-button {
+        min-height: 44px;
         border: 0;
         background: none;
         color: var(--primary-dark);
@@ -1089,8 +1131,14 @@ const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
           gap: 8px;
         }
         .planning-selection-actions > div {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 4px 14px;
           width: 100%;
-          justify-content: space-between;
+        }
+        .planning-selection-actions .planning-link-button {
+          padding: 0;
+          text-align: start;
         }
         .planning-actions {
           flex-wrap: wrap;
@@ -1142,6 +1190,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   private readonly pantry = inject(PantryService);
 
   readonly goalOptions = GOAL_OPTIONS;
+  readonly maxChatMeals = MAX_CHAT_MEALS;
   readonly tab = signal<'plan' | 'list'>('plan');
   readonly step = signal<1 | 2 | 3>(1);
   readonly proposal = signal<WeeklyPlanProposal | null>(null);
@@ -1188,6 +1237,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   guests: AIGuestPreferences[] = [];
   selectedMealIds: string[] = [];
   selectedProposalMealIds: string[] = [];
+  proposalChatTargets: ProposalChatTarget[] = [];
   feedback = '';
   isReplanModalOpen = false;
   get planningReturnUrl(): string {
@@ -1275,6 +1325,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.guests = [];
     this.selectedMealIds = [];
     this.selectedProposalMealIds = [];
+    this.proposalChatTargets = [];
     this.feedback = '';
     this.isReplanModalOpen = false;
     this.meals.set([]);
@@ -1543,25 +1594,15 @@ export class WeeklyPlanningComponent implements OnDestroy {
     const proposal = this.proposal();
     if (!proposal) return;
     const days = proposal.days.map((day) => {
+      const removed = Object.keys(day.meals).filter((type) =>
+        selected.has(this.proposalMealId(day.date, type as MealType))
+      );
+      if (!removed.length) return day;
       const meals = { ...day.meals };
-      for (const [type, meal] of Object.entries(meals)) {
-        if (!selected.has(this.proposalMealId(day.date, type as MealType))) continue;
-        meals[type] = { ...meal, name: '', ingredients: [] };
-        delete meals[type].recipe;
-      }
-      return { ...day, meals };
+      for (const type of removed) meals[type] = emptyProposalMeal();
+      return this.withCalories({ ...day, meals });
     });
-    this.proposal.set({
-      ...proposal,
-      days,
-      shoppingList: [
-        ...new Set(
-          days.flatMap((day) =>
-            Object.values(day.meals).flatMap((meal) => (meal.name.trim() ? meal.ingredients : []))
-          )
-        )
-      ]
-    });
+    this.proposal.set({ days, shoppingList: proposalShoppingList(days) });
     this.selectedProposalMealIds = [];
     this.saveSession();
   }
@@ -1582,26 +1623,54 @@ export class WeeklyPlanningComponent implements OnDestroy {
     const source = days[sourceIndex]?.meals[type];
     const target = days[targetIndex]?.meals[type];
     if (!source || !days[sourceIndex] || !days[targetIndex]) return;
-    if (target?.name.trim()) {
-      days[sourceIndex]!.meals[type] = target;
-    } else {
-      days[sourceIndex]!.meals[type] = { ...source, name: '', ingredients: [] };
-      delete days[sourceIndex]!.meals[type].recipe;
-    }
+    days[sourceIndex]!.meals[type] = target ?? emptyProposalMeal();
     days[targetIndex]!.meals[type] = source;
+    days[sourceIndex] = this.withCalories(days[sourceIndex]!);
+    days[targetIndex] = this.withCalories(days[targetIndex]!);
     this.proposal.set({ ...proposal, days });
     this.selectedProposalMealIds = [];
     this.saveSession();
   }
 
-  private proposalEntries(): Array<{ id: string; date: string; type: MealType }> {
+  updateProposalMeal(date: string, type: MealType, meal: WeeklyPlanProposalMeal): void {
+    const proposal = this.proposal();
+    if (!proposal) return;
+    const days = proposal.days.map((day) => {
+      if (day.date !== date) return day;
+      const updated = { ...day, meals: { ...day.meals, [type]: meal } };
+      return { ...updated, totalCalories: knownDayCalories(updated) || day.totalCalories };
+    });
+    this.proposal.set({ days, shoppingList: proposalShoppingList(days) });
+    this.saveSession();
+  }
+
+  openProposalChat(ids: string[]): void {
+    const selected = new Set(ids);
+    this.proposalChatTargets = this.proposalEntries()
+      .filter(({ id }) => selected.has(id))
+      .map(({ date, type, meal }) => ({ date, type, meal }));
+  }
+
+  applyProposalChat(results: ProposalChatResult[]): void {
+    for (const { date, type, recipe } of results) {
+      this.updateProposalMeal(date, type, proposalMealFromRecipe(recipe));
+    }
+    this.proposalChatTargets = [];
+  }
+
+  private withCalories(day: WeeklyPlanProposalDay): WeeklyPlanProposalDay {
+    return { ...day, totalCalories: knownDayCalories(day) };
+  }
+
+  private proposalEntries(): Array<ProposalChatTarget & { id: string }> {
     return (this.proposal()?.days ?? []).flatMap((day) =>
       Object.entries(day.meals)
         .filter(([, meal]) => Boolean(meal.name.trim()))
-        .map(([type]) => ({
+        .map(([type, meal]) => ({
           id: this.proposalMealId(day.date, type as MealType),
           date: day.date,
-          type: type as MealType
+          type: type as MealType,
+          meal
         }))
     );
   }
@@ -1707,6 +1776,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
       ) {
         return null;
       }
+      if (day['date'] < this.planStartDate || day['date'] > this.planEndDate) continue;
       const meals: Record<string, WeeklyPlanProposalMeal> = {};
       for (const [type, rawMeal] of Object.entries(day['meals'])) {
         if (!rawMeal || typeof rawMeal !== 'object' || Array.isArray(rawMeal)) return null;
@@ -1733,6 +1803,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
         totalCalories: typeof day['totalCalories'] === 'number' ? day['totalCalories'] : 0
       });
     }
+    if (!days.length) return null;
     return {
       days,
       shoppingList: record['shoppingList'].filter(
