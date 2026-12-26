@@ -115,6 +115,11 @@ test('revisa, ajusta con IA y aplica un plan de dos semanas', async ({ page }) =
   await review.getByTestId('proposal-chat-selected').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByTestId('proposal-chat-target')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(review.getByTestId('proposal-chat-selected')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByTestId('proposal-chat-target')).toHaveCount(2);
   await dialog.getByTestId('proposal-chat-feedback').fill('Hazlas más ligeras.');
   const send = dialog.getByTestId('proposal-chat-send').getByRole('button');
   await send.click();
