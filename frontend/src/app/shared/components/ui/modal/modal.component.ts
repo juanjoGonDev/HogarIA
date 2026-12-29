@@ -241,6 +241,7 @@ const FOCUSABLE_SELECTOR =
 
         .modal__header--draggable {
           touch-action: none;
+          user-select: none;
         }
 
         .modal__header--draggable::before {

@@ -599,8 +599,9 @@ export class CaducidadesComponent implements OnInit {
         return signo * (x - y) || a.name.localeCompare(b.name, 'es');
       }
       // caduca: lo que no sabe cuando vence cierra, no abre.
-      if (a.daysLeft === null && b.daysLeft === null)
+      if (a.daysLeft === null && b.daysLeft === null) {
         return signo * a.name.localeCompare(b.name, 'es');
+      }
       if (a.daysLeft === null) return 1;
       if (b.daysLeft === null) return -1;
       return signo * (a.daysLeft - b.daysLeft) || a.name.localeCompare(b.name, 'es');

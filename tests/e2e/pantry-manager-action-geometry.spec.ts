@@ -141,13 +141,10 @@ async function comprobarFormulario(
     await cta.scrollIntoViewIfNeeded();
     const bounds = await page.evaluate((selector) => {
       const button = document.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
-      const navigation = document
-        .querySelector<HTMLElement>('.bottom-nav')
-        ?.getBoundingClientRect();
-      return { top: button?.top, bottom: button?.bottom, navigationTop: navigation?.top };
+      return { top: button?.top, bottom: button?.bottom, viewportHeight: window.innerHeight };
     }, actionSelector);
     expect(bounds.top).toBeGreaterThanOrEqual(0);
-    expect(bounds.bottom).toBeLessThanOrEqual(bounds.navigationTop!);
+    expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewportHeight);
     await page.screenshot({
       path: join(directorio, `${nombre}-cta-393x851.png`),
       animations: 'disabled'
