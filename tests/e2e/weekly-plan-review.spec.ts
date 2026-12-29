@@ -68,6 +68,7 @@ test('revisa, ajusta con IA y aplica un plan de dos semanas', async ({ page }) =
   });
 
   await page.getByTestId('planning-range-end').fill('2026-12-13');
+  await page.getByTestId('planning-people').click();
   await page.getByTestId('planning-generate').click();
   const review = page.getByTestId('planning-step-review');
   const names = review.getByTestId('planning-proposal-name');

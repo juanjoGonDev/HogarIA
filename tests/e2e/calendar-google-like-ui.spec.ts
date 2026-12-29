@@ -170,6 +170,7 @@ test('el editor y el selector no desbordan en el ancho mínimo ni en horizontal'
 test('la mini agenda cambia de mes y fecha, enlaza el estado y conserva hoy tras recargar', async ({
   page
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await registerAndGoto(page, '/calendar?view=month&date=2026-10-01');
 
   const mini = page.locator('app-calendar-mini-month');
@@ -220,6 +221,7 @@ test('la mini agenda cambia de mes y fecha, enlaza el estado y conserva hoy tras
 test('los días y meses de las rejillas sincronizan fecha, vista, URL y mini agenda', async ({
   page
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await registerAndGoto(page, '/calendar?view=month&date=2026-10-01');
 
   const viewPicker = page.locator('[data-test="calendar-view-select"]');
@@ -276,6 +278,7 @@ test('los días y meses de las rejillas sincronizan fecha, vista, URL y mini age
 test('el salto de fecha sincroniza el encabezado y la mini agenda en todas las vistas', async ({
   page
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await registerAndGoto(page, '/calendar?view=week&date=2026-10-03');
 
   const viewPicker = page.locator('[data-test="calendar-view-select"]');

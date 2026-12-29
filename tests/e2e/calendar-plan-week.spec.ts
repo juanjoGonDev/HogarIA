@@ -204,6 +204,7 @@ test('la planificación semanal reintenta tras error y no duplica comidas', asyn
       await planner
         .locator('[name="planningGoalFeedback"]')
         .fill('Preferencia sintética: cenas sencillas.');
+      await planner.getByTestId('planning-people').click();
       return { planner, submit: planner.getByTestId('planning-generate') };
     };
 

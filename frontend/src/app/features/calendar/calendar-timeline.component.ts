@@ -60,7 +60,7 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { CalendarHouseholdTasksComponent } from './calendar-household-tasks.component';
 
 const TIMELINE_GUTTER_WIDTH_PX = 60;
-const MIN_DAY_COLUMN_WIDTH_PX = 48;
+const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
 
 /**
  * La rejilla de horas del día y de la semana —el sustituto de las cuatro franjas de comida.
@@ -630,6 +630,29 @@ const MIN_DAY_COLUMN_WIDTH_PX = 48;
       }
 
       @media (max-width: 720px) {
+        .tl {
+          --tl-day-min: 84px;
+        }
+        .tl__viewport {
+          max-height: min(70vh, 640px);
+          overflow: auto;
+        }
+        .tl__scroll {
+          max-height: none;
+          overflow: visible;
+        }
+        .tl__head {
+          position: sticky;
+          top: 0;
+          z-index: 4;
+          background: var(--bg-secondary);
+        }
+        .tl__gutter {
+          position: sticky;
+          left: 0;
+          z-index: 3;
+          background: var(--bg-secondary);
+        }
         .tl__dayhead {
           flex-direction: column;
           justify-content: center;
@@ -741,11 +764,11 @@ export class CalendarTimelineComponent implements AfterViewInit, OnChanges {
   protected columns(): string {
     // El track común contiene la etiqueta más larga («Todo el día») y las horas («22:00»),
     // de modo que cabecera, banda y rejilla sigan alineadas sin recortar texto.
-    return `${TIMELINE_GUTTER_WIDTH_PX}px repeat(${Math.max(1, this.days.length)}, minmax(${MIN_DAY_COLUMN_WIDTH_PX}px, 1fr))`;
+    return `${TIMELINE_GUTTER_WIDTH_PX}px repeat(${Math.max(1, this.days.length)}, minmax(${MIN_DAY_COLUMN_WIDTH}, 1fr))`;
   }
 
   protected gridMinWidth(): string {
-    return `${TIMELINE_GUTTER_WIDTH_PX + Math.max(1, this.days.length) * MIN_DAY_COLUMN_WIDTH_PX}px`;
+    return `calc(${TIMELINE_GUTTER_WIDTH_PX}px + ${Math.max(1, this.days.length)} * ${MIN_DAY_COLUMN_WIDTH})`;
   }
 
   /** La altura de hora, una sola vez: la geometria y el CSS tienen que medir lo mismo. */
@@ -991,7 +1014,15 @@ export class CalendarTimelineComponent implements AfterViewInit, OnChanges {
     const scroller = this.scroller?.nativeElement;
     if (!scroller) return;
     const today = this.days.some((day) => day.isToday);
-    scroller.scrollTop = scrollTopFor(this.window(), today);
+    const top = scrollTopFor(this.window(), today);
+    scroller.scrollTop = top;
+    const viewport = scroller.parentElement;
+    if (!viewport) return;
+    const todayIndex = this.days.findIndex((day) => day.isToday);
+    const dayWidth =
+      (viewport.scrollWidth - TIMELINE_GUTTER_WIDTH_PX) / Math.max(1, this.days.length);
+    viewport.scrollTop = top;
+    viewport.scrollLeft = Math.max(0, todayIndex) * dayWidth;
   }
 }
 

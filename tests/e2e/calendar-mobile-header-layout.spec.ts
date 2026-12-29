@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from './fixtures';
 import { registerAndGoto } from './helpers/auth';
-import { selectCalendarView } from './helpers/calendar-ui';
+import { openCalendarAction, selectCalendarView } from './helpers/calendar-ui';
 
 interface ViewportCase {
   label: string;
@@ -200,10 +200,7 @@ test('la cabecera del calendario refluye y permanece accesible en móviles y esc
   await waitForCalendarPaint(page);
   observations.push(await setViewportAndInspect(page, viewports[1], 'after-date-meal-keyboard'));
 
-  await page
-    .locator('.cal-top__right')
-    .getByRole('button', { name: /Objetivo/ })
-    .click();
+  await openCalendarAction(page, /Objetivo/);
   await expect(page.locator('.modal-overlay .modal__title')).toContainText(
     'Objetivos Nutricionales'
   );

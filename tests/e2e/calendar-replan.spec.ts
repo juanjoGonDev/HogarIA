@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { mockAiFunctionAvailable } from './helpers/ai';
+import { openCalendarAction } from './helpers/calendar-ui';
 import { recipeCandidate } from './helpers/ai-recipe-candidate';
 import { readAccessToken, registerWithHousehold } from './helpers/auth';
 import type { AIRecipeResponse } from '../../frontend/src/app/shared/models/ai-config.model';
@@ -61,7 +62,7 @@ async function seedCalendarMeals(
 }
 
 async function openPlanningList(page: import('./fixtures').Page): Promise<void> {
-  await page.locator('[data-test="calendar-replan-open"]').click();
+  await openCalendarAction(page, /Replanificar/);
   await expect(page).toHaveURL(/\/calendar\/planning\?tab=list/);
   await expect(page.locator('[data-test="planning-list"]')).toBeVisible();
 }

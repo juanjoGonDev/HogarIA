@@ -30,7 +30,9 @@ async function addMeal(page: Page, title: string): Promise<void> {
 async function openMealFromTimeline(page: Page, title: string): Promise<void> {
   const meal = page.locator('[data-test="timeline-block-meal"]').filter({ hasText: title });
   await expect(meal).toHaveCount(1);
-  await page.getByRole('button', { name: `Editar ${title}`, exact: true }).click();
+  const edit = page.getByRole('button', { name: `Editar ${title}`, exact: true });
+  if (!(await edit.isVisible())) await selectCalendarView(page, 'day', 'Día');
+  await edit.click();
 }
 
 async function openMealFromRow(page: Page, title: string): Promise<void> {

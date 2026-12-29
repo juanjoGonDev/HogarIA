@@ -61,4 +61,49 @@ test.describe('Estructura móvil de la app', () => {
     await drag(box.height * 0.6, 8);
     await expect(sheet).toHaveCount(0);
   });
+
+  test('el calendario cabe en una barra, cambia de semana deslizando y guarda lo secundario en una hoja', async ({
+    page
+  }) => {
+    await registerAndGoto(page, '/calendar?view=month&date=2026-10-15', 'calendar-swipe');
+    await expect(page.locator('app-calendar-mini-month')).toBeHidden();
+    const header = await page.locator('.cal-top').boundingBox();
+    expect(header?.height).toBeLessThanOrEqual(130);
+
+    const swipe = (deltaX: number) =>
+      page.locator('.cal-body').evaluate((element, distance) => {
+        const target = element.querySelector('app-calendar-month') ?? element;
+        const touch = (clientX: number) =>
+          new Touch({ identifier: 1, target, clientX, clientY: 400 });
+        target.dispatchEvent(
+          new TouchEvent('touchstart', { bubbles: true, touches: [touch(200)] })
+        );
+        target.dispatchEvent(
+          new TouchEvent('touchend', { bubbles: true, changedTouches: [touch(200 + distance)] })
+        );
+      }, deltaX);
+    const title = page.locator('h1.calendar__title');
+    await swipe(-120);
+    await expect(title).toHaveText(/noviembre de 2026/i);
+    await swipe(120);
+    await expect(title).toHaveText(/octubre de 2026/i);
+
+    await page.locator('[data-test="calendar-more"]').click();
+    const options = page.getByRole('dialog', { name: 'Más opciones' });
+    await options.getByRole('button', { name: /Objetivo/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Objetivos Nutricionales' })).toBeVisible();
+  });
+
+  test('planificar separa qué se cocina de quién come', async ({ page }) => {
+    await registerAndGoto(page, '/calendar/planning', 'planning-parts');
+    await expect(page.locator('[data-test="planning-goal-balanced"]')).toBeVisible();
+    await expect(page.locator('[data-test="ai-participants"]')).toHaveCount(0);
+    const next = page.locator('[data-test="planning-people"]');
+    await expect(next).toBeInViewport();
+    await next.click();
+    await expect(page.locator('[data-test="ai-participants"]')).toBeVisible();
+    await expect(page.locator('[data-test="planning-goal-balanced"]')).toHaveCount(0);
+    await page.locator('[data-test="planning-people-back"]').click();
+    await expect(page.locator('[data-test="planning-goal-balanced"]')).toBeVisible();
+  });
 });

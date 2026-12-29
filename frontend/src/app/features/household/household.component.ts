@@ -143,24 +143,6 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
           <app-icon name="group" [size]="24" [label]="null" />
           <span>{{ 'household.hogar' | t }}</span>
         </h1>
-        <div *ngIf="householdService.household()" class="household__header-actions">
-          <app-button
-            variant="outline"
-            size="sm"
-            data-test="household-add-home"
-            (onClick)="openJoinModal()"
-          >
-            {{ 'household.unirse_a_otro_hogar' | t }}
-          </app-button>
-          <app-button
-            variant="outline"
-            size="sm"
-            data-test="household-create-home"
-            (onClick)="openCreateModal()"
-          >
-            {{ 'household.crear_otro_hogar' | t }}
-          </app-button>
-        </div>
       </div>
 
       <!-- Loading -->
@@ -267,6 +249,28 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
               </div>
             </div>
           </div>
+
+          <section class="household-other" aria-labelledby="household-other-title">
+            <h3 id="household-other-title">{{ 'household.other_homes' | t }}</h3>
+            <div class="household__header-actions">
+              <app-button
+                variant="outline"
+                size="sm"
+                data-test="household-add-home"
+                (onClick)="openJoinModal()"
+              >
+                {{ 'household.unirse_a_otro_hogar' | t }}
+              </app-button>
+              <app-button
+                variant="outline"
+                size="sm"
+                data-test="household-create-home"
+                (onClick)="openCreateModal()"
+              >
+                {{ 'household.crear_otro_hogar' | t }}
+              </app-button>
+            </div>
+          </section>
         </section>
 
         <section
@@ -764,6 +768,24 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
 
       .household__content--plan-flow {
         padding-top: 0;
+      }
+
+      @media (max-width: 1023px) {
+        .household__header {
+          margin-bottom: 0;
+        }
+      }
+
+      .household-other > h3 {
+        font-size: var(--text-base);
+      }
+
+      .household-other {
+        display: grid;
+        gap: var(--space-3);
+        margin-top: var(--space-6);
+        padding-top: var(--space-5);
+        border-top: 1px solid var(--border-default);
       }
 
       .household__header-actions {

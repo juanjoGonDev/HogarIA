@@ -72,17 +72,143 @@ interface DashboardAiQueueRow {
         </div>
       </section>
 
-      <!-- Quick Stats -->
-      <section class="dashboard__stats">
-        <div class="stat-card" *ngFor="let stat of quickStats()">
-          <span class="stat-card__icon" [style.color]="stat.color">
-            <app-icon [name]="stat.icon" [size]="24" [label]="null" />
-          </span>
-          <div class="stat-card__content">
-            <span class="stat-card__value">{{ stat.value }}</span>
-            <span class="stat-card__label">{{ stat.labelKey | t }}</span>
+      <!-- Today's Meals -->
+      <section class="dashboard__section">
+        <div class="dashboard__section-header">
+          <h2 class="dashboard__section-title">{{ 'dashboard.todayMeals' | t }}</h2>
+          <a routerLink="/calendar" class="dashboard__section-link">{{
+            'dashboard.viewAll' | t
+          }}</a>
+        </div>
+
+        <div class="meals-list">
+          <div
+            *ngFor="let meal of upcomingMeals()"
+            class="meal-card"
+            [class.meal-card--next]="nextMealToday()?.id === meal.id"
+            data-test="today-meal"
+          >
+            <span class="meal-card__icon"
+              ><app-icon name="event_note" [size]="24" [label]="null"
+            /></span>
+            <div class="meal-card__content">
+              <span *ngIf="nextMealToday()?.id === meal.id" class="meal-card__next">
+                {{ 'dashboard.nextMealBadge' | t }}
+              </span>
+              <span class="meal-card__type">{{ mealTypeLabel(meal.mealType) }}</span>
+              <span class="meal-card__name">{{ meal.title }}</span>
+            </div>
+            <time *ngIf="meal.time as time" class="meal-card__time" [attr.datetime]="time">
+              {{ time }}
+            </time>
+          </div>
+
+          <div
+            *ngIf="calendarLoading()"
+            class="meal-status"
+            role="status"
+            data-test="today-meals-loading"
+          >
+            {{ 'common.loading' | t }}
+          </div>
+
+          <div
+            *ngIf="!calendarLoading() && calendarError() as error"
+            class="meal-error"
+            role="alert"
+            data-test="today-meals-error"
+          >
+            <p class="meal-error__message">{{ error }}</p>
+            <button
+              class="meal-error__retry"
+              type="button"
+              data-test="today-meals-retry"
+              (click)="retryTodayMeals()"
+            >
+              {{ 'calendar.reintentar' | t }}
+            </button>
+          </div>
+
+          <div
+            *ngIf="
+              calendarReady() &&
+              !calendarLoading() &&
+              !calendarError() &&
+              upcomingMeals().length === 0
+            "
+            class="empty-state"
+            data-test="today-meals-empty"
+          >
+            <span class="empty-state__icon"
+              ><app-icon name="event_note" [size]="40" [label]="null"
+            /></span>
+            <p class="empty-state__text">{{ 'dashboard.noMeals' | t }}</p>
+            <a routerLink="/calendar" class="empty-state__link">{{ 'dashboard.planNow' | t }}</a>
           </div>
         </div>
+
+        <section
+          *ngIf="!nextMealToday()"
+          class="next-meal-preview"
+          data-test="next-meal"
+          [attr.aria-busy]="nextMealLoading()"
+        >
+          <h3 class="next-meal-preview__title">{{ 'dashboard.nextMealTitle' | t }}</h3>
+
+          <div
+            *ngIf="nextMealLoading()"
+            class="meal-status"
+            role="status"
+            data-test="next-meal-loading"
+          >
+            {{ 'common.loading' | t }}
+          </div>
+
+          <div
+            *ngIf="!nextMealLoading() && nextMealError()"
+            class="meal-error"
+            role="alert"
+            data-test="next-meal-error"
+          >
+            <p class="meal-error__message">{{ 'dashboard.nextMealLoadError' | t }}</p>
+            <button
+              class="meal-error__retry"
+              type="button"
+              data-test="next-meal-retry"
+              (click)="retryNextMeal()"
+            >
+              {{ 'calendar.reintentar' | t }}
+            </button>
+          </div>
+
+          <div
+            *ngIf="!nextMealLoading() && !nextMealError() && !nextPlannedMeal()"
+            class="empty-state"
+            data-test="next-meal-empty"
+          >
+            <p class="empty-state__text">{{ 'dashboard.nextMealEmpty' | t }}</p>
+            <a routerLink="/calendar" class="empty-state__link">{{ 'dashboard.planNow' | t }}</a>
+          </div>
+
+          <a
+            *ngIf="!nextMealLoading() && !nextMealError() && nextPlannedMeal() as meal"
+            routerLink="/calendar"
+            class="meal-card next-meal-card"
+            data-test="next-meal-card"
+          >
+            <span class="meal-card__icon"
+              ><app-icon name="event_note" [size]="24" [label]="null"
+            /></span>
+            <span class="meal-card__content">
+              <span class="meal-card__type">{{ mealTypeLabel(meal.mealType) }}</span>
+              <span class="meal-card__name">{{ meal.title }}</span>
+            </span>
+            <span class="next-meal-card__schedule">
+              <time [attr.datetime]="meal.date">{{ formatMealDate(meal.date) }}</time>
+              <time *ngIf="meal.time" [attr.datetime]="meal.time">{{ meal.time }}</time>
+            </span>
+          </a>
+        </section>
       </section>
 
       <!-- Quick Actions -->
@@ -287,145 +413,6 @@ interface DashboardAiQueueRow {
         </div>
       </section>
 
-      <!-- Today's Meals -->
-      <section class="dashboard__section">
-        <div class="dashboard__section-header">
-          <h2 class="dashboard__section-title">{{ 'dashboard.todayMeals' | t }}</h2>
-          <a routerLink="/calendar" class="dashboard__section-link">{{
-            'dashboard.viewAll' | t
-          }}</a>
-        </div>
-
-        <div class="meals-list">
-          <div
-            *ngFor="let meal of upcomingMeals()"
-            class="meal-card"
-            [class.meal-card--next]="nextMealToday()?.id === meal.id"
-            data-test="today-meal"
-          >
-            <span class="meal-card__icon"
-              ><app-icon name="event_note" [size]="24" [label]="null"
-            /></span>
-            <div class="meal-card__content">
-              <span *ngIf="nextMealToday()?.id === meal.id" class="meal-card__next">
-                {{ 'dashboard.nextMealBadge' | t }}
-              </span>
-              <span class="meal-card__type">{{ mealTypeLabel(meal.mealType) }}</span>
-              <span class="meal-card__name">{{ meal.title }}</span>
-            </div>
-            <time *ngIf="meal.time as time" class="meal-card__time" [attr.datetime]="time">
-              {{ time }}
-            </time>
-          </div>
-
-          <div
-            *ngIf="calendarLoading()"
-            class="meal-status"
-            role="status"
-            data-test="today-meals-loading"
-          >
-            {{ 'common.loading' | t }}
-          </div>
-
-          <div
-            *ngIf="!calendarLoading() && calendarError() as error"
-            class="meal-error"
-            role="alert"
-            data-test="today-meals-error"
-          >
-            <p class="meal-error__message">{{ error }}</p>
-            <button
-              class="meal-error__retry"
-              type="button"
-              data-test="today-meals-retry"
-              (click)="retryTodayMeals()"
-            >
-              {{ 'calendar.reintentar' | t }}
-            </button>
-          </div>
-
-          <div
-            *ngIf="
-              calendarReady() &&
-              !calendarLoading() &&
-              !calendarError() &&
-              upcomingMeals().length === 0
-            "
-            class="empty-state"
-            data-test="today-meals-empty"
-          >
-            <span class="empty-state__icon"
-              ><app-icon name="event_note" [size]="40" [label]="null"
-            /></span>
-            <p class="empty-state__text">{{ 'dashboard.noMeals' | t }}</p>
-            <a routerLink="/calendar" class="empty-state__link">{{ 'dashboard.planNow' | t }}</a>
-          </div>
-        </div>
-
-        <section
-          *ngIf="!nextMealToday()"
-          class="next-meal-preview"
-          data-test="next-meal"
-          [attr.aria-busy]="nextMealLoading()"
-        >
-          <h3 class="next-meal-preview__title">{{ 'dashboard.nextMealTitle' | t }}</h3>
-
-          <div
-            *ngIf="nextMealLoading()"
-            class="meal-status"
-            role="status"
-            data-test="next-meal-loading"
-          >
-            {{ 'common.loading' | t }}
-          </div>
-
-          <div
-            *ngIf="!nextMealLoading() && nextMealError()"
-            class="meal-error"
-            role="alert"
-            data-test="next-meal-error"
-          >
-            <p class="meal-error__message">{{ 'dashboard.nextMealLoadError' | t }}</p>
-            <button
-              class="meal-error__retry"
-              type="button"
-              data-test="next-meal-retry"
-              (click)="retryNextMeal()"
-            >
-              {{ 'calendar.reintentar' | t }}
-            </button>
-          </div>
-
-          <div
-            *ngIf="!nextMealLoading() && !nextMealError() && !nextPlannedMeal()"
-            class="empty-state"
-            data-test="next-meal-empty"
-          >
-            <p class="empty-state__text">{{ 'dashboard.nextMealEmpty' | t }}</p>
-            <a routerLink="/calendar" class="empty-state__link">{{ 'dashboard.planNow' | t }}</a>
-          </div>
-
-          <a
-            *ngIf="!nextMealLoading() && !nextMealError() && nextPlannedMeal() as meal"
-            routerLink="/calendar"
-            class="meal-card next-meal-card"
-            data-test="next-meal-card"
-          >
-            <span class="meal-card__icon"
-              ><app-icon name="event_note" [size]="24" [label]="null"
-            /></span>
-            <span class="meal-card__content">
-              <span class="meal-card__type">{{ mealTypeLabel(meal.mealType) }}</span>
-              <span class="meal-card__name">{{ meal.title }}</span>
-            </span>
-            <span class="next-meal-card__schedule">
-              <time [attr.datetime]="meal.date">{{ formatMealDate(meal.date) }}</time>
-              <time *ngIf="meal.time" [attr.datetime]="meal.time">{{ meal.time }}</time>
-            </span>
-          </a>
-        </section>
-      </section>
-
       <!-- Suggested Recipes -->
       <section class="dashboard__section">
         <div class="dashboard__section-header">
@@ -466,6 +453,19 @@ interface DashboardAiQueueRow {
             <a routerLink="/recipes" fragment="ai" class="empty-state__link">{{
               'dashboard.genAI' | t
             }}</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick Stats -->
+      <section class="dashboard__stats">
+        <div class="stat-card" *ngFor="let stat of quickStats()">
+          <span class="stat-card__icon" [style.color]="stat.color">
+            <app-icon [name]="stat.icon" [size]="24" [label]="null" />
+          </span>
+          <div class="stat-card__content">
+            <span class="stat-card__value">{{ stat.value }}</span>
+            <span class="stat-card__label">{{ stat.labelKey | t }}</span>
           </div>
         </div>
       </section>
@@ -532,7 +532,7 @@ interface DashboardAiQueueRow {
 
       .dashboard__actions {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: var(--space-3);
         margin-bottom: var(--space-8);
       }
@@ -543,7 +543,7 @@ interface DashboardAiQueueRow {
         align-items: center;
         gap: var(--space-2);
         min-width: 0;
-        padding: var(--space-4);
+        padding: var(--space-3) var(--space-2);
         border-radius: var(--radius-xl);
         text-decoration: none;
         transition: var(--transition-fast);
@@ -940,7 +940,9 @@ interface DashboardAiQueueRow {
         display: flex;
         flex-direction: column;
         align-items: center;
-        padding: var(--space-8);
+        padding: var(--space-4);
+        border: 1px dashed var(--border-default);
+        border-radius: var(--radius-xl);
         text-align: center;
       }
 

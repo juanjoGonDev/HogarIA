@@ -158,6 +158,7 @@ test('la planificación usa solo miembros activos elegidos e invitados efímeros
     await page.getByRole('button', { name: /Planificar IA/ }).click();
     await expect(page).toHaveURL(/\/calendar\/planning/);
     const planner = page.locator('[data-test="weekly-planning-page"]');
+    await planner.getByTestId('planning-people').click();
     const participants = planner.locator('[data-test="ai-participants"]');
     const safetyNote = participants.locator('[data-test="ai-participants-safety-note"]');
     await expect(safetyNote).toContainText('La app no puede garantizar');

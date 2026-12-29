@@ -45,10 +45,12 @@ Evidencia: `mobile-app-shell.spec.ts` (barra, filas y hojas), `main-layout-drawe
 
 ### Tanda 2 · Inicio, calendario y hogar
 
-- [ ] Inicio prioriza lo de hoy: comidas y caducidades antes que las cifras.
-- [ ] El calendario muestra en móvil una sola vista, con barra de una fila, filtros en hoja y deslizamiento entre periodos.
-- [ ] Los criterios de planificación se reparten en pasos cortos.
-- [ ] Hogar separa crear o unirse a otro hogar de la información del hogar.
+- [x] Inicio prioriza lo de hoy: comidas y caducidades antes que las cifras.
+- [x] El calendario muestra en móvil una sola vista, con barra de una fila, filtros en hoja y deslizamiento entre periodos.
+- [x] Los criterios de planificación se reparten en pasos cortos.
+- [x] Hogar separa crear o unirse a otro hogar de la información del hogar.
+
+Evidencia: `run-isolated-playwright.mjs` en `chromium` y `mobile-chrome` (calendario, planificación, hogar, geometría y `mobile-app-shell`): los fallos de la pasada amplia se corrigieron y se repitieron en verde. A 390 px la barra del calendario ocupa como mucho 130 px y a 320 px se permite una fila más.
 
 ### Tanda 3 · Recetas, inventario y compra
 
