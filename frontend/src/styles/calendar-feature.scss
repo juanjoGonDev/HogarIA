@@ -1369,17 +1369,7 @@ app-calendar {
     }
 
     .cal-top__right {
-      gap: 6px;
-    }
-
-    .cal-top .cal-btn {
-      padding-inline: var(--space-3);
-    }
-
-    .cal-top .cal-pill--add {
-      width: 44px;
-      padding-inline: 0;
-      justify-content: center;
+      gap: var(--space-1);
     }
 
     .cal-top__title {

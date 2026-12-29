@@ -149,6 +149,11 @@ test('la cabecera del calendario refluye y permanece accesible en móviles y esc
     await page.goto(`${process.env.E2E_BASE_URL}/calendar`);
     await expect(page.locator('h1.calendar__title')).toBeVisible();
     await waitForCalendarPaint(page);
+    const viewName = page.locator('.cal-view-picker .picker__value');
+    expect(
+      await viewName.evaluate((element) => element.scrollWidth - element.clientWidth),
+      `el nombre de la vista se lee entero en ${viewport.label}`
+    ).toBeLessThanOrEqual(0);
     observations.push({
       phase: 'initial',
       label: viewport.label,
