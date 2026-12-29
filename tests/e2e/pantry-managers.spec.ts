@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { registerWithHousehold } from './helpers/auth';
+import { backControl } from './helpers/app-bar';
 
 /**
  * Los tres gestores del inventario (HOGARIA-SPEC ## 12x, tabla en la ## 12ac).
@@ -379,13 +380,13 @@ test.describe('El gestor del inventario', () => {
     // /pantry el boton del gestor no existe —eso es lo que el CI enseño a la primera—.
     await page.goto('/pantry/categories');
     // El boton vive en la cabecera de las dos pantallas, o sea que las dos tienen que llevar a algun lado.
-    await page.locator('[data-test="gestor-categorias-volver"]').click();
+    await backControl(page).click();
     await expect(page).toHaveURL(/\/pantry(\?|$)/);
     await expect(page.locator('h1.pantry__title')).toBeVisible();
 
     await page.goto('/pantry/products/new');
     await expect(page.locator('[data-test="gestor-productos-ficha"]')).toBeVisible();
-    await page.locator('[data-test="gestor-productos-volver"]').click();
+    await backControl(page).click();
     await expect(page).toHaveURL(/\/pantry\/products$/);
     await expect(page.locator('[data-test="gestor-productos-lista"]')).toBeVisible();
   });

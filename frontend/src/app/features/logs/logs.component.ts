@@ -39,7 +39,7 @@ interface FilterOption<T extends string> {
       <!-- Toolbar -->
       <div class="logs-toolbar">
         <div class="logs-toolbar__title">
-          <h1>
+          <h1 class="app-bar-title">
             <app-icon name="description" [size]="18" [label]="null" />
             {{ 'nav.logs' | t }}
           </h1>

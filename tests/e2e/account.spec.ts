@@ -42,9 +42,9 @@ async function addOneItem(page: Page, name: string, item: string): Promise<void>
   await page.locator('[data-test="add-submit"]').click();
 }
 
-function profileEntryAction(page: Page) {
-  const width = page.viewportSize()?.width ?? 1024;
-  return page.locator(width < 1024 ? '.header__profile' : '.sidebar__account-main');
+async function openProfileEntry(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1024) < 1024) await page.locator('.header__menu').click();
+  await page.locator('.sidebar__account-main').click();
 }
 
 test.describe('Mi cuenta', () => {
@@ -52,7 +52,7 @@ test.describe('Mi cuenta', () => {
     await registerAndGoto(page, '/dashboard', 'acct-entry');
 
     // El avatar del menu es la puerta: lleva a la cuenta, no a las preferencias del comensal.
-    await profileEntryAction(page).click();
+    await openProfileEntry(page);
     await expect(page).toHaveURL(/\/account$/);
 
     // Tres sub-secciones, la primera por defecto y sin ensuciar la URL.
@@ -215,9 +215,7 @@ test.describe('Mi cuenta', () => {
     // La foto necesita anillo: sobre una tarjeta blanca dejaba de ser un circulo.
     await expect(disc).not.toHaveCSS('box-shadow', 'none');
 
-    // La misma cara en los dos sitios donde vive: el menu y la cabecera del movil.
     await expect(page.locator('.sidebar__account app-avatar img')).toHaveCount(1);
-    await expect(page.locator('.header__profile app-avatar img')).toHaveCount(1);
 
     await page.reload();
     await expect(page.locator('[data-test="account-avatar"] .avatar--photo')).toBeVisible();

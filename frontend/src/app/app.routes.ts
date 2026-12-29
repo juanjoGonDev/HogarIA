@@ -61,7 +61,9 @@ export const routes: Routes = [
       },
       {
         path: 'dashboard',
-        resolve: { translations: translationBundlesResolver('dashboard', 'calendar', 'pantry') },
+        resolve: {
+          translations: translationBundlesResolver('dashboard', 'calendar', 'pantry', 'recipes')
+        },
         loadChildren: () =>
           import('./features/dashboard/dashboard.routes').then((m) => m.DASHBOARD_ROUTES)
       },
@@ -204,7 +206,7 @@ export const routes: Routes = [
       },
       {
         path: 'settings',
-        resolve: { translations: translationBundlesResolver('settings') },
+        resolve: { translations: translationBundlesResolver('settings', 'profile') },
         loadChildren: () =>
           import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES)
       }

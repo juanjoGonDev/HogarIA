@@ -42,7 +42,7 @@ test('keeps the shell controls clear of injected safe areas on portrait and land
     await applyInsets(page, scenario.insets);
     await expect(page.locator('.header')).toBeVisible();
     await expect(page.locator('.header__menu')).toBeVisible();
-    await expect(page.locator('.header__profile')).toBeVisible();
+    await expect(page.locator('.header__title')).toBeVisible();
 
     const geometry = await page.evaluate(() => {
       const element = (selector: string): HTMLElement => {
@@ -83,7 +83,7 @@ test('keeps the shell controls clear of injected safe areas on portrait and land
         },
         header: rect('.header'),
         menu: rect('.header__menu'),
-        profile: rect('.header__profile'),
+        title: rect('.header__title'),
         headerPadding: {
           left: Number.parseFloat(getComputedStyle(element('.header')).paddingLeft),
           right: Number.parseFloat(getComputedStyle(element('.header')).paddingRight)
@@ -105,13 +105,13 @@ test('keeps the shell controls clear of injected safe areas on portrait and land
     expect(geometry.header.top).toBe(0);
     expect(geometry.header.height).toBeGreaterThanOrEqual(56 + scenario.insets.top - 1);
     expect(geometry.menu.left).toBeGreaterThanOrEqual(scenario.insets.left);
-    expect(geometry.profile.right).toBeLessThanOrEqual(
+    expect(geometry.title.right).toBeLessThanOrEqual(
       scenario.viewport.width - scenario.insets.right
     );
     expect(geometry.menu.top).toBeGreaterThanOrEqual(scenario.insets.top);
-    expect(geometry.profile.top).toBeGreaterThanOrEqual(scenario.insets.top);
+    expect(geometry.title.top).toBeGreaterThanOrEqual(scenario.insets.top);
     expect(geometry.mainPadding.top).toBeGreaterThanOrEqual(56 + scenario.insets.top - 1);
-    expect(geometry.mainPadding.bottom).toBeGreaterThanOrEqual(64 + scenario.insets.bottom);
+    expect(geometry.mainPadding.bottom).toBeGreaterThanOrEqual(24 + scenario.insets.bottom);
     expect(geometry.headerPadding.left).toBeGreaterThanOrEqual(scenario.insets.left);
     expect(geometry.headerPadding.right).toBeGreaterThanOrEqual(scenario.insets.right);
     expect(geometry.pagePadding.left).toBeGreaterThanOrEqual(scenario.insets.left);

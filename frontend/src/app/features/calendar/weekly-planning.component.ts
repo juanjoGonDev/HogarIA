@@ -67,13 +67,18 @@ const MAX_CHAT_MEALS = 28;
   template: `
     <main class="weekly-planning" data-test="weekly-planning-page">
       <header class="weekly-planning__header">
-        <a class="planning-back" routerLink="/calendar" [attr.aria-disabled]="isBusy()">
+        <a
+          class="planning-back"
+          data-app-bar="back"
+          routerLink="/calendar"
+          [attr.aria-disabled]="isBusy()"
+        >
           <app-icon name="chevron_left" [size]="18" [label]="null" />
           <span>{{ 'calendar.planning.back_to_calendar' | t }}</span>
         </a>
         <div>
           <p class="planning-eyebrow">{{ 'calendar.planning.eyebrow' | t }}</p>
-          <h1>{{ 'calendar.planning.title' | t }}</h1>
+          <h1 class="app-bar-title">{{ 'calendar.planning.title' | t }}</h1>
           <p class="planning-lede">{{ 'calendar.planning.intro' | t }}</p>
         </div>
       </header>

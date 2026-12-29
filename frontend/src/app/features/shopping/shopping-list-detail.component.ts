@@ -1,3 +1,4 @@
+import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -120,6 +121,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
   selector: 'app-shopping-list-detail',
   standalone: true,
   imports: [
+    UnitLabelPipe,
     TranslatePipe,
 
     CommonModule,
@@ -142,6 +144,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       <header class="detail__head">
         <a
           class="detail__back"
+          data-app-bar="back"
           routerLink="/shopping"
           [attr.aria-label]="'shopping_list_detail.volver_a_las_listas' | t"
           data-test="back"
@@ -250,7 +253,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
                   >
                     <span class="detail__sug-nombre">{{ s.name }}</span>
                     <span class="detail__sug-meta">
-                      {{ s.categoryLabel }} · {{ s.unit }}
+                      {{ s.categoryLabel }} · {{ s.unit | unit }}
                       @if (s.inHousehold) {
                         <span class="detail__sug-casa">{{
                           'shopping_list_detail.ya_en_casa' | t
@@ -1329,7 +1332,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
                   <div class="detail__pay-head">
                     <span class="detail__pay-name">{{ line.name }}</span>
                     <span class="detail__pay-qty"
-                      >{{ line.quantity }}{{ line.unit ? ' ' + line.unit : '' }}</span
+                      >{{ line.quantity }}{{ line.unit ? ' ' + (line.unit | unit) : '' }}</span
                     >
                   </div>
                   @if (paySuggestion(line.itemId); as hint) {
@@ -3092,7 +3095,10 @@ export class ShoppingListDetailComponent implements OnDestroy {
   }
 
   qtyOf(item: ShoppingListItem): string {
-    return formatQuantity(item.quantity, item.unit);
+    return formatQuantity(
+      item.quantity,
+      unitLabel(item.unit, (key) => this.i18n.t(key))
+    );
   }
 
   isSelected(id: string): boolean {
@@ -4264,7 +4270,9 @@ export class ShoppingListDetailComponent implements OnDestroy {
         value: item.product_key || item.name,
         label: item.name,
         color: this.colorOf(item.category),
-        hint: String(item.quantity ?? 1) + (item.unit ? ' ' + item.unit : '')
+        hint:
+          String(item.quantity ?? 1) +
+          (item.unit ? ' ' + unitLabel(item.unit, (key) => this.i18n.t(key)) : '')
       }));
   });
 

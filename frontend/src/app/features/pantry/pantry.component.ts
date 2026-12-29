@@ -1,3 +1,4 @@
+import { unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, DestroyRef, inject, OnInit, computed, signal, viewChild } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -83,7 +84,7 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
       <!-- Header -->
       <div class="pantry__header">
         <div class="pantry__title-section">
-          <h1 class="pantry__title">{{ 'pantry.title' | t }}</h1>
+          <h1 class="pantry__title app-bar-title">{{ 'pantry.title' | t }}</h1>
         </div>
         <div class="pantry__header-acciones">
           <!-- ## 12ak: la despensa ordenada por lo que caduca primero, con su grafica. -->
@@ -1562,7 +1563,13 @@ export class PantryComponent implements OnInit {
         celda: 'cantidad',
         alineacion: 'start'
       },
-      { clave: 'unit', etiqueta: this.i18n.t('pantry.unidad'), filtrable: true },
+      {
+        clave: 'unit',
+        etiqueta: this.i18n.t('pantry.unidad'),
+        filtrable: true,
+        movil: 'oculta',
+        etiquetaValor: (v) => unitLabel(String(v), (key) => this.i18n.t(key))
+      },
       {
         clave: 'category',
         etiqueta: this.i18n.t('pantry.categoria'),
@@ -1580,6 +1587,7 @@ export class PantryComponent implements OnInit {
       {
         clave: 'location',
         etiqueta: this.i18n.t('pantry.ubicacion'),
+        movil: 'oculta',
         etiquetaValor: (v) => this.i18n.t(ubicaciones[String(v)] ?? 'pantry.title')
       },
       {
@@ -1612,6 +1620,7 @@ export class PantryComponent implements OnInit {
         etiqueta: this.i18n.t('pantry.estado'),
         tipo: 'booleano',
         celda: 'estado',
+        movil: 'final',
         // El menu de la columna pasa la clave ya empaquetada ('true'/'false'), no el booleano: hay que
         // destiparla aqui o todo el mundo sale «no disponible» (## 12ab, rojo de la sonda).
         etiquetaValor: (v) =>
@@ -1691,7 +1700,7 @@ export class PantryComponent implements OnInit {
   }
   protected filaCantidad(fila: unknown): string {
     const i = fila as Ingredient;
-    return `${i.quantity} ${i.unit}`;
+    return `${i.quantity} ${unitLabel(i.unit, (key) => this.i18n.t(key))}`;
   }
   protected filaDisponible(fila: unknown): boolean {
     return !!(fila as Utensil).available;

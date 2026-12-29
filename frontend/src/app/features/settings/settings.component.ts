@@ -30,7 +30,7 @@ interface Option<T extends string> {
   ],
   template: `
     <div class="settings-page">
-      <h1 class="settings-title">
+      <h1 class="settings-title app-bar-title">
         <app-icon name="settings" [size]="24" [label]="null" />
         {{ 'settings.title' | t }}
       </h1>

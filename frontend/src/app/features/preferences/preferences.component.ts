@@ -70,7 +70,7 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
     <div class="preferences-page">
       <header class="preferences__head">
         <div>
-          <h1 class="page-heading preferences__title">{{ 'nav.preferences' | t }}</h1>
+          <h1 class="page-heading preferences__title app-bar-title">{{ 'nav.preferences' | t }}</h1>
           <p class="preferences__subtitle">
             {{ 'preferences.tu_perfil_alergias_gustos' | t }}
           </p>

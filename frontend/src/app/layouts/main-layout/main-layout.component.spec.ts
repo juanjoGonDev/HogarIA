@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { ModulesService } from '../../core/services/modules.service';
 import { TasteProfileService } from '../../core/services/taste-profile.service';
+import { AiProviderAvailabilityService } from '../../core/services/ai-provider-availability.service';
 import { HouseholdService } from '../../core/services/household.service';
 import { of, Subject } from 'rxjs';
 import { MainLayoutComponent } from './main-layout.component';
@@ -55,6 +56,7 @@ describe('MainLayoutComponent mobile drawer keyboard behavior', () => {
           useValue: { userName: signal('Test'), currentUser, logout: authLogout }
         },
         { provide: Router, useValue: { navigate, events: routerEvents, url: '/dashboard' } },
+        { provide: AiProviderAvailabilityService, useValue: { isConfigured: () => null } },
         {
           provide: TasteProfileService,
           useValue: { ensureLoaded: jasmine.createSpy('ensureLoaded') }
@@ -264,6 +266,60 @@ describe('MainLayoutComponent mobile drawer keyboard behavior', () => {
     expect(fixture.componentInstance.isSidebarOpen()).toBeFalse();
     expect(document.activeElement).toBe(trigger);
     expect(fixture.nativeElement.querySelector('.sidebar-overlay')).toBeNull();
+  });
+
+  describe('app bar', () => {
+    const openRoute = (data: Record<string, unknown>, query: string[] = []) => {
+      const router = TestBed.inject(Router) as unknown as Record<string, unknown>;
+      router['routerState'] = {
+        snapshot: { root: { data, queryParamMap: { has: (key: string) => query.includes(key) } } }
+      };
+      router['navigateByUrl'] = jasmine.createSpy('navigateByUrl');
+      routerEvents.next(new NavigationEnd(2, '/x', '/x'));
+      return router['navigateByUrl'] as jasmine.Spy;
+    };
+
+    it('shows the root title without a back action', () => {
+      createFixture();
+      openRoute({ title: 'nav.pantry' });
+      expect(fixture.componentInstance.appBar()).toEqual({ title: 'nav.pantry', back: null });
+    });
+
+    it('goes up one level when the page has no back control of its own', () => {
+      createFixture();
+      const navigateByUrl = openRoute({ title: 'nav.item', back: '/pantry' });
+      fixture.componentInstance.goBack();
+      expect(navigateByUrl).toHaveBeenCalledWith('/pantry');
+    });
+
+    it('delegates to the page back control so unsaved changes are confirmed', () => {
+      createFixture();
+      const navigateByUrl = openRoute({ title: 'nav.recipe_edit', back: '/recipes' });
+      const main = document.createElement('main');
+      main.className = 'main';
+      main.innerHTML =
+        '<app-button data-app-bar="back"><button type="button"></button></app-button>';
+      document.body.prepend(main);
+      const clicked = jasmine.createSpy('clicked');
+      main.querySelector('button')?.addEventListener('click', clicked);
+      fixture.componentInstance.goBack();
+      main.remove();
+      expect(clicked).toHaveBeenCalledTimes(1);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    it('uses the detail title while the detail query parameter is present', () => {
+      createFixture();
+      const data = {
+        title: 'nav.recipes',
+        detail: { query: 'recipe', title: 'nav.recipe', back: '/recipes' }
+      };
+      openRoute(data, ['recipe']);
+      expect(fixture.componentInstance.appBar().title).toBe('nav.recipe');
+      expect(fixture.componentInstance.appBar().back).toBe('/recipes');
+      openRoute(data);
+      expect(fixture.componentInstance.appBar().back).toBeNull();
+    });
   });
 
   it('filters the shared sidebar links using the enabled modules', () => {

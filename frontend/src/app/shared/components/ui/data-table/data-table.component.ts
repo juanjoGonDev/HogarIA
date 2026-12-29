@@ -259,27 +259,48 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
                     />
                   </td>
                 }
-                @for (col of columnas(); track col.clave) {
-                  <td
-                    class="tabla__td"
-                    [class.tabla__td--fin]="col.alineacion === 'end'"
-                    [class.tabla__td--vacia]="!textoCelda(col, fila) && !plantillaDe(col)"
-                    [attr.data-label]="col.etiqueta"
-                  >
-                    @if (plantillaDe(col); as tpl) {
+                @if (compacta()) {
+                  <td class="tabla__td tabla__td--principal">
+                    @for (col of columnasMovil().titulo; track col.clave) {
                       <ng-container
-                        *ngTemplateOutlet="tpl; context: { $implicit: fila, fila: fila }"
+                        *ngTemplateOutlet="celda; context: { $implicit: fila, col: col }"
                       />
-                    } @else if (col.tipo === 'booleano') {
-                      @if (esVerdadero(fila, col)) {
-                        <app-icon name="check" [size]="16" [label]="null" class="celda__si" />
-                      } @else {
-                        <span class="celda celda--guion" aria-hidden="true">—</span>
-                      }
-                    } @else {
-                      <span class="celda">{{ textoCelda(col, fila) }}</span>
                     }
+                    <div class="tabla__detalle">
+                      @for (col of columnasMovil().detalle; track col.clave) {
+                        @if (tieneDetalle(col, fila)) {
+                          <span class="tabla__dato">
+                            @if (col.movil === 'detalle-etiqueta') {
+                              <span>{{ col.etiqueta }}</span>
+                            }
+                            <ng-container
+                              *ngTemplateOutlet="celda; context: { $implicit: fila, col: col }"
+                            />
+                          </span>
+                        }
+                      }
+                    </div>
                   </td>
+                  @for (col of columnasMovil().final; track col.clave) {
+                    <td class="tabla__td">
+                      <ng-container
+                        *ngTemplateOutlet="celda; context: { $implicit: fila, col: col }"
+                      />
+                    </td>
+                  }
+                } @else {
+                  @for (col of columnas(); track col.clave) {
+                    <td
+                      class="tabla__td"
+                      [class.tabla__td--fin]="col.alineacion === 'end'"
+                      [class.tabla__td--vacia]="!textoCelda(col, fila) && !plantillaDe(col)"
+                      [attr.data-label]="col.etiqueta"
+                    >
+                      <ng-container
+                        *ngTemplateOutlet="celda; context: { $implicit: fila, col: col }"
+                      />
+                    </td>
+                  }
                 }
               </tr>
             }
@@ -491,6 +512,20 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         </section>
       }
     </div>
+
+    <ng-template #celda let-fila let-col="col">
+      @if (plantillaDe(col); as tpl) {
+        <ng-container *ngTemplateOutlet="tpl; context: { $implicit: fila, fila: fila }" />
+      } @else if (col.tipo === 'booleano') {
+        @if (esVerdadero(fila, col)) {
+          <app-icon name="check" [size]="16" [label]="null" class="celda__si" />
+        } @else {
+          <span class="celda celda--guion" aria-hidden="true">—</span>
+        }
+      } @else {
+        <span class="celda">{{ textoCelda(col, fila) }}</span>
+      }
+    </ng-template>
 
     <!-- El panel del filtro: una definicion, dos superficies (cabezal en escritorio, hoja en movil). -->
     <ng-template #panelFiltro let-col>
@@ -1255,56 +1290,56 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
           display: none;
         }
         .tabla__fila {
-          display: block;
-          margin-bottom: var(--space-2);
-          padding: var(--space-3);
-          background: var(--bg-secondary);
-          border: 1px solid var(--border-default);
-          border-radius: var(--radius-lg);
-        }
-        .tabla__fila:hover {
-          background: var(--bg-secondary);
-        }
-        .tabla__td {
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          gap: var(--space-3);
-          padding: 2px 0;
-          text-align: start;
+          gap: var(--space-1);
+          min-height: 64px;
+          padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1);
+          border-bottom: 1px solid var(--border-default);
         }
-        .tabla__td--fin {
-          text-align: end;
+        .tabla__fila:last-child {
+          border-bottom: 0;
         }
-        .tabla__td::before {
-          content: attr(data-label);
-          font-size: var(--text-xs);
-          color: var(--text-tertiary);
+        .tabla__td {
           flex: none;
-          margin-inline-end: auto;
+          padding: 0;
+          border: 0;
         }
-        /* En la tarjeta la casilla no flota: es una linea propia, alineada a la derecha y por encima del
-           contenido —asi ninguna accion de la fila se superpone al pulsarla (## 12ad, A en movil). */
         .tabla__td--check {
           display: flex;
-          justify-content: flex-end;
-          padding: 0 var(--space-1);
+          align-items: center;
+          justify-content: center;
+          width: 44px;
+          height: 44px;
         }
-        .tabla__td--check::before {
-          content: none;
+        .tabla__detalle .celda {
+          color: inherit;
+          font-size: inherit;
         }
-        .tabla__fila {
-          position: relative;
+        .tabla__td--principal {
+          flex: 1;
+          min-width: 0;
+          overflow-wrap: anywhere;
         }
-        .tabla__td--vacia::before {
-          color: var(--text-tertiary);
+        .tabla__detalle {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: var(--space-1) var(--space-3);
+          color: var(--text-secondary);
+          font-size: var(--text-xs);
+        }
+        .tabla__detalle:empty {
+          display: none;
+        }
+        .tabla__dato {
+          display: inline-flex;
+          align-items: center;
+          gap: var(--space-1);
         }
         .tabla__vacia td {
           display: block;
           padding: 0;
-        }
-        .tabla__vacia td::before {
-          content: none;
         }
         .tabla__hoja {
           border-radius: var(--radius-xl) var(--radius-xl) 0 0;
@@ -1337,6 +1372,17 @@ export class DataTableComponent implements AfterContentInit, OnInit {
   /** Las filas del resultado, re-emitidas cuando cambian (vease `resultado`). Solo si alguien escucha. */
   readonly resultadoChange = output<readonly unknown[]>();
 
+  /** Por debajo de 720px la fila deja de ser una fila de tabla: titulo, detalle y acciones (## 12ab). */
+  private readonly consultaMovil = window.matchMedia('(max-width: 719px)');
+  protected readonly compacta = signal(this.consultaMovil.matches);
+  protected readonly columnasMovil = computed(() => {
+    const sitio = (col: DataTableColumna, indice: number) =>
+      col.movil ?? (indice === 0 ? 'titulo' : col.clave === 'acciones' ? 'final' : 'detalle');
+    const en = (...sitios: string[]) =>
+      this.columnas().filter((col, indice) => sitios.includes(sitio(col, indice)));
+    return { titulo: en('titulo'), detalle: en('detalle', 'detalle-etiqueta'), final: en('final') };
+  });
+
   readonly orden = signal<OrdenTabla>([]);
   readonly filtros = signal<Readonly<Record<string, FiltroColumna | undefined>>>({});
   readonly pagina = signal(1);
@@ -1359,6 +1405,11 @@ export class DataTableComponent implements AfterContentInit, OnInit {
     // El resultado filtrado viaja hacia fuera (## 12ac): la pantalla que tenga un boton de lote sobre «lo de
     // la pantalla» necesita exactamente estas filas, no las de la pagina cortada.
     effect(() => this.resultadoChange.emit(this.resultado()));
+    const alCambiarAncho = (evento: MediaQueryListEvent) => this.compacta.set(evento.matches);
+    this.consultaMovil.addEventListener('change', alCambiarAncho);
+    this.destroyRef.onDestroy(() =>
+      this.consultaMovil.removeEventListener('change', alCambiarAncho)
+    );
     afterNextRender(() => {
       const reposicionar = () => {
         if (this.menu()?.sup === 'cabezal') this.ajustarAncla();
@@ -1429,6 +1480,13 @@ export class DataTableComponent implements AfterContentInit, OnInit {
     col: DataTableColumna
   ): TemplateRef<{ $implicit: unknown; fila: unknown }> | null {
     return this.plantillas[col.celda ?? col.clave] ?? null;
+  }
+
+  /** En el detalle un hueco no se pinta: «Caducidad —» en cada fila es ruido, no informacion. */
+  protected tieneDetalle(col: DataTableColumna, fila: unknown): boolean {
+    if (col.tipo === 'booleano') return this.esVerdadero(fila, col);
+    const texto = this.textoCelda(col, fila);
+    return texto !== '' && !(col.movil === 'detalle-etiqueta' && texto === '0');
   }
 
   protected esOrdenable(col: DataTableColumna): boolean {

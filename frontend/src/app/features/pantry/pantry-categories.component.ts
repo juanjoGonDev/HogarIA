@@ -87,13 +87,14 @@ type FilaCategoria = PantryCategory & {
         <button
           type="button"
           class="gestor__back"
+          data-app-bar="back"
           (click)="volver()"
           data-test="gestor-categorias-volver"
         >
           <app-icon name="chevron_left" [size]="20" [label]="null" />
           <span>{{ 'pantry.volver_al_inventario' | t }}</span>
         </button>
-        <h1 class="gestor__title">{{ 'pantry.gestor_categorias' | t }}</h1>
+        <h1 class="gestor__title app-bar-title">{{ 'pantry.gestor_categorias' | t }}</h1>
         <p class="gestor__ayuda">{{ 'pantry.gestor_categorias_ayuda' | t }}</p>
       </header>
 
@@ -1020,12 +1021,23 @@ export class PantryCategoriesComponent implements OnInit {
         celda: 'padre',
         etiquetaValor: (v) => this.etiquetaClave(String(v))
       },
-      { clave: 'productos', etiqueta: this.i18n.t('pantry.columna_productos'), tipo: 'numero' },
-      { clave: 'subarbol', etiqueta: this.i18n.t('pantry.columna_subarbol'), tipo: 'numero' },
+      {
+        clave: 'productos',
+        etiqueta: this.i18n.t('pantry.columna_productos'),
+        tipo: 'numero',
+        movil: 'detalle-etiqueta'
+      },
+      {
+        clave: 'subarbol',
+        etiqueta: this.i18n.t('pantry.columna_subarbol'),
+        tipo: 'numero',
+        movil: 'oculta'
+      },
       {
         clave: 'subcategorias',
         etiqueta: this.i18n.t('pantry.columna_subcategorias'),
-        tipo: 'numero'
+        tipo: 'numero',
+        movil: 'detalle-etiqueta'
       },
       {
         clave: 'acciones',

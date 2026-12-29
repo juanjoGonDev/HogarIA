@@ -7,6 +7,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { test } from './fixtures';
 import { registerAndGoto } from './helpers/auth';
 import { mockAiFunctionAvailable } from './helpers/ai';
+import { backControl } from './helpers/app-bar';
 
 /**
  * La lectura de tickets por IA (HOGARIA-SPEC ## 12aj), de punta a punta con fixtures sintéticos:
@@ -416,7 +417,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     await expect(page.getByLabel('Tienda', { exact: true })).toHaveValue('Tienda parada editada');
     await expect(page.getByLabel('Fecha de compra', { exact: true })).toHaveValue('2024-02-29');
     await expect(page.getByText('Parado', { exact: true })).toBeVisible();
-    await page.getByRole('link', { name: 'Volver a tickets' }).click();
+    await backControl(page).click();
     const reopenedHistory = page.locator('[data-test="receipt-history"]');
     const reopenedRows = reopenedHistory.locator('[data-test="ticket-history-item"]');
     await expect(reopenedRows).toHaveCount(50);
@@ -698,7 +699,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     const listaTiendas = (await tiendas.json()) as { data: { store: string }[] };
     expect(listaTiendas.data.map((fila) => fila.store)).toContain('Mercadona del pueblo');
 
-    await page.getByRole('link', { name: 'Volver a tickets' }).click();
+    await backControl(page).click();
     await expect(page.locator('.tickets')).toBeVisible();
     await expect(page.locator('.ficha')).toHaveCount(0);
     const history = page.locator('[data-test="receipt-history"]');
@@ -1184,11 +1185,7 @@ test.describe('metadatos e historial con zona horaria extrema', () => {
           }
         }
         await page.setViewportSize(originalViewport);
-        await page
-          .getByRole('link', {
-            name: scenario.language === 'es' ? 'Volver a tickets' : 'Back to receipts'
-          })
-          .click();
+        await backControl(page).click();
         await expect(historyRow).toHaveCount(1);
         const metadata = await historyRow.locator('.ticket__meta').innerText();
         const segments = metadata.split('·').map((segment) => segment.trim());

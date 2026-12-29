@@ -1,3 +1,4 @@
+import { DifficultyPipe } from '../../shared/pipes/difficulty.pipe';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -58,7 +59,7 @@ interface DashboardAiQueueRow {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, BadgeComponent, IconComponent, TranslatePipe],
+  imports: [DifficultyPipe, CommonModule, RouterLink, BadgeComponent, IconComponent, TranslatePipe],
   template: `
     <div class="dashboard">
       <!-- Welcome Section -->
@@ -451,7 +452,7 @@ interface DashboardAiQueueRow {
                   'dashboard.minutes_short' | t: { time: recipe.time }
                 }}</span>
                 <app-badge [variant]="getDifficultyVariant(recipe.difficulty)" size="sm">
-                  {{ recipe.difficulty }}
+                  {{ recipe.difficulty | difficulty }}
                 </app-badge>
               </div>
             </div>

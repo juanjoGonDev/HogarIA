@@ -130,7 +130,7 @@ function isRecipeDetailLevel(value: string | null): value is DetailLevel {
         <!-- Header -->
         <div class="recipes__header">
           <div class="recipes__title-section">
-            <h1 class="recipes__title" data-test="recipe-list-heading" tabindex="-1">
+            <h1 class="recipes__title app-bar-title" data-test="recipe-list-heading" tabindex="-1">
               {{ 'recipes.title' | t }}
             </h1>
             <span class="recipes__count">{{ recetasLabel() }}</span>
@@ -999,7 +999,7 @@ function isRecipeDetailLevel(value: string | null): value is DetailLevel {
         [countryLabel]="recipe.countryCode ? countryLabel(recipe.countryCode) : ''"
         [sourceUrl]="attributionUrl(recipe)"
         [steps]="getRecipeSteps(recipe, selectedRecipeDetailLevel())"
-        (closeRequested)="closeRecipeDetail()"
+        (closeRequested)="isCookingMode() ? exitCookingMode() : closeRecipeDetail()"
         (editRequested)="editRecipe(recipe)"
         (servingsChanged)="setRecipeServings($event)"
         (detailSectionChanged)="setRecipeDetailSection($event)"

@@ -48,7 +48,7 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
       <div class="ai-config__header">
         <div class="ai-config__title-section">
           <app-icon name="smart_toy" [size]="24" [label]="null" />
-          <h1 *ngIf="!embedded; else embeddedTitle" class="ai-config__title">
+          <h1 *ngIf="!embedded; else embeddedTitle" class="ai-config__title app-bar-title">
             {{ 'ai_config.configuracion_ia' | t }}
           </h1>
           <ng-template #embeddedTitle>

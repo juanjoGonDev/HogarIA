@@ -139,7 +139,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
         class="household__header"
         [class.household__header--plan-flow]="activeTab() === 'plan' || activeTab() === 'tasks'"
       >
-        <h1 class="household__title">
+        <h1 class="household__title app-bar-title">
           <app-icon name="group" [size]="24" [label]="null" />
           <span>{{ 'household.hogar' | t }}</span>
         </h1>

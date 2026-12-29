@@ -1,3 +1,4 @@
+import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -27,15 +28,24 @@ type Columna = 'caduca' | 'nombre' | 'dura';
 @Component({
   selector: 'app-caducidades',
   standalone: true,
-  imports: [CommonModule, RouterLink, DatePipe, ButtonComponent, BadgeComponent, LoadingComponent, TranslatePipe],
+  imports: [
+    UnitLabelPipe,
+    CommonModule,
+    RouterLink,
+    DatePipe,
+    ButtonComponent,
+    BadgeComponent,
+    LoadingComponent,
+    TranslatePipe
+  ],
   template: `
     <div class="cad">
       <header class="cad__head">
         <div class="cad__titular">
-          <a class="cad__volver" routerLink="/pantry">
+          <a class="cad__volver" data-app-bar="back" routerLink="/pantry">
             {{ 'caducidades.volver' | t }}
           </a>
-          <h1 class="cad__titulo">{{ 'caducidades.titulo' | t }}</h1>
+          <h1 class="cad__titulo app-bar-title">{{ 'caducidades.titulo' | t }}</h1>
           <p class="cad__subtitulo">{{ 'caducidades.subtitulo' | t }}</p>
         </div>
         <app-button
@@ -80,10 +90,18 @@ type Columna = 'caduca' | 'nombre' | 'dura';
         </div>
       } @else {
         <div class="cad__resumen" data-test="cad-resumen">
-          <span class="cad__chip cad__chip--caducado">{{ 'caducidades.resumen_caducados' | t: { n: resumen().caducados } }}</span>
-          <span class="cad__chip cad__chip--semana">{{ 'caducidades.resumen_semana' | t: { n: resumen().semana } }}</span>
-          <span class="cad__chip">{{ 'caducidades.resumen_estimadas' | t: { n: resumen().estimadas } }}</span>
-          <span class="cad__chip">{{ 'caducidades.resumen_sin_fecha' | t: { n: resumen().sinFecha } }}</span>
+          <span class="cad__chip cad__chip--caducado">{{
+            'caducidades.resumen_caducados' | t: { n: resumen().caducados }
+          }}</span>
+          <span class="cad__chip cad__chip--semana">{{
+            'caducidades.resumen_semana' | t: { n: resumen().semana }
+          }}</span>
+          <span class="cad__chip">{{
+            'caducidades.resumen_estimadas' | t: { n: resumen().estimadas }
+          }}</span>
+          <span class="cad__chip">{{
+            'caducidades.resumen_sin_fecha' | t: { n: resumen().sinFecha }
+          }}</span>
         </div>
 
         @if (resumen().sinFecha === filas().length) {
@@ -91,7 +109,11 @@ type Columna = 'caduca' | 'nombre' | 'dura';
         }
 
         <!-- La grafica: una barra por producto, el color del semaforo, el ≈ de lo estimado. -->
-        <section class="cad__grafica" [attr.aria-label]="'caducidades.grafica' | t" data-test="cad-grafica">
+        <section
+          class="cad__grafica"
+          [attr.aria-label]="'caducidades.grafica' | t"
+          data-test="cad-grafica"
+        >
           <header class="cad__grafica-head">
             <span class="cad__grafica-titulo">{{ 'caducidades.grafica' | t }}</span>
             <span class="cad__grafica-hint">{{ 'caducidades.grafica_hint' | t }}</span>
@@ -114,7 +136,9 @@ type Columna = 'caduca' | 'nombre' | 'dura';
             }
           </ul>
           @if (barras().sobran > 0) {
-            <span class="cad__grafica-mas">{{ 'caducidades.y_n_mas' | t: { n: barras().sobran } }}</span>
+            <span class="cad__grafica-mas">{{
+              'caducidades.y_n_mas' | t: { n: barras().sobran }
+            }}</span>
           }
         </section>
 
@@ -124,22 +148,28 @@ type Columna = 'caduca' | 'nombre' | 'dura';
             <button
               type="button"
               class="cad-tabla__orden"
-              [attr.aria-label]="'caducidades.ordenar_por' | t: { columna: ('caducidades.producto' | t) }"
+              [attr.aria-label]="
+                'caducidades.ordenar_por' | t: { columna: ('caducidades.producto' | t) }
+              "
               (click)="ordenarPor('nombre')"
               data-test="cad-orden-nombre"
             >
-              {{ 'caducidades.producto' | t }} @if (columna() === 'nombre') {
+              {{ 'caducidades.producto' | t }}
+              @if (columna() === 'nombre') {
                 <span class="cad-tabla__flecha">{{ ascendente() ? '▲' : '▼' }}</span>
               }
             </button>
             <button
               type="button"
               class="cad-tabla__orden"
-              [attr.aria-label]="'caducidades.ordenar_por' | t: { columna: ('caducidades.caduca' | t) }"
+              [attr.aria-label]="
+                'caducidades.ordenar_por' | t: { columna: ('caducidades.caduca' | t) }
+              "
               (click)="ordenarPor('caduca')"
               data-test="cad-orden-caduca"
             >
-              {{ 'caducidades.caduca' | t }} @if (columna() === 'caduca') {
+              {{ 'caducidades.caduca' | t }}
+              @if (columna() === 'caduca') {
                 <span class="cad-tabla__flecha">{{ ascendente() ? '▲' : '▼' }}</span>
               }
             </button>
@@ -148,11 +178,14 @@ type Columna = 'caduca' | 'nombre' | 'dura';
             <button
               type="button"
               class="cad-tabla__orden"
-              [attr.aria-label]="'caducidades.ordenar_por' | t: { columna: ('caducidades.dura' | t) }"
+              [attr.aria-label]="
+                'caducidades.ordenar_por' | t: { columna: ('caducidades.dura' | t) }
+              "
               (click)="ordenarPor('dura')"
               data-test="cad-orden-dura"
             >
-              {{ 'caducidades.dura' | t }} @if (columna() === 'dura') {
+              {{ 'caducidades.dura' | t }}
+              @if (columna() === 'dura') {
                 <span class="cad-tabla__flecha">{{ ascendente() ? '▲' : '▼' }}</span>
               }
             </button>
@@ -161,7 +194,7 @@ type Columna = 'caduca' | 'nombre' | 'dura';
             <div class="cad-tabla__fila" role="row" [attr.data-test]="'cad-fila-' + fila.name">
               <span class="cad-tabla__celda cad-tabla__celda--nombre" role="cell">
                 <span class="cad-tabla__nombre">{{ fila.name }}</span>
-                <span class="cad-tabla__cantidad">{{ fila.quantity }} {{ fila.unit || '' }}</span>
+                <span class="cad-tabla__cantidad">{{ fila.quantity }} {{ fila.unit | unit }}</span>
               </span>
               <span class="cad-tabla__celda" role="cell">
                 @if (fila.vence; as cuando) {
@@ -172,7 +205,9 @@ type Columna = 'caduca' | 'nombre' | 'dura';
                 }}</span>
               </span>
               <span class="cad-tabla__celda" role="cell">
-                <app-badge [variant]="varianteDeOrigen(fila)">{{ claveDeOrigen(fila) | t }}</app-badge>
+                <app-badge [variant]="varianteDeOrigen(fila)">{{
+                  claveDeOrigen(fila) | t
+                }}</app-badge>
               </span>
               <span class="cad-tabla__celda" role="cell">
                 @if (fila.cadaDias !== null) {
@@ -183,7 +218,9 @@ type Columna = 'caduca' | 'nombre' | 'dura';
                     }
                   </span>
                 } @else {
-                  <span class="cad-tabla__ritmo cad-tabla__ritmo--vacio">{{ 'caducidades.sin_datos' | t }}</span>
+                  <span class="cad-tabla__ritmo cad-tabla__ritmo--vacio">{{
+                    'caducidades.sin_datos' | t
+                  }}</span>
                 }
               </span>
               <span class="cad-tabla__celda" role="cell">
@@ -434,7 +471,9 @@ type Columna = 'caduca' | 'nombre' | 'dura';
       .cad-tabla__head,
       .cad-tabla__fila {
         display: grid;
-        grid-template-columns: minmax(150px, 2fr) minmax(120px, 1fr) 96px minmax(150px, 1.2fr) minmax(90px, 0.8fr);
+        grid-template-columns:
+          minmax(150px, 2fr) minmax(120px, 1fr) 96px minmax(150px, 1.2fr)
+          minmax(90px, 0.8fr);
         gap: var(--space-2, 8px);
         align-items: center;
         padding: var(--space-2, 8px) var(--space-3, 12px);
@@ -560,7 +599,8 @@ export class CaducidadesComponent implements OnInit {
         return signo * (x - y) || a.name.localeCompare(b.name, 'es');
       }
       // caduca: lo que no sabe cuando vence cierra, no abre.
-      if (a.daysLeft === null && b.daysLeft === null) return signo * a.name.localeCompare(b.name, 'es');
+      if (a.daysLeft === null && b.daysLeft === null)
+        return signo * a.name.localeCompare(b.name, 'es');
       if (a.daysLeft === null) return 1;
       if (b.daysLeft === null) return -1;
       return signo * (a.daysLeft - b.daysLeft) || a.name.localeCompare(b.name, 'es');
@@ -571,8 +611,12 @@ export class CaducidadesComponent implements OnInit {
     const filas = this.service.caducidades();
     return {
       caducados: filas.filter((fila) => fila.daysLeft !== null && fila.daysLeft < 0).length,
-      semana: filas.filter((fila) => fila.daysLeft !== null && fila.daysLeft >= 0 && fila.daysLeft <= 7).length,
-      estimadas: filas.filter((fila) => fila.shelfSource === 'ia' || fila.shelfSource === 'catalogo').length,
+      semana: filas.filter(
+        (fila) => fila.daysLeft !== null && fila.daysLeft >= 0 && fila.daysLeft <= 7
+      ).length,
+      estimadas: filas.filter(
+        (fila) => fila.shelfSource === 'ia' || fila.shelfSource === 'catalogo'
+      ).length,
       sinFecha: filas.filter((fila) => fila.daysLeft === null).length
     };
   });
@@ -621,7 +665,9 @@ export class CaducidadesComponent implements OnInit {
     if (dias === null) return this.i18n.t('caducidades.sin_datos');
     if (dias === 0) return this.i18n.t('caducidades.caduca_hoy');
     if (dias < 0) return this.i18n.t('caducidades.caducado_hace', { n: Math.abs(dias) });
-    const clave: TranslationKey = estimada ? 'caducidades.estimado_en_n_dias' : 'caducidades.en_n_dias';
+    const clave: TranslationKey = estimada
+      ? 'caducidades.estimado_en_n_dias'
+      : 'caducidades.en_n_dias';
     return this.i18n.t(clave, { n: dias });
   }
 

@@ -190,6 +190,28 @@ describe('DataTableComponent', () => {
     ).not.toBeNull();
   });
 
+  it('renders compact mobile rows with title, non-empty details and trailing actions', () => {
+    host.columns = [
+      { clave: 'name', etiqueta: 'Nombre' },
+      { ...COLUMNS[1], movil: 'oculta' },
+      { clave: 'quantity', etiqueta: 'Cantidad', tipo: 'numero', movil: 'detalle-etiqueta' },
+      { clave: 'active', etiqueta: 'Activo', tipo: 'booleano' },
+      { ...COLUMNS[5], movil: 'final' }
+    ];
+    internal.compacta.set(true);
+    fixture.detectChanges();
+
+    const rows = Array.from(root.querySelectorAll('.tabla__fila'));
+    const text = (row: Element) => row.textContent?.replace(/\s+/g, ' ').trim();
+    expect(rows.length).toBe(3);
+    expect(text(rows[0])).toContain('Leche');
+    expect(text(rows[0])).toContain('Cantidad');
+    expect(text(rows[0])).not.toContain('Lácteos');
+    expect(text(rows[2])).not.toContain('Cantidad');
+    expect(rows[0].querySelector('[data-test="action-milk"]')).not.toBeNull();
+    expect(rows[2].querySelectorAll('.tabla__dato').length).toBe(0);
+  });
+
   it('distinguishes an empty input from no matching rows and can clear every filter', () => {
     host.rows = [];
     host.emptyKey = 'pantry.custom_empty';

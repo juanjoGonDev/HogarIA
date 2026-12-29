@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { registerWithHousehold } from './helpers/auth';
+import { backControl } from './helpers/app-bar';
 
 /**
  * El visor del catálogo pre-registrado (HOGARIA-SPEC ## 12aa; tabla, lote y pasillo-picker en la ## 12ac).
@@ -60,7 +61,7 @@ test.describe('El catálogo del supermercado', () => {
     );
     await expect(page.locator('[data-test="catalogo-anadir-filtrados"]')).toBeDisabled();
 
-    await page.locator('[data-test="catalogo-volver"]').click();
+    await backControl(page).click();
     await expect(page).toHaveURL(/\/pantry$/);
     await expect(page.locator('h1.pantry__title')).toContainText('Inventario');
     // Y lo que se anadio es de la casa: sale en el inventario con su unidad.

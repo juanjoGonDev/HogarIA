@@ -5,6 +5,7 @@ import { expect, test, type Locator, type Page } from './fixtures';
 import { registerWithHousehold } from './helpers/auth';
 import { createSyntheticRecipe, deleteSyntheticRecipe } from './helpers/recipe-fixtures';
 import { mockRecipeStepPhotos } from './helpers/recipe-step-photos';
+import { backControl } from './helpers/app-bar';
 
 const cookingRecipe = {
   name: 'Receta sintética para cocinar',
@@ -306,7 +307,7 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     await expect(cookingView).toBeHidden();
     await expect(page.getByRole('button', { name: 'Modo cocina' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Editar receta' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Volver a recetas' })).toBeVisible();
+    await expect(backControl(page)).toBeVisible();
     await expect(page.locator('[data-test="recipe-detail-title"]')).toBeVisible();
     await expect(page.locator('.recipe-detail__servings input')).toHaveValue('3');
     await expect(page.locator('.recipe-detail__ingredients')).toContainText('300 g');
@@ -348,7 +349,7 @@ test('modo cocina escala comensales sin consultar IA ni cambiar la receta guarda
     await expect(cookingView.locator('[data-test="cooking-active-timers"] button')).toHaveCount(0);
     await cookingView.getByRole('button', { name: 'Salir del modo cocina' }).click();
     await expect(cookingView).toBeHidden();
-    await page.getByRole('button', { name: 'Volver a recetas' }).click();
+    await backControl(page).click();
     await expect(cookingView).toHaveCount(0);
   } finally {
     await deleteSyntheticRecipe(page, recipe);

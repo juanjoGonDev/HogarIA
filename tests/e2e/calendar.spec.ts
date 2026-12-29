@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { registerAndGoto, skipOnboarding } from './helpers/auth';
 import { selectCalendarView } from './helpers/calendar-ui';
+import { backControl } from './helpers/app-bar';
 
 /**
  * El calendario se ve en tres formatos (día / semana / mes) y lo que se pinta es
@@ -535,7 +536,7 @@ test.describe('Calendario', () => {
       .locator('[name="planningGoalFeedback"]')
       .fill('Más proteína, verduras y cenas variadas.');
 
-    await planner.getByRole('link', { name: 'Volver al calendario' }).click();
+    await backControl(page).click();
     await expect(page.locator('h1.calendar__title')).toBeVisible();
   });
 

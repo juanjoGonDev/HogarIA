@@ -793,13 +793,19 @@ app-main-layout .layout > .main app-page-container.page-container {
   app-main-layout .layout > .header {
     height: calc(56px + var(--hogaria-safe-area-top));
     padding-top: var(--hogaria-safe-area-top);
-    padding-left: max(var(--space-4), var(--hogaria-safe-area-left));
-    padding-right: max(var(--space-4), var(--hogaria-safe-area-right));
+    padding-left: max(var(--space-2), var(--hogaria-safe-area-left));
+    padding-right: max(var(--space-2), var(--hogaria-safe-area-right));
+  }
+
+  app-main-layout .layout > .header.header--assistant {
+    padding-right: calc(
+      max(var(--space-2), var(--hogaria-safe-area-right)) + 44px + var(--space-1)
+    );
   }
 
   app-main-layout .layout > .main {
     padding-top: calc(56px + var(--hogaria-safe-area-top));
-    padding-bottom: calc(64px + var(--hogaria-safe-area-bottom));
+    padding-bottom: calc(var(--space-6) + var(--hogaria-safe-area-bottom));
   }
 
   app-main-layout .layout > .bottom-nav {
@@ -1070,4 +1076,26 @@ app-recipes {
 /* Keep the assistant launcher above the cooking-mode thumb bar. */
 body:has(app-recipe-cooking-view:not([hidden])) app-ai-action-assistant-launcher {
   bottom: calc(max(var(--space-5), env(safe-area-inset-bottom, 0px)) + 72px);
+}
+
+/*
+ * En movil el titulo y el «volver» viven en la barra superior (`main-layout`). La pantalla conserva los suyos
+ * para escritorio y lectores de pantalla: `app-bar-title` se oculta solo a la vista y `data-app-bar="back"` lo pulsa
+ * la barra, asi que cada pantalla decide que significa volver.
+ */
+@media (max-width: 1023px) {
+  .app-bar-title {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+  }
+
+  [data-app-bar='back'] {
+    display: none !important;
+  }
 }

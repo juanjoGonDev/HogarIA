@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { test, expect } from './fixtures';
 import { mockAiFunctionAvailable } from './helpers/ai';
 import { registerAndGoto } from './helpers/auth';
+import { backControl } from './helpers/app-bar';
 
 const syntheticProposal = (date: string) => ({
   days: [
@@ -260,7 +261,7 @@ test.describe('Planificación IA — flujo de pantalla completa', () => {
     });
 
     await openPlanner(page);
-    await page.getByRole('link', { name: 'Volver al calendario' }).click();
+    await backControl(page).click();
     await expect(page.locator('h1.calendar__title')).toBeVisible();
     expect(planningRequests).toBe(0);
   });

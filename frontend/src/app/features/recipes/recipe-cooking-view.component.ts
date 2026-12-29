@@ -1,4 +1,5 @@
 import type { RecipeDetailLevel } from '../../shared/models/recipe-instructions';
+import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { recipeDetailLevelLabelKey } from './recipe-detail.util';
 import { CommonModule } from '@angular/common';
 import {
@@ -51,6 +52,7 @@ type CookingMobilePanel = 'steps' | 'timers';
   selector: 'app-recipe-cooking-view',
   standalone: true,
   imports: [
+    UnitLabelPipe,
     CommonModule,
     FormsModule,
     TranslatePipe,
@@ -220,7 +222,8 @@ type CookingMobilePanel = 'steps' | 'timers';
           <ul class="recipe-cooking__ingredient-list">
             <li *ngFor="let ingredient of recipe.ingredients" data-test="cooking-ingredient">
               <strong>
-                {{ scaledQuantity(ingredient.quantity) | number: '1.0-2' }} {{ ingredient.unit }}
+                {{ scaledQuantity(ingredient.quantity) | number: '1.0-2' }}
+                {{ ingredient.unit | unit }}
               </strong>
               <span>{{ ingredient.name }}</span>
               <span *ngIf="ingredient.isOptional" class="recipe-cooking__muted">{{

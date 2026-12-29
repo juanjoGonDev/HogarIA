@@ -154,10 +154,15 @@ function assertModalFits(shell: ModalShell, expectedMaxWidth: string): void {
   const [paddingTop, paddingRight, paddingBottom, paddingLeft] = shell.overlay.padding.map(
     (value) => Number.parseFloat(value)
   );
-  const maxWidth = Number.parseFloat(expectedMaxWidth);
   const availableWidth = shell.viewport.width - paddingLeft - paddingRight;
-  expect(shell.dialog.maxWidth).toBe(expectedMaxWidth);
-  expect(shell.dialog.box.width).toBeCloseTo(Math.min(maxWidth, availableWidth), 1);
+  if (shell.viewport.width <= 640) {
+    expect(shell.dialog.box.width).toBeCloseTo(shell.viewport.width, 1);
+    expect(shell.dialog.box.bottom).toBeCloseTo(shell.viewport.height, 1);
+  } else {
+    const maxWidth = Number.parseFloat(expectedMaxWidth);
+    expect(shell.dialog.maxWidth).toBe(expectedMaxWidth);
+    expect(shell.dialog.box.width).toBeCloseTo(Math.min(maxWidth, availableWidth), 1);
+  }
   expect(shell.overlay.position).toBe('fixed');
   expect(shell.overlay.box.left).toBe(0);
   expect(shell.overlay.box.top).toBe(0);

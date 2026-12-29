@@ -3,7 +3,8 @@ import { Routes } from '@angular/router';
 export const PANTRY_ROUTES: Routes = [
   {
     path: '',
-    loadComponent: () => import('./pantry.component').then(m => m.PantryComponent)
+    data: { title: 'nav.pantry' },
+    loadComponent: () => import('./pantry.component').then((m) => m.PantryComponent)
   },
   // La ficha del articulo de inventario (## 12ai): detalle con sus caracteristicas y su historia
   // de precios por tienda; la edicion es su propia pantalla, no un modal —pedida asi—. Ambas
@@ -13,39 +14,52 @@ export const PANTRY_ROUTES: Routes = [
   // desde el aviso del planificador, y su URL se puede compartir igual que la ficha.
   {
     path: 'caducidades',
-    loadComponent: () => import('./caducidades.component').then(m => m.CaducidadesComponent)
+    data: { title: 'nav.expiry', back: '/pantry' },
+    loadComponent: () => import('./caducidades.component').then((m) => m.CaducidadesComponent)
   },
   {
     path: 'inventario/:id/editar',
-    loadComponent: () => import('./pantry-item-edit.component').then(m => m.PantryItemEditComponent)
+    data: { title: 'nav.item_edit', back: '/pantry' },
+    loadComponent: () =>
+      import('./pantry-item-edit.component').then((m) => m.PantryItemEditComponent)
   },
   {
     path: 'inventario/:id',
-    loadComponent: () => import('./pantry-item.component').then(m => m.PantryItemComponent)
+    data: { title: 'nav.item', back: '/pantry' },
+    loadComponent: () => import('./pantry-item.component').then((m) => m.PantryItemComponent)
   },
   // El gestor del inventario (HOGARIA-SPEC ## 12x): dos pantallas enrutadas, cada una con su ficha, para que
   // un F5 a media edicion no la tire y el boton atras del navegador signifique lo que significa en el resto
   // de la app. `new` es el alta, no un modal: misma pantalla, sin fila que editar.
   {
     path: 'categories',
-    loadComponent: () => import('./pantry-categories.component').then(m => m.PantryCategoriesComponent)
+    data: { title: 'nav.categories', back: '/pantry' },
+    loadComponent: () =>
+      import('./pantry-categories.component').then((m) => m.PantryCategoriesComponent)
   },
   {
     path: 'categories/:id',
-    loadComponent: () => import('./pantry-categories.component').then(m => m.PantryCategoriesComponent)
+    data: { title: 'nav.categories', back: '/pantry/categories' },
+    loadComponent: () =>
+      import('./pantry-categories.component').then((m) => m.PantryCategoriesComponent)
   },
   // El visor del catalogo pre-registrado (## 12aa): sin `:id`, la pantalla no tiene ficha —el catalogo no se
   // edita, se recorre y se anade desde la fila—. Su estado (pasillo, busqueda, pagina) viaja en la query.
   {
     path: 'catalogo',
-    loadComponent: () => import('./pantry-catalog.component').then(m => m.PantryCatalogComponent)
+    data: { title: 'nav.catalog', back: '/pantry' },
+    loadComponent: () => import('./pantry-catalog.component').then((m) => m.PantryCatalogComponent)
   },
   {
     path: 'products',
-    loadComponent: () => import('./pantry-products.component').then(m => m.PantryProductsComponent)
+    data: { title: 'nav.products', back: '/pantry' },
+    loadComponent: () =>
+      import('./pantry-products.component').then((m) => m.PantryProductsComponent)
   },
   {
     path: 'products/:id',
-    loadComponent: () => import('./pantry-products.component').then(m => m.PantryProductsComponent)
+    data: { title: 'nav.products', back: '/pantry/products' },
+    loadComponent: () =>
+      import('./pantry-products.component').then((m) => m.PantryProductsComponent)
   }
 ];

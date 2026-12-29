@@ -127,11 +127,16 @@ type RecipeEditorTab =
       >
         <header class="recipe-editor__header">
           <div class="recipe-editor__heading">
-            <app-button variant="ghost" (onClick)="cancelEditing()">
+            <app-button data-app-bar="back" variant="ghost" (onClick)="cancelEditing()">
               <app-icon name="chevron_left" [size]="18" [label]="null" />
               {{ 'recipes.return_to_list' | t }}
             </app-button>
-            <h1 id="recipe-editor-title" tabindex="-1" data-test="recipe-editor-title">
+            <h1
+              id="recipe-editor-title"
+              class="app-bar-title"
+              tabindex="-1"
+              data-test="recipe-editor-title"
+            >
               {{ (isCreateMode ? 'recipes.editor.create_title' : 'recipes.editor.title') | t }}
             </h1>
             <p>

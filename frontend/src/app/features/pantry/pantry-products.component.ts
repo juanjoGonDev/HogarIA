@@ -1,3 +1,4 @@
+import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -66,6 +67,7 @@ type FilaProducto = PantryProduct & { listLines: number };
   selector: 'app-pantry-products',
   standalone: true,
   imports: [
+    UnitLabelPipe,
     CommonModule,
     FormsModule,
     TranslatePipe,
@@ -85,13 +87,14 @@ type FilaProducto = PantryProduct & { listLines: number };
         <button
           type="button"
           class="gestor__back"
+          data-app-bar="back"
           (click)="volver()"
           data-test="gestor-productos-volver"
         >
           <app-icon name="chevron_left" [size]="20" [label]="null" />
           <span>{{ 'pantry.volver_al_inventario' | t }}</span>
         </button>
-        <h1 class="gestor__title">{{ 'pantry.gestor_productos' | t }}</h1>
+        <h1 class="gestor__title app-bar-title">{{ 'pantry.gestor_productos' | t }}</h1>
         <p class="gestor__ayuda">{{ 'pantry.gestor_productos_ayuda' | t }}</p>
       </header>
 
@@ -210,7 +213,7 @@ type FilaProducto = PantryProduct & { listLines: number };
 
             <ng-template appDataTableCell="stock" let-fila>
               @if (fila.inPantry) {
-                <span class="celda celda--stock">{{ fila.quantity }} {{ fila.unit }}</span>
+                <span class="celda celda--stock">{{ fila.quantity }} {{ fila.unit | unit }}</span>
               } @else {
                 <span class="celda celda--guion" aria-hidden="true">—</span>
               }
@@ -1002,6 +1005,12 @@ type FilaProducto = PantryProduct & { listLines: number };
         color: var(--error);
         background: color-mix(in srgb, var(--error) 10%, transparent);
       }
+
+      @media (max-width: 719px) {
+        .celda--guion {
+          display: none;
+        }
+      }
     `
   ]
 })
@@ -1110,11 +1119,17 @@ export class PantryProductsComponent implements OnInit {
         celda: 'categoria',
         etiquetaValor: (v) => this.etiquetaCategoria(String(v))
       },
-      { clave: 'unit', etiqueta: this.i18n.t('pantry.unidad') },
+      {
+        clave: 'unit',
+        etiqueta: this.i18n.t('pantry.unidad'),
+        movil: 'oculta',
+        etiquetaValor: (v) => unitLabel(String(v), (key) => this.i18n.t(key))
+      },
       {
         clave: 'inPantry',
         etiqueta: this.i18n.t('pantry.en_despensa'),
         tipo: 'booleano',
+        movil: 'oculta',
         etiquetaValor: (v) =>
           this.i18n.t(
             String(v) === 'true' ? 'pantry.productos_con_stock' : 'pantry.productos_sin_stock'
@@ -1133,7 +1148,12 @@ export class PantryProductsComponent implements OnInit {
         tipo: 'fecha',
         celda: 'caducidad'
       },
-      { clave: 'listLines', etiqueta: this.i18n.t('pantry.columna_cesta'), tipo: 'numero' },
+      {
+        clave: 'listLines',
+        etiqueta: this.i18n.t('pantry.columna_cesta'),
+        tipo: 'numero',
+        movil: 'oculta'
+      },
       {
         clave: 'acciones',
         etiqueta: this.i18n.t('pantry.acciones'),

@@ -1,3 +1,4 @@
+import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -45,6 +46,7 @@ type ItemTab = 'detalles' | 'precios';
   selector: 'app-pantry-item',
   standalone: true,
   imports: [
+    UnitLabelPipe,
     CommonModule,
     RouterLink,
     TranslatePipe,
@@ -58,7 +60,7 @@ type ItemTab = 'detalles' | 'precios';
   ],
   template: `
     <div class="item">
-      <a routerLink="/pantry" class="item__volver" data-test="item-volver">
+      <a routerLink="/pantry" class="item__volver" data-app-bar="back" data-test="item-volver">
         <app-icon name="chevron_left" [size]="16" [label]="null" />
         <span>{{ 'pantry.item_volver' | t }}</span>
       </a>
@@ -74,7 +76,7 @@ type ItemTab = 'detalles' | 'precios';
           </div>
           <div class="item__estado">
             <app-badge [variant]="art.inPantry ? 'success' : 'neutral'" size="md">
-              {{ art.quantity }} {{ art.unit }}
+              {{ art.quantity }} {{ art.unit | unit }}
             </app-badge>
             <app-badge variant="secondary" size="md">{{
               etiquetaUbicacion(art.location)
@@ -142,7 +144,7 @@ type ItemTab = 'detalles' | 'precios';
               </div>
               <div class="item__rasgo">
                 <dt class="item__rasgo-etq">{{ 'pantry.unidad' | t }}</dt>
-                <dd class="item__rasgo-val">{{ art.unit }}</dd>
+                <dd class="item__rasgo-val">{{ art.unit | unit }}</dd>
               </div>
               <div class="item__rasgo">
                 <dt class="item__rasgo-etq">{{ 'pantry.ubicacion' | t }}</dt>
@@ -192,7 +194,10 @@ type ItemTab = 'detalles' | 'precios';
               </div>
             </dl>
 
-            <app-pantry-product-image-editor [producto]="art" (imageChange)="actualizarImagen($event)" />
+            <app-pantry-product-image-editor
+              [producto]="art"
+              (imageChange)="actualizarImagen($event)"
+            />
 
             @if (art.notes) {
               <div class="item__nota">
@@ -756,7 +761,7 @@ export class PantryItemComponent implements OnInit {
   }
 
   actualizarImagen(image: string): void {
-    this.item.update((current) => current ? { ...current, image } : current);
+    this.item.update((current) => (current ? { ...current, image } : current));
   }
 
   private async cargarPrecios(): Promise<void> {

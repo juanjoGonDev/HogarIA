@@ -5,6 +5,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import { test } from './fixtures';
 import { mockAiFunctionAvailable } from './helpers/ai';
 import { registerAndGoto } from './helpers/auth';
+import { backControl } from './helpers/app-bar';
 
 /**
  * La pantalla de caducidades (HOGARIA-SPEC ## 12ak), de punta a punta y SIN proveedor de IA.
@@ -415,7 +416,7 @@ test.describe('las caducidades de la despensa (## 12ak)', () => {
 
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollWidth).toBeLessThanOrEqual(viewport.width);
-    await page.getByRole('link', { name: 'Volver al inventario' }).click();
+    await backControl(page).click();
     await expect(page).toHaveURL(/\/pantry$/);
     await expect(page.locator('[data-test="pantry-caducidades"]')).toBeVisible();
     expect(pageErrors).toEqual([]);

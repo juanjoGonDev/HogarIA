@@ -168,7 +168,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
     <div class="ficha">
       @if (ticket(); as t) {
         <header class="ficha__head">
-          <a class="ficha__volver" routerLink="/receipts">
+          <a class="ficha__volver" data-app-bar="back" routerLink="/receipts">
             <app-icon name="chevron_left" [size]="18" [label]="null" />
             <span>{{ 'receipts.volver_a_tickets' | t }}</span>
           </a>

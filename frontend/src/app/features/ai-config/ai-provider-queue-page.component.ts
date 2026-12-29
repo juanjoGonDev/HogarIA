@@ -24,7 +24,12 @@ import { AiProviderQueueComponent } from './ai-provider-queue.component';
   template: `
     <main class="ai-queue-page">
       @let providerConfig = provider();
-      <a class="ai-queue-page__back" routerLink="/ai-config" data-test="queue-back-link">
+      <a
+        class="ai-queue-page__back"
+        data-app-bar="back"
+        routerLink="/ai-config"
+        data-test="queue-back-link"
+      >
         <app-icon name="chevron_left" [size]="18" [label]="null" />
         {{ 'ai_config.queue_back_to_providers' | t }}
       </a>

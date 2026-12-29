@@ -340,4 +340,60 @@ describe('ModalComponent', () => {
       expect(component.getModalClasses()).toBe('modal modal--xl');
     });
   });
+
+  describe('mobile sheet drag', () => {
+    let closed: jasmine.Spy;
+    const drag = (points: [string, number, number][]) => {
+      const header = fixture.nativeElement.querySelector('.modal__header') as HTMLElement;
+      for (const [type, clientY, at] of points) {
+        const event = new PointerEvent(type, { pointerId: 7, isPrimary: true, clientY });
+        Object.defineProperty(event, 'timeStamp', { value: at });
+        header.dispatchEvent(event);
+      }
+    };
+
+    beforeEach(() => {
+      spyOn(window, 'matchMedia').and.returnValue({ matches: true } as MediaQueryList);
+      spyOn(Element.prototype, 'setPointerCapture');
+      closed = jasmine.createSpy('closed');
+      component.onClose.subscribe(closed);
+      fixture.componentRef.setInput('title', 'Sheet');
+      fixture.componentRef.setInput('isOpen', true);
+      fixture.detectChanges();
+    });
+
+    it('closes after a fast downward swipe', () => {
+      drag([
+        ['pointerdown', 100, 0],
+        ['pointermove', 160, 50],
+        ['pointerup', 160, 60]
+      ]);
+      expect(closed).toHaveBeenCalledTimes(1);
+    });
+
+    it('snaps back after a short slow drag or a cancelled gesture', () => {
+      drag([
+        ['pointerdown', 100, 0],
+        ['pointermove', 105, 400],
+        ['pointerup', 105, 500],
+        ['pointerdown', 100, 600],
+        ['pointermove', 900, 650],
+        ['pointercancel', 900, 660]
+      ]);
+      const dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+      expect(closed).not.toHaveBeenCalled();
+      expect(dialog.style.transform).toBe('');
+    });
+
+    it('does not drag a dialog that cannot be closed', () => {
+      fixture.componentRef.setInput('closable', false);
+      fixture.detectChanges();
+      drag([
+        ['pointerdown', 100, 0],
+        ['pointermove', 900, 50],
+        ['pointerup', 900, 60]
+      ]);
+      expect(closed).not.toHaveBeenCalled();
+    });
+  });
 });

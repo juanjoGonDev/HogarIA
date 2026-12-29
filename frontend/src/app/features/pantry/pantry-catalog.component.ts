@@ -1,3 +1,4 @@
+import { unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -70,11 +71,17 @@ import {
   template: `
     <div class="gestor">
       <header class="gestor__header">
-        <button type="button" class="gestor__back" (click)="volver()" data-test="catalogo-volver">
+        <button
+          type="button"
+          class="gestor__back"
+          data-app-bar="back"
+          (click)="volver()"
+          data-test="catalogo-volver"
+        >
           <app-icon name="chevron_left" [size]="20" [label]="null" />
           <span>{{ 'pantry.volver_al_inventario' | t }}</span>
         </button>
-        <h1 class="gestor__title">{{ 'pantry.catalogo_titulo' | t }}</h1>
+        <h1 class="gestor__title app-bar-title">{{ 'pantry.catalogo_titulo' | t }}</h1>
         <p class="gestor__ayuda">{{ 'pantry.catalogo_ayuda' | t }}</p>
       </header>
 
@@ -608,7 +615,12 @@ export class PantryCatalogComponent implements OnInit {
         celda: 'pasillo',
         etiquetaValor: (v) => this.etiquetaPasillo(String(v))
       },
-      { clave: 'unit', etiqueta: this.i18n.t('pantry.unidad') },
+      {
+        clave: 'unit',
+        etiqueta: this.i18n.t('pantry.unidad'),
+        movil: 'oculta',
+        etiquetaValor: (v) => unitLabel(String(v), (key) => this.i18n.t(key))
+      },
       {
         clave: 'acciones',
         etiqueta: this.i18n.t('pantry.acciones'),
