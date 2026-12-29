@@ -23,8 +23,9 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 60
     permissions:
+      actions: read
       contents: write
       issues: write
       pull-requests: write
@@ -90,6 +91,32 @@ jobs:
 
           echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
           echo "requires_manual_qa=$requires_manual_qa" >> "$GITHUB_OUTPUT"
+
+      # Las reglas de master no exigen checks, asi que `--auto` fusionaria sin esperar al CI.
+      - name: Wait for CI to succeed
+        if: steps.policy.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while true; do
+            state=$(gh run list \
+              --repo "$GITHUB_REPOSITORY" \
+              --workflow ci.yml \
+              --event pull_request \
+              --commit "$HEAD_SHA" \
+              --limit 1 \
+              --json status,conclusion \
+              --jq '.[] | "\(.status):\(.conclusion)"')
+            case "$state" in
+              completed:success) exit 0 ;;
+              completed:*)
+                echo "::error title=CI is not green::CI finished as $state for $HEAD_SHA; the update is not merged."
+                exit 1
+                ;;
+            esac
+            sleep 30
+          done
 
       - name: Approve eligible update as repository owner
         if: steps.policy.outputs.eligible == 'true'

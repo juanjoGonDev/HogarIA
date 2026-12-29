@@ -7,6 +7,11 @@ const publish = readFileSync(
   new URL('../.github/workflows/publish-ghcr.yml', import.meta.url),
   'utf8'
 );
+const dependabot = readFileSync(new URL('../.github/dependabot.yml', import.meta.url), 'utf8');
+const dependabotAuto = readFileSync(
+  new URL('../.github/workflows/dependabot-auto.yml', import.meta.url),
+  'utf8'
+);
 const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
 const ngswConfig = JSON.parse(
   readFileSync(new URL('../frontend/ngsw-config.json', import.meta.url), 'utf8')
@@ -139,4 +144,27 @@ test('does not service-worker-cache live health metadata', () => {
   assert.ok(apiReads, 'api-reads data group exists');
   assert.ok(apiReads.urls.includes('/api/preferences'));
   assert.ok(!apiReads.urls.includes('/api/health'));
+});
+
+test('updates npm dependencies from the workspace root so the lockfile stays in sync', () => {
+  const npmDirectories = [
+    ...dependabot.matchAll(/package-ecosystem: 'npm'\r?\n\s+directory: '([^']+)'/g)
+  ].map(([, directory]) => directory);
+
+  assert.deepEqual(npmDirectories, ['/']);
+});
+
+test('approves and merges Dependabot updates only after CI succeeds for that commit', () => {
+  const wait = dependabotAuto.indexOf('- name: Wait for CI to succeed');
+  const approve = dependabotAuto.indexOf('- name: Approve eligible update');
+  const merge = dependabotAuto.indexOf('- name: Enable squash auto-merge');
+
+  assert.ok(wait > 0 && wait < approve && approve < merge);
+  const step = dependabotAuto.slice(wait, approve);
+  assert.match(step, /--workflow ci\.yml/);
+  assert.match(step, /--commit "\$HEAD_SHA"/);
+  assert.match(step, /completed:success\)\s+exit 0/);
+  assert.match(step, /completed:\*\)[\s\S]*exit 1/);
+  assert.match(dependabotAuto, /^      actions: read\r?$/m);
+  assert.doesNotMatch(dependabotAuto, /continue-on-error|always\(\)/);
 });
