@@ -55,7 +55,7 @@ const MOTIVO_VARIANTE: Record<MotivoDeSugerencia, 'error' | 'warning' | 'primary
   ],
   template: `
     @if (sePuedeAplicar()) {
-      <div class="sug-trigger">
+      <div class="sug-trigger" data-fill>
         <app-button
           variant="secondary"
           size="sm"
@@ -151,8 +151,6 @@ const MOTIVO_VARIANTE: Record<MotivoDeSugerencia, 'error' | 'warning' | 'primary
          es que nadie mas lo usa en esta pantalla. */
       .sug-trigger {
         display: flex;
-        justify-content: flex-end;
-        margin-top: calc(-1 * var(--space-2, 8px));
       }
 
       .sug-trigger__n {

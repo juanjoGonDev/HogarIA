@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Locator, Page, expect } from '@playwright/test';
 import { test } from './fixtures';
+import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 import {
   navigateToShopping,
@@ -143,7 +144,7 @@ test.describe('Lista de la compra — bandeja y cesta', () => {
 
     await expect(page.locator('.detail__title')).toContainText(LIST_NAME);
 
-    await page.locator('.detail__back').click();
+    await backControl(page).click();
     await expect(page.locator('[data-test="list-row"]')).toHaveCount(1);
     await expect(page.locator('[data-test="list-row"]').getByText('0/0')).toBeVisible();
   });

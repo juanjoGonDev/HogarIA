@@ -45,10 +45,10 @@ import type { PantryCategoryKey } from '../../shared/models/pantry.model';
 import type { TranslationKey } from '../../core/i18n';
 import { I18nService } from '../../core/services/i18n.service';
 
-type PantryTab = 'ingredients' | 'utensils';
+type PantryTab = 'ingredients' | 'utensils' | 'manage';
 
 /** Pestañas de la despensa: cada una se refleja en la URL (?tab=...). */
-const PANTRY_TABS = ['ingredients', 'utensils'] as const;
+const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
 
 /**
  * El inventario se pinta con `app-data-table` (## 12ab): orden, filtros por columna, paginacion y lote
@@ -86,16 +86,7 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
         <div class="pantry__title-section">
           <h1 class="pantry__title app-bar-title">{{ 'pantry.title' | t }}</h1>
         </div>
-        <div class="pantry__header-acciones">
-          <!-- ## 12ak: la despensa ordenada por lo que caduca primero, con su grafica. -->
-          <app-button
-            variant="secondary"
-            [touchTarget]="true"
-            (onClick)="irACaducidades()"
-            data-test="pantry-caducidades"
-          >
-            {{ 'pantry.caducidades' | t }}
-          </app-button>
+        <div class="pantry__header-acciones" data-fill *ngIf="activeTab() !== 'manage'">
           <!-- ## 12aa: el alta manual sigue, pero la puerta rapida al inventario de la casa es el catalogo. -->
           <app-button
             variant="secondary"
@@ -134,75 +125,47 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
         >
           {{ 'pantry.utensilios' | t }} <span class="tab__count">{{ ownedUtensilsCount() }}</span>
         </button>
+        <button
+          type="button"
+          class="tab"
+          [class.tab--active]="activeTab() === 'manage'"
+          (click)="switchTab('manage')"
+          data-test="pantry-tab-gestion"
+        >
+          {{ 'pantry.gestionar' | t }}
+        </button>
       </div>
 
       <!-- ═══════════════ INGREDIENTS TAB ═══════════════ -->
       <ng-container *ngIf="activeTab() === 'ingredients'">
         <!-- Stats Cards -->
-        <div class="pantry__stats" *ngIf="pantryService.stats() as stats">
-          <div class="stat-card stat-card--total">
-            <span class="stat-card__icon"
-              ><app-icon name="inventory_2" [size]="22" [label]="null"
-            /></span>
-            <div class="stat-card__content">
-              <span class="stat-card__value">{{ inPantryCount() }}</span>
-              <span class="stat-card__label">{{ 'pantry.en_despensa' | t }}</span>
-            </div>
-          </div>
-          <div class="stat-card stat-card--warning">
-            <span class="stat-card__icon"
-              ><app-icon name="schedule" [size]="22" [label]="null"
-            /></span>
-            <div class="stat-card__content">
-              <span class="stat-card__value">{{ stats.expiringSoon }}</span>
-              <span class="stat-card__label">{{ 'pantry.por_caducar' | t }}</span>
-            </div>
-          </div>
-          <div class="stat-card stat-card--danger">
-            <span class="stat-card__icon"
-              ><app-icon name="error_outline" [size]="22" [label]="null"
-            /></span>
-            <div class="stat-card__content">
-              <span class="stat-card__value">{{ stats.expired }}</span>
-              <span class="stat-card__label">{{ 'pantry.caducados' | t }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!--
-          El catalogo de la casa, desde la ## 12x, es gestionable: categorias y productos principales son dos
-          rutas, no dos modales, y aqui solo se entra en ellas.
-        -->
-        <div class="pantry__gestion" data-test="pantry-gestion">
-          <span class="gestion__titulo">{{ 'pantry.gestion_del_inventario' | t }}</span>
-          <span class="gestion__acciones">
-            <button
-              type="button"
-              class="gestion__enlace"
-              (click)="abrirGestor('categories')"
-              data-test="pantry-abrir-categorias"
-            >
-              {{ 'pantry.gestor_categorias' | t }}
-            </button>
-            <button
-              type="button"
-              class="gestion__enlace"
-              (click)="abrirGestor('products')"
-              data-test="pantry-abrir-productos"
-            >
-              {{ 'pantry.gestor_productos' | t }}
-            </button>
-            <button
-              type="button"
-              class="gestion__enlace"
-              (click)="abrirGestor('catalogo')"
-              data-test="pantry-abrir-catalogo"
-            >
-              <app-icon name="storefront" [size]="16" [label]="null" />
-              <span>{{ 'pantry.catalogo_titulo' | t }}</span>
-            </button>
+        <button
+          type="button"
+          class="pantry__stats"
+          *ngIf="pantryService.stats() as stats"
+          (click)="irACaducidades()"
+          data-test="pantry-caducidades"
+        >
+          <span class="stat-card stat-card--total">
+            <app-icon class="stat-card__icon" name="inventory_2" [size]="20" [label]="null" />
+            <span class="stat-card__value">{{ inPantryCount() }}</span>
+            <span class="stat-card__label">{{ 'pantry.en_despensa' | t }}</span>
           </span>
-        </div>
+          <span class="stat-card stat-card--warning">
+            <app-icon class="stat-card__icon" name="schedule" [size]="20" [label]="null" />
+            <span class="stat-card__value">{{ stats.expiringSoon }}</span>
+            <span class="stat-card__label">{{ 'pantry.por_caducar' | t }}</span>
+          </span>
+          <span class="stat-card stat-card--danger">
+            <app-icon class="stat-card__icon" name="error_outline" [size]="20" [label]="null" />
+            <span class="stat-card__value">{{ stats.expired }}</span>
+            <span class="stat-card__label">{{ 'pantry.caducados' | t }}</span>
+          </span>
+          <span class="pantry__stats-ir">
+            <span>{{ 'pantry.caducidades' | t }}</span>
+            <app-icon name="chevron_right" [size]="20" [label]="null" />
+          </span>
+        </button>
 
         <!-- La busqueda se fue arriba de la tabla (regla E, ## 12ad); aqui queda el filtro de categoria. -->
         <div class="pantry__filters">
@@ -455,6 +418,50 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
           }
         </div>
       </ng-container>
+
+      @if (activeTab() === 'manage') {
+        <div class="pantry__gestion" data-test="pantry-gestion">
+          <button
+            type="button"
+            class="gestion__enlace"
+            (click)="abrirGestor('categories')"
+            data-test="pantry-abrir-categorias"
+          >
+            <app-icon name="sell" [size]="24" [label]="null" />
+            <span class="gestion__texto">
+              <span class="gestion__nombre">{{ 'pantry.gestor_categorias' | t }}</span>
+              <span class="gestion__ayuda">{{ 'pantry.gestion_categorias_pista' | t }}</span>
+            </span>
+            <app-icon name="chevron_right" [size]="20" [label]="null" />
+          </button>
+          <button
+            type="button"
+            class="gestion__enlace"
+            (click)="abrirGestor('products')"
+            data-test="pantry-abrir-productos"
+          >
+            <app-icon name="inventory_2" [size]="24" [label]="null" />
+            <span class="gestion__texto">
+              <span class="gestion__nombre">{{ 'pantry.gestor_productos' | t }}</span>
+              <span class="gestion__ayuda">{{ 'pantry.gestion_productos_pista' | t }}</span>
+            </span>
+            <app-icon name="chevron_right" [size]="20" [label]="null" />
+          </button>
+          <button
+            type="button"
+            class="gestion__enlace"
+            (click)="abrirGestor('catalogo')"
+            data-test="pantry-abrir-catalogo"
+          >
+            <app-icon name="storefront" [size]="24" [label]="null" />
+            <span class="gestion__texto">
+              <span class="gestion__nombre">{{ 'pantry.catalogo_titulo' | t }}</span>
+              <span class="gestion__ayuda">{{ 'pantry.gestion_catalogo_pista' | t }}</span>
+            </span>
+            <app-icon name="chevron_right" [size]="20" [label]="null" />
+          </button>
+        </div>
+      }
 
       <!-- ═══════════════ UTENSILS TAB ═══════════════ -->
       <ng-container *ngIf="activeTab() === 'utensils'">
@@ -806,6 +813,8 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
       /* Tabs */
       .pantry__tabs {
         display: flex;
+        overflow-x: auto;
+        scrollbar-width: none;
         gap: var(--space-2);
         border-bottom: 1px solid var(--border-default);
         margin-bottom: var(--space-5);
@@ -844,37 +853,47 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
         color: var(--primary-dark);
       }
 
-      /* Stats: una franja profesional, no tres tarjetas sueltas (## 12aa). Una sola superficie con tres celdas
-       separadas por un hilo, y la cifra en tabular-nums para que el numero no baile al refrescar. */
+      /* Las cifras son la puerta a caducidades: una sola franja pulsable, siempre en una fila. */
       .pantry__stats {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        margin-bottom: var(--space-5);
+        grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+        align-items: center;
+        width: 100%;
+        margin-bottom: var(--space-4);
+        padding: var(--space-3) var(--space-4);
+        font: inherit;
+        text-align: left;
+        color: var(--text-primary);
         background: var(--bg-secondary);
         border: 1px solid var(--border-default);
         border-radius: var(--radius-xl);
-        overflow: hidden;
+        cursor: pointer;
+        transition: var(--transition-fast);
       }
-      .stat-card {
-        display: flex;
+      .pantry__stats:hover {
+        border-color: var(--border-strong);
+      }
+      .pantry__stats:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      .pantry__stats-ir {
+        display: inline-flex;
         align-items: center;
-        gap: var(--space-3);
-        min-width: 0;
-        padding: var(--space-4);
+        gap: var(--space-1);
+        font-size: var(--text-sm);
+        font-weight: var(--font-medium);
         color: var(--text-secondary);
       }
-      .stat-card + .stat-card {
-        border-left: 1px solid var(--border-default);
+      .stat-card {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        column-gap: var(--space-2);
+        min-width: 0;
       }
       .stat-card__icon {
-        display: grid;
-        place-items: center;
-        flex: none;
-      }
-      .stat-card__content {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
+        color: var(--text-secondary);
       }
       .stat-card__value {
         font-size: var(--text-xl);
@@ -882,20 +901,9 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
         font-variant-numeric: tabular-nums;
       }
       .stat-card__label {
+        grid-column: 1 / -1;
         font-size: var(--text-xs);
         color: var(--text-secondary);
-      }
-      @media (max-width: 600px) {
-        .pantry__header-acciones {
-          width: 100%;
-        }
-        .pantry__stats {
-          grid-template-columns: 1fr;
-        }
-        .stat-card + .stat-card {
-          border-left: none;
-          border-top: 1px solid var(--border-default);
-        }
       }
       .stat-card--warning .stat-card__value {
         color: var(--warning);
@@ -926,55 +934,49 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
         flex: 0 1 280px;
         min-width: 200px;
       }
-      /* La entrada al catalogo vive dentro de la pantalla del inventario y antes era una fila de botones sueltos:
-       ahora es una franja con su superficie, su titulo a la izquierda y sus acciones a la derecha, alineada con
-       el resto de bloques de la pagina. */
       .pantry__gestion {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3) var(--space-4);
-        margin-bottom: var(--space-5);
-        padding: var(--space-4);
+        display: grid;
+        overflow: hidden;
         background: var(--bg-secondary);
         border: 1px solid var(--border-default);
         border-radius: var(--radius-xl);
       }
-      .gestion__titulo {
-        font-family: var(--font-display);
-        font-size: var(--text-base);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-        line-height: var(--leading-snug);
-      }
-      .gestion__acciones {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-      }
       .gestion__enlace {
-        display: inline-flex;
+        display: flex;
         align-items: center;
-        gap: var(--space-2);
-        padding: var(--space-2) var(--space-4);
+        gap: var(--space-3);
+        min-height: 64px;
+        padding: var(--space-3) var(--space-4);
         font: inherit;
-        font-size: var(--text-sm);
-        font-weight: var(--font-medium);
-        color: var(--text-primary);
-        background: var(--bg-tertiary);
-        border: 1px solid var(--border-default);
-        border-radius: var(--radius-full);
+        text-align: left;
+        color: var(--text-secondary);
+        background: none;
+        border: 0;
         cursor: pointer;
         transition: var(--transition-fast);
       }
+      .gestion__enlace + .gestion__enlace {
+        border-top: 1px solid var(--border-default);
+      }
+      .gestion__texto {
+        display: grid;
+        flex: 1;
+        gap: 2px;
+        min-width: 0;
+      }
+      .gestion__nombre {
+        font-weight: var(--font-medium);
+        color: var(--text-primary);
+      }
+      .gestion__ayuda {
+        font-size: var(--text-sm);
+      }
       .gestion__enlace:hover {
-        border-color: var(--border-strong);
-        background: var(--primary-subtle);
+        background: var(--bg-tertiary);
       }
       .gestion__enlace:focus-visible {
         outline: 2px solid var(--primary);
-        outline-offset: 2px;
+        outline-offset: -2px;
       }
 
       /* La tabla del inventario (## 12ab): las piezas de siempre siguen vivas dentro de las celdas. */
@@ -1420,6 +1422,36 @@ const PANTRY_TABS = ['ingredients', 'utensils'] as const;
       @media (max-width: 480px) {
         .form-row {
           grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 600px) {
+        .pantry__header-acciones {
+          width: 100%;
+        }
+        .pantry__stats-ir > span {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        .pantry__filtro-cat {
+          flex: 1 1 100%;
+        }
+        .suggestions {
+          padding: var(--space-2) var(--space-3);
+          margin-bottom: var(--space-4);
+        }
+        .pantry__tabs .tab {
+          flex: 1 1 auto;
+          justify-content: center;
+          white-space: nowrap;
+          padding-inline: var(--space-2);
+        }
+      }
+      @media (max-width: 360px) {
+        .pantry__tabs .tab__count {
+          display: none;
         }
       }
     `

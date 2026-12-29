@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 import { shoppingNewListAction } from './helpers/shopping-ui';
 
@@ -14,7 +15,7 @@ async function createList(page: Page, name: string): Promise<void> {
   await page.locator('[data-test="list-name"]').fill(name);
   await page.locator('[data-test="create-submit"]').click();
   await expect(page).toHaveURL(/\/shopping\/[\w-]+$/);
-  await page.locator('[data-test="back"]').click();
+  await backControl(page).click();
   await expect(trayRow(page, name)).toBeVisible();
 }
 
@@ -68,7 +69,7 @@ test('el editor de renombre tiene nombre accesible y guarda al salir del campo',
   await expectNoHorizontalOverflowAcrossBreakpoints(page);
 
   await input.fill('Cesta guardada al salir');
-  await page.getByRole('heading', { name: 'Lista de la compra' }).click();
+  await page.locator('.tray').click({ position: { x: 150, y: 2 } });
   await expect(trayRow(page, 'Cesta guardada al salir')).toBeVisible();
   await page.reload();
   await expect(trayRow(page, 'Cesta guardada al salir')).toBeVisible();
@@ -120,7 +121,7 @@ test('un conflicto conserva el título, avisa una vez y permite reintentar', asy
   await page.unroute(endpoint);
   await trayRow(page, 'Nombre conservado').getByRole('button', { name: 'Renombrar' }).click();
   await input.fill('Nombre reintentado');
-  await page.getByRole('heading', { name: 'Lista de la compra' }).click();
+  await page.locator('.tray').click({ position: { x: 150, y: 2 } });
   await expect(trayRow(page, 'Nombre reintentado')).toBeVisible();
   await page.reload();
   await expect(trayRow(page, 'Nombre reintentado')).toBeVisible();

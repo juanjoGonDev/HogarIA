@@ -465,7 +465,7 @@ type Columna = 'caduca' | 'nombre' | 'dura';
         border: 1px solid var(--border-default);
         border-radius: var(--radius-lg, 12px);
         overflow-x: auto;
-        background: var(--bg-primary);
+        background: var(--bg-secondary);
       }
 
       .cad-tabla__head,
@@ -569,8 +569,32 @@ type Columna = 'caduca' | 'nombre' | 'dura';
       }
 
       @media (max-width: 640px) {
-        .cad-barra {
-          grid-template-columns: minmax(70px, 110px) 1fr 60px;
+        .cad__grafica,
+        .cad-tabla__head > span,
+        .cad-tabla__celda:has(.cad-tabla__ritmo--vacio) {
+          display: none;
+        }
+        .cad-tabla__head {
+          display: flex;
+          gap: var(--space-4);
+          min-width: 0;
+          padding-block: 0;
+        }
+        .cad-tabla__orden {
+          min-height: 44px;
+        }
+        .cad-tabla__fila {
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: var(--space-1) var(--space-3);
+          min-width: 0;
+          padding: var(--space-3);
+        }
+        .cad-tabla__celda:nth-child(even) {
+          justify-items: end;
+          text-align: right;
+        }
+        .cad-tabla__celda:nth-child(3) {
+          justify-items: start;
         }
       }
     `

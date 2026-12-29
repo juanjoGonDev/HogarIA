@@ -89,12 +89,12 @@ const VACIO: FormularioArticulo = {
       </a>
 
       @if (articulo(); as art) {
-        <header class="editar__cabecera">
+        <header class="editar__cabecera" data-form-card>
           <h1 class="editar__titulo app-bar-title">{{ 'pantry.item_editar' | t }}</h1>
           <p class="editar__nombre">{{ art.name | catalog }}</p>
         </header>
 
-        <form class="editar__cuerpo" (ngSubmit)="guardar()">
+        <form class="editar__cuerpo" data-form-card (ngSubmit)="guardar()">
           <app-input
             id="item-nombre"
             name="item-nombre"
@@ -226,7 +226,7 @@ const VACIO: FormularioArticulo = {
             <p class="editar__error" role="alert" data-test="editar-error">{{ error }}</p>
           }
 
-          <div class="editar__acciones">
+          <div class="editar__acciones" data-form-bar>
             <app-button
               variant="ghost"
               type="button"
@@ -324,11 +324,10 @@ const VACIO: FormularioArticulo = {
         min-width: 0;
       }
       .editar__etiqueta {
-        font-size: var(--text-xs);
-        font-weight: var(--font-semibold);
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        font-size: var(--text-sm);
+        font-weight: var(--font-medium);
+        line-height: var(--leading-normal);
+        color: var(--text-primary);
       }
       .editar__ayuda {
         margin: 0;
@@ -380,13 +379,6 @@ const VACIO: FormularioArticulo = {
         font-size: var(--text-sm);
         color: var(--error);
       }
-      .editar__acciones {
-        display: flex;
-        justify-content: flex-end;
-        gap: var(--space-3);
-        padding-top: var(--space-2);
-        border-top: 1px solid var(--border-default);
-      }
       .editar__vacio {
         display: flex;
         flex-direction: column;
@@ -421,16 +413,14 @@ const VACIO: FormularioArticulo = {
           padding: var(--space-4);
         }
         .editar__fila {
-          grid-template-columns: 1fr;
+          grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+          gap: var(--space-4) var(--space-3);
         }
-        .editar__alias-nuevo {
-          flex-direction: column;
+        .editar__nombre {
+          display: none;
         }
-        .editar__acciones {
-          flex-direction: column-reverse;
-        }
-        .editar__acciones app-button {
-          width: 100%;
+        .editar__anadir {
+          min-height: 44px;
         }
       }
     `

@@ -106,7 +106,7 @@ async function collectDocumentOverflow(
   return `${route} ${viewport.width}×${viewport.height} overflow: ${dimensions.scroll}px > ${dimensions.client}px`;
 }
 
-test('las tarjetas estadísticas conservan geometría de contenido en Dashboard y Despensa', async ({
+test('las tarjetas estadísticas comparten tipografía en Dashboard y Despensa', async ({
   page
 }, testInfo) => {
   await registerAndGoto(page, '/dashboard', 'Stats card geometry');
@@ -165,7 +165,10 @@ test('las tarjetas estadísticas conservan geometría de contenido en Dashboard 
       }))
     ];
     return allCards.flatMap(({ route, card, cardIndex }) =>
-      STAT_CARD_METRICS.flatMap((metric) =>
+      // La franja de Despensa es un solo control: comparte tipografia, no el relleno de cada tarjeta.
+      STAT_CARD_METRICS.filter(
+        (metric) => route === 'Dashboard' || /^(value|label|alignItems)/u.test(metric)
+      ).flatMap((metric) =>
         metricMatches(dashboardBaseline[metric], card[metric])
           ? []
           : [

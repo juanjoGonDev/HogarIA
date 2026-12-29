@@ -8,7 +8,16 @@ async function ensureMobileSidebarOpen(page: Page): Promise<void> {
   if (test.info().project.name !== 'mobile-chrome') return;
   const sidebar = page.locator('.sidebar');
   if (!(await sidebar.evaluate((element) => element.classList.contains('sidebar--open')))) {
-    await page.locator('.header__menu').click();
+    const session = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: x === undefined ? [] : [{ x, y: 320, id: 1, force: 1 }]
+      });
+    await touch('touchStart', 3);
+    await touch('touchMove', 100);
+    await touch('touchMove', 175);
+    await touch('touchEnd');
   }
   await expect(sidebar).toHaveClass(/sidebar--open/);
 }
@@ -50,6 +59,7 @@ test('grouping and display ordering do not rewrite shopping items', async ({ pag
   await categorySaved;
   await expect(page.locator('.detail__group-title')).toHaveText(['Congelados', 'Otros']);
 
+  await page.locator('[data-test="shopping-view-open"]').click();
   const frozen = page.getByRole('checkbox', { name: 'Dejar congelados al final' });
   await frozen.click();
   await expect(frozen).toHaveAttribute('aria-checked', 'true');
@@ -80,6 +90,7 @@ test('grouping and display ordering do not rewrite shopping items', async ({ pag
   await page.reload();
   await expect(page.locator('.detail__group-title')).toHaveText(['Congelados', 'Otros']);
   await expect(names).toHaveText(['Aceite', 'Arroz', 'Patatas']);
+  await page.locator('[data-test="shopping-view-open"]').click();
   const sortPicker = page.locator('[data-test="shopping-display-options"] .picker__trigger');
   await sortPicker.focus();
   await sortPicker.press('ArrowDown');
@@ -99,6 +110,7 @@ test('grouping and display ordering do not rewrite shopping items', async ({ pag
   await expect(names).toHaveText(['Aceite', 'Arroz', 'Patatas']);
   await expect(names).toHaveText(['Aceite', 'Arroz', 'Patatas']);
 
+  await page.locator('app-modal .modal__close').click();
   const patatas = page.locator('[data-test="item-row"]', {
     has: page.locator('.detail__name', { hasText: 'Patatas' })
   });

@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 import { shoppingNewListAction } from './helpers/shopping-ui';
 
@@ -15,7 +16,7 @@ async function createList(page: Page, name: string, store: string): Promise<void
   await page.locator('input[name="listStore"]').fill(store);
   await page.locator('[data-test="create-submit"]').click();
   await expect(page).toHaveURL(/\/shopping\/[\w-]+$/);
-  await page.locator('[data-test="back"]').click();
+  await backControl(page).click();
   await expect(trayRow(page, name)).toBeVisible();
 }
 

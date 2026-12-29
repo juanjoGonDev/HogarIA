@@ -135,7 +135,7 @@ function isRecipeDetailLevel(value: string | null): value is DetailLevel {
             </h1>
             <span class="recipes__count">{{ recetasLabel() }}</span>
           </div>
-          <div class="recipes__actions">
+          <div class="recipes__actions" data-fill>
             <app-button
               *ngIf="collection() === 'book'"
               variant="outline"
