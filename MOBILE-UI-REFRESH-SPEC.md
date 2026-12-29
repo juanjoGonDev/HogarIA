@@ -54,7 +54,8 @@ Evidencia: `run-isolated-playwright.mjs` en `chromium` y `mobile-chrome` (calend
 
 ### Tanda 3 · Recetas, inventario y compra
 
-- [x] Inventario separa existencias y gestión, con las cifras en una fila.
+- [x] Inventario separa existencias y gestión, con las cifras en una fila. Es un solo control hacia
+      Caducidades: comparte tipografía con las tarjetas de Inicio, no su relleno.
 - [x] Caducidades muestra una lista, sin gráfico y tabla duplicados.
 - [x] La ficha de artículo agrupa los datos y lleva la imagen a su pestaña.
 - [x] Los formularios de inventario y recetas comparten barra de acciones fija.

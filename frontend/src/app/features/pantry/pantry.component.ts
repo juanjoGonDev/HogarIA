@@ -813,6 +813,8 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
       /* Tabs */
       .pantry__tabs {
         display: flex;
+        overflow-x: auto;
+        scrollbar-width: none;
         gap: var(--space-2);
         border-bottom: 1px solid var(--border-default);
         margin-bottom: var(--space-5);
@@ -1445,6 +1447,11 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
           justify-content: center;
           white-space: nowrap;
           padding-inline: var(--space-2);
+        }
+      }
+      @media (max-width: 360px) {
+        .pantry__tabs .tab__count {
+          display: none;
         }
       }
     `
