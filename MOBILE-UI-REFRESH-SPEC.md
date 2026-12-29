@@ -54,11 +54,14 @@ Evidencia: `run-isolated-playwright.mjs` en `chromium` y `mobile-chrome` (calend
 
 ### Tanda 3 · Recetas, inventario y compra
 
-- [ ] Inventario separa existencias y gestión, con las cifras en una fila.
-- [ ] Caducidades muestra una lista, sin gráfico y tabla duplicados.
-- [ ] La ficha de artículo agrupa los datos y lleva la imagen a su pestaña.
-- [ ] Los formularios de inventario y recetas comparten barra de acciones fija.
-- [ ] La lista de la compra lleva orden y agrupación a una hoja.
+- [x] Inventario separa existencias y gestión, con las cifras en una fila.
+- [x] Caducidades muestra una lista, sin gráfico y tabla duplicados.
+- [x] La ficha de artículo agrupa los datos y lleva la imagen a su pestaña.
+- [x] Los formularios de inventario y recetas comparten barra de acciones fija.
+- [x] La lista de la compra lleva orden y agrupación a una hoja.
+
+Evidencia: E2E aislada de inventario, recetas y compra en `chromium` y `mobile-chrome`; `ng lint`,
+`check-ui`, `ngc` y `typecheck:e2e` sin incidencias; capturas de `ui-mobile-audit` a 390 y 1440 px.
 
 ### Tanda 4 · Tickets, cuenta, ajustes y acceso
 

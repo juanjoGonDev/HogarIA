@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Page, expect } from '@playwright/test';
 import type { TestInfo } from '@playwright/test';
 import { test } from './fixtures';
+import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 
 /**
@@ -164,7 +165,7 @@ test.describe('la lista sugerida por la actividad (## 12al)', () => {
     await expect(
       page.locator('[data-test="item-row"]').filter({ hasText: 'Detergente QA' })
     ).toBeVisible();
-    await page.locator('[data-test="back"]').click();
+    await backControl(page).click();
     await expect(page).toHaveURL(/\/shopping$/);
 
     // Dias despues hay registros nuevos: el boton del modal ofrece ACTUALIZAR, y lo comprado

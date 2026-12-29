@@ -28,7 +28,7 @@ import { seriesPorTienda, type SerieTienda } from './precio-chart.util';
 import { PriceChartComponent } from './price-chart.component';
 import { PantryProductImageEditorComponent } from './pantry-product-image-editor.component';
 
-type ItemTab = 'detalles' | 'precios';
+type ItemTab = 'detalles' | 'precios' | 'imagen';
 
 /**
  * La ficha del articulo de inventario (HOGARIA-SPEC ## 12ai).
@@ -127,6 +127,17 @@ type ItemTab = 'detalles' | 'precios';
               <span class="item__tab-n">{{ precios().length }}</span>
             }
           </button>
+          <button
+            type="button"
+            class="item__tab"
+            role="tab"
+            [class.item__tab--on]="tab() === 'imagen'"
+            [attr.aria-selected]="tab() === 'imagen'"
+            data-test="item-tab-imagen"
+            (click)="tab.set('imagen')"
+          >
+            {{ 'pantry.item_tab_imagen' | t }}
+          </button>
         </nav>
 
         @if (tab() === 'detalles') {
@@ -194,11 +205,6 @@ type ItemTab = 'detalles' | 'precios';
               </div>
             </dl>
 
-            <app-pantry-product-image-editor
-              [producto]="art"
-              (imageChange)="actualizarImagen($event)"
-            />
-
             @if (art.notes) {
               <div class="item__nota">
                 <span class="item__rasgo-etq">{{ 'pantry.notas_producto' | t }}</span>
@@ -214,6 +220,11 @@ type ItemTab = 'detalles' | 'precios';
               }}</span>
             </p>
           </section>
+        } @else if (tab() === 'imagen') {
+          <app-pantry-product-image-editor
+            [producto]="art"
+            (imageChange)="actualizarImagen($event)"
+          />
         } @else {
           <section class="item__precios" data-test="item-precios">
             @if (preciosCargando()) {
@@ -456,16 +467,30 @@ type ItemTab = 'detalles' | 'precios';
         gap: var(--space-4);
       }
       .item__rasgos {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: var(--space-3);
         margin: 0;
-      }
-      .item__rasgo {
+        padding: 0 var(--space-4);
         background: var(--bg-secondary);
         border: 1px solid var(--border-default);
         border-radius: var(--radius-lg);
-        padding: var(--space-3) var(--space-4);
+      }
+      .item__rasgo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-4);
+        min-height: 48px;
+        padding-block: var(--space-2);
+      }
+      .item__rasgo + .item__rasgo {
+        border-top: 1px solid var(--border-default);
+      }
+      .item__rasgo > .item__rasgo-etq {
+        flex: none;
+        font-size: var(--text-sm);
+        font-weight: var(--font-normal);
+        color: var(--text-secondary);
+        text-transform: none;
+        letter-spacing: 0;
       }
       .item__rasgo-etq {
         font-size: var(--text-xs);
@@ -475,7 +500,9 @@ type ItemTab = 'detalles' | 'precios';
         letter-spacing: 0.04em;
       }
       .item__rasgo-val {
-        margin: var(--space-1) 0 0;
+        justify-content: flex-end;
+        margin: 0;
+        text-align: right;
         font-size: var(--text-sm);
         color: var(--text-primary);
         display: flex;

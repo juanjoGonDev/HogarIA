@@ -17,7 +17,9 @@ async function tokenOf(page: Page): Promise<string> {
 }
 
 test.describe('imágenes de producto', () => {
-  test('busca candidatos en segundo plano, conserva atribución, selecciona y permite subir una foto propia', async ({ page }, testInfo) => {
+  test('busca candidatos en segundo plano, conserva atribución, selecciona y permite subir una foto propia', async ({
+    page
+  }, testInfo) => {
     await registerAndGoto(page, '/pantry', 'producto-fotos');
     const token = await tokenOf(page);
     const created = await page.request.post('/api/pantry/ingredients', {
@@ -34,26 +36,36 @@ test.describe('imágenes de producto', () => {
     const { data } = await created.json();
 
     await page.goto(`/pantry/inventario/${data.id}`);
+    await page.locator('[data-test="item-tab-imagen"]').click();
     const imageSection = page.locator('[data-test="item-imagen"]');
-    await expect(imageSection.locator('.item__imagen-candidato')).toHaveCount(10, { timeout: 15_000 });
+    await expect(imageSection.locator('.item__imagen-candidato')).toHaveCount(10, {
+      timeout: 15_000
+    });
     await expect(imageSection.getByText('HogarIA test fixture').first()).toBeVisible();
     await expect
-      .poll(() => imageSection.locator('.item__imagen-candidato img').first().evaluate((image) => (image as HTMLImageElement).naturalWidth))
+      .poll(() =>
+        imageSection
+          .locator('.item__imagen-candidato img')
+          .first()
+          .evaluate((image) => (image as HTMLImageElement).naturalWidth)
+      )
       .toBe(80);
-    const actionGeometry = await imageSection.locator('app-button > button').evaluateAll((buttons) =>
-      buttons.map((button) => {
-        const style = getComputedStyle(button);
-        const rect = button.getBoundingClientRect();
-        return {
-          height: rect.height,
-          padding: style.padding,
-          fontSize: style.fontSize,
-          lineHeight: style.lineHeight,
-          borderRadius: style.borderRadius,
-          whiteSpace: style.whiteSpace
-        };
-      })
-    );
+    const actionGeometry = await imageSection
+      .locator('app-button > button')
+      .evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const style = getComputedStyle(button);
+          const rect = button.getBoundingClientRect();
+          return {
+            height: rect.height,
+            padding: style.padding,
+            fontSize: style.fontSize,
+            lineHeight: style.lineHeight,
+            borderRadius: style.borderRadius,
+            whiteSpace: style.whiteSpace
+          };
+        })
+      );
     expect(actionGeometry.length).toBe(12);
     expect(new Set(actionGeometry.map((geometry) => JSON.stringify(geometry))).size).toBe(1);
     expect(actionGeometry[0]).toMatchObject({ height: 44, whiteSpace: 'nowrap' });
@@ -62,7 +74,10 @@ test.describe('imágenes de producto', () => {
     mkdirSync(screenshotDirectory, { recursive: true });
     await imageSection.evaluate((section) => {
       const topOffset = window.innerWidth < 768 ? 72 : 0;
-      window.scrollTo(0, Math.max(0, window.scrollY + section.getBoundingClientRect().top - topOffset));
+      window.scrollTo(
+        0,
+        Math.max(0, window.scrollY + section.getBoundingClientRect().top - topOffset)
+      );
     });
     await page.screenshot({
       path: resolve(screenshotDirectory, `${testInfo.project.name}.png`),
@@ -79,6 +94,7 @@ test.describe('imágenes de producto', () => {
       /\/api\/recipe-images\/[a-f0-9]{24}$/
     );
     await page.reload();
+    await page.locator('[data-test="item-tab-imagen"]').click();
     await expect(page.locator('[data-test="item-imagen"] .item__imagen-actual')).toHaveAttribute(
       'src',
       /\/api\/recipe-images\/[a-f0-9]{24}$/

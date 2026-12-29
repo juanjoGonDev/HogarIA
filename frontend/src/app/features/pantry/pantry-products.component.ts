@@ -269,7 +269,7 @@ type FilaProducto = PantryProduct & { listLines: number };
           </app-data-table>
         }
       } @else {
-        <section class="ficha" data-test="gestor-productos-ficha">
+        <section class="ficha" data-form-card data-test="gestor-productos-ficha">
           <div class="ficha__cabecera">
             <h2 class="ficha__titulo">
               {{ (esNueva ? 'pantry.nuevo_producto' : 'pantry.ficha_producto') | t }}
@@ -384,7 +384,8 @@ type FilaProducto = PantryProduct & { listLines: number };
                 'pantry.observaciones_precio' | t: { n: ficha.impact.priceObservations }
               }}</span>
               <span *ngIf="ficha.inPantry">{{
-                'pantry.en_despensa_cantidad' | t: { cantidad: ficha.quantity + ' ' + ficha.unit }
+                'pantry.en_despensa_cantidad'
+                  | t: { cantidad: ficha.quantity + ' ' + (ficha.unit | unit) }
               }}</span>
             </p>
           }
@@ -393,7 +394,26 @@ type FilaProducto = PantryProduct & { listLines: number };
             <p class="ficha__error" role="alert" data-test="gestor-productos-error">{{ error }}</p>
           }
 
-          <div class="ficha__acciones">
+          @if (!esNueva) {
+            <button
+              type="button"
+              class="boton boton--peligro"
+              [disabled]="ficha.inPantry"
+              (click)="borrar(ficha)"
+              data-test="gestor-productos-eliminar"
+            >
+              {{ 'pantry.eliminar_producto' | t }}
+            </button>
+          }
+          <div class="ficha__acciones" data-form-bar>
+            <button
+              type="button"
+              class="boton"
+              (click)="volver()"
+              data-test="gestor-productos-cancelar"
+            >
+              {{ 'common.cancel' | t }}
+            </button>
             <button
               type="button"
               class="boton boton--primario"
@@ -402,25 +422,6 @@ type FilaProducto = PantryProduct & { listLines: number };
               data-test="gestor-productos-guardar"
             >
               {{ (esNueva ? 'pantry.registrar_producto' : 'pantry.guardar_producto') | t }}
-            </button>
-            @if (!esNueva) {
-              <button
-                type="button"
-                class="boton boton--peligro"
-                [disabled]="ficha.inPantry"
-                (click)="borrar(ficha)"
-                data-test="gestor-productos-eliminar"
-              >
-                {{ 'pantry.eliminar_producto' | t }}
-              </button>
-            }
-            <button
-              type="button"
-              class="boton"
-              (click)="volver()"
-              data-test="gestor-productos-cancelar"
-            >
-              {{ 'common.cancel' | t }}
             </button>
           </div>
         </section>
@@ -536,6 +537,32 @@ type FilaProducto = PantryProduct & { listLines: number };
         flex: 1 1 220px;
         min-width: 180px;
       }
+      @media (max-width: 719px) {
+        .gestor__toolbar {
+          padding: 0;
+          background: none;
+          border: 0;
+          border-radius: 0;
+        }
+        .gestor__vistas {
+          flex: 1 1 100%;
+          flex-wrap: nowrap;
+          min-width: 0;
+          padding: 0;
+          overflow-x: auto;
+          background: none;
+          border-radius: 0;
+          scrollbar-width: none;
+        }
+        .gestor__vistas > * {
+          flex: none;
+        }
+        .gestor__nueva {
+          justify-content: center;
+          width: 100%;
+          min-height: 44px;
+        }
+      }
       .gestor__nueva {
         display: inline-flex;
         align-items: center;
@@ -607,12 +634,14 @@ type FilaProducto = PantryProduct & { listLines: number };
         font-weight: var(--font-semibold);
         line-height: var(--leading-snug);
       }
+      .ficha > .boton {
+        align-self: flex-start;
+      }
       .ficha__etiqueta {
-        font-size: var(--text-xs);
-        font-weight: var(--font-semibold);
-        letter-spacing: var(--tracking-wide);
-        text-transform: uppercase;
-        color: var(--text-tertiary);
+        font-size: var(--text-sm);
+        font-weight: var(--font-medium);
+        line-height: var(--leading-normal);
+        color: var(--text-primary);
       }
       .ficha__campo {
         display: flex;
@@ -661,14 +690,6 @@ type FilaProducto = PantryProduct & { listLines: number };
         color: var(--error);
       }
 
-      .ficha__acciones {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--space-2) var(--space-3);
-        padding-top: var(--space-4);
-        border-top: 1px solid var(--border-default);
-      }
       .ficha__enlace {
         align-self: flex-start;
         padding: var(--space-1) 0;

@@ -22,11 +22,13 @@ test.describe('El gestor del inventario', () => {
   });
 
   test('la despensa abre el gestor por dos rutas, y cada una es una URL', async ({ page }) => {
+    await page.locator('[data-test="pantry-tab-gestion"]').click();
     await page.locator('[data-test="pantry-abrir-categorias"]').click();
     await expect(page).toHaveURL(/\/pantry\/categories$/);
     await expect(page.locator('[data-test="gestor-categorias-lista"]')).toBeVisible();
 
     await page.goBack();
+    await page.locator('[data-test="pantry-tab-gestion"]').click();
     await page.locator('[data-test="pantry-abrir-productos"]').click();
     await page.waitForURL(/\/pantry\/products$/);
     await expect(page.locator('[data-test="gestor-productos-lista"]')).toBeVisible();

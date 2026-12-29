@@ -1407,7 +1407,7 @@ type RecipeEditorTab =
           </aside>
         </div>
 
-        <footer class="recipe-editor__actions">
+        <footer class="recipe-editor__actions" data-form-bar>
           <app-button
             variant="outline"
             [fullWidth]="true"
@@ -2064,24 +2064,16 @@ type RecipeEditorTab =
         outline: 2px solid var(--primary);
         outline-offset: 2px;
       }
-      .recipe-editor__actions {
-        position: sticky;
-        z-index: 2;
-        bottom: 0;
-        display: flex;
-        justify-content: flex-end;
-        gap: var(--space-3);
-        margin-inline: calc(-1 * var(--container-padding));
-        padding: var(--space-3) var(--container-padding)
-          calc(var(--space-3) + env(safe-area-inset-bottom));
-        border-top: 1px solid var(--border-default);
-        background: var(--bg-primary);
-      }
       .editor-confirm-actions {
         display: flex;
         justify-content: flex-end;
         flex-wrap: wrap;
         gap: var(--space-2);
+      }
+      @media (max-width: 1023px) {
+        .recipe-editor__form {
+          padding-bottom: 0;
+        }
       }
       @media (max-width: 800px) {
         .recipe-editor__tabs {
@@ -2124,21 +2116,9 @@ type RecipeEditorTab =
         .editor-section {
           padding: var(--space-3);
         }
-        .editor-grid {
-          grid-template-columns: minmax(0, 1fr);
-        }
-        .editor-field--wide {
-          grid-column: auto;
-        }
         .editor-section__heading {
           align-items: flex-start;
           flex-direction: column;
-        }
-        .recipe-editor__actions {
-          justify-content: stretch;
-        }
-        .recipe-editor__actions app-button {
-          flex: 1 1 0;
         }
         .editor-video-result {
           grid-template-columns: 64px minmax(0, 1fr);

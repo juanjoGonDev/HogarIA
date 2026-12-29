@@ -50,6 +50,7 @@ import { LongPressDirective, SwipeRowDirective } from '../../shared/directives/s
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { CheckboxComponent } from '../../shared/components/ui/checkbox/checkbox.component';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
+import { ModalComponent } from '../../shared/components/ui/modal/modal.component';
 import { IconButtonComponent } from '../../shared/components/ui/icon-button/icon-button.component';
 import { PickerComponent, PickerOption } from '../../shared/components/ui/picker/picker.component';
 import { AvatarComponent } from '../../shared/components/ui/avatar/avatar.component';
@@ -133,6 +134,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
     CheckboxComponent,
     IconComponent,
     IconButtonComponent,
+    ModalComponent,
     PickerComponent,
     UnitPickerComponent,
     AvatarComponent,
@@ -353,6 +355,14 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         </button>
         <span class="detail__tabs-spacer"></span>
         <app-icon-button
+          icon="tune"
+          [label]="'shopping_list_detail.vista' | t"
+          size="sm"
+          variant="soft"
+          data-test="shopping-view-open"
+          (onClick)="viewOpen.set(true)"
+        />
+        <app-icon-button
           [icon]="selection().length > 0 ? 'close' : 'select_all'"
           [label]="
             selection().length > 0
@@ -377,28 +387,6 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
           }}
         </p>
       } @else {
-        <div class="detail__display-options" data-test="shopping-display-options">
-          <app-picker
-            class="detail__display-picker"
-            id="shopping-display-order"
-            [options]="displayOrderOptions()"
-            [value]="displayOrder()"
-            [label]="'shopping_list_detail.ordenar_por' | t"
-            (valueChange)="setDisplayOrder($event)"
-          />
-          <app-checkbox
-            data-test="shopping-group-category"
-            [checked]="groupByCategory()"
-            [label]="'shopping_list_detail.agrupar_por_categoria' | t"
-            (checkedChange)="groupByCategory.set($event)"
-          />
-          <app-checkbox
-            data-test="shopping-frozen-last"
-            [checked]="frozenLast()"
-            [label]="'shopping_list_detail.dejar_congelados_al_final' | t"
-            (checkedChange)="frozenLast.set($event)"
-          />
-        </div>
         <ul class="detail__groups">
           @for (group of groups(); track group.category) {
             <li class="detail__group">
@@ -539,6 +527,37 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
           }
         </ul>
       }
+
+      <app-modal
+        [isOpen]="viewOpen()"
+        [title]="'shopping_list_detail.vista' | t"
+        size="sm"
+        (onClose)="viewOpen.set(false)"
+      >
+        <div class="detail__display-options" data-test="shopping-display-options">
+          <app-picker
+            class="detail__display-picker"
+            id="shopping-display-order"
+            [floatingPanel]="true"
+            [options]="displayOrderOptions()"
+            [value]="displayOrder()"
+            [label]="'shopping_list_detail.ordenar_por' | t"
+            (valueChange)="setDisplayOrder($event)"
+          />
+          <app-checkbox
+            data-test="shopping-group-category"
+            [checked]="groupByCategory()"
+            [label]="'shopping_list_detail.agrupar_por_categoria' | t"
+            (checkedChange)="groupByCategory.set($event)"
+          />
+          <app-checkbox
+            data-test="shopping-frozen-last"
+            [checked]="frozenLast()"
+            [label]="'shopping_list_detail.dejar_congelados_al_final' | t"
+            (checkedChange)="frozenLast.set($event)"
+          />
+        </div>
+      </app-modal>
 
       <footer class="detail__bar">
         <div class="detail__totals">
@@ -1682,26 +1701,8 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
   styles: [
     `
       .detail__display-options {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--space-3);
-        padding: 0 0 var(--space-2);
-        border-bottom: 1px solid var(--border-default);
-      }
-      .detail__display-picker {
-        min-width: 190px;
-      }
-      @media (max-width: 600px) {
-        .detail__display-options {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr);
-          gap: var(--space-1) var(--space-3);
-        }
-        .detail__display-picker {
-          min-width: 0;
-          width: 100%;
-        }
+        display: grid;
+        gap: var(--space-2);
       }
       .detail__group-title {
         display: flex;
@@ -1836,7 +1837,8 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
          accessible. La pareja anterior dejaba el texto con display none en TODO anchor (## 12ag,
          el rojo viejo de CI en shopping-lists > vaciar el carro). */
       @media (max-width: 720px) {
-        .detail__ghost--text {
+        .detail__ghost--text,
+        .detail__tab app-icon {
           display: none;
         }
       }
@@ -2194,13 +2196,14 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
       .detail__row {
         position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        border-radius: var(--radius-lg);
       }
       /* El gesto ya ejecuto su accion: 250 ms de silencio para que el click
          residual del arrastre no abra la hoja de una linea recien borrada. */
       .detail__row.swipe-row--busy {
         pointer-events: none;
-        border-radius: var(--radius-lg);
-        overflow: hidden;
         background: var(--bg-tertiary);
       }
       .detail__rail {
@@ -2232,7 +2235,6 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         padding: var(--space-2) var(--space-3);
         min-height: 56px;
         background: var(--bg-secondary);
-        border-radius: var(--radius-lg);
         transform: translateX(var(--swipe-x, 0px));
         transition: transform var(--duration-200) var(--ease-out);
         touch-action: pan-y;
@@ -2303,6 +2305,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
       .detail__bar {
         position: sticky;
+        z-index: 2;
         bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
         display: flex;
         align-items: center;
@@ -2340,6 +2343,19 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         flex-wrap: wrap;
         gap: var(--space-2);
         max-width: 100%;
+      }
+      @media (max-width: 720px) {
+        .detail__bar {
+          gap: var(--space-1) var(--space-2);
+          padding: var(--space-2) var(--space-3);
+        }
+        .detail__bar-actions {
+          flex: 1 1 100%;
+          gap: var(--space-1);
+        }
+        .detail__bar-actions app-button {
+          margin-left: auto;
+        }
       }
       .detail__estimate {
         list-style: none;
@@ -2907,6 +2923,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
 
   readonly tab = signal<'todo' | 'checked'>('todo');
   readonly displayOrder = signal<'manual' | 'weight'>('manual');
+  readonly viewOpen = signal(false);
   readonly groupByCategory = signal(true);
   readonly frozenLast = signal(false);
   readonly selection = signal<string[]>([]);

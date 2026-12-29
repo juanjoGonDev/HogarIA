@@ -1078,6 +1078,51 @@ body:has(app-recipe-cooking-view:not([hidden])) app-ai-action-assistant-launcher
   bottom: calc(max(var(--space-5), env(safe-area-inset-bottom, 0px)) + 72px);
 }
 
+/* La barra de acciones de un formulario: cancelar y guardar siempre en el mismo sitio, pegada abajo en movil. */
+app-main-layout .main [data-form-bar] {
+  display: flex;
+  flex-flow: row nowrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border-default);
+
+  @media (max-width: 767px) {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    margin-inline: calc(-1 * var(--container-padding));
+    padding: var(--space-3) var(--container-padding)
+      calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-primary);
+
+    > * {
+      flex: 1 1 0;
+      justify-content: center;
+      width: auto;
+    }
+  }
+}
+
+/* En movil el formulario ocupa la pantalla, sin tarjeta alrededor. */
+@media (max-width: 767px) {
+  app-main-layout .main :is([data-form-bar], [data-fill]) > app-button {
+    flex: 1 1 0;
+
+    > button {
+      width: 100%;
+    }
+  }
+
+  app-main-layout .main [data-form-card] {
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 /*
  * En movil el titulo y el «volver» viven en la barra superior (`main-layout`). La pantalla conserva los suyos
  * para escritorio y lectores de pantalla: `app-bar-title` se oculta solo a la vista y `data-app-bar="back"` lo pulsa

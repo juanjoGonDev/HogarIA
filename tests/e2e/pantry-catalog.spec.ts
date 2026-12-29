@@ -23,6 +23,7 @@ test.describe('El catálogo del supermercado', () => {
   test('de la franja al catálogo: buscar, añadir, la fila pasa a «en casa», y el lote no duplica', async ({
     page
   }) => {
+    await page.locator('[data-test="pantry-tab-gestion"]').click();
     await page.locator('[data-test="pantry-abrir-catalogo"]').click();
     await expect(page).toHaveURL(/\/pantry\/catalogo/);
     await expect(page.locator('h1')).toContainText('Catálogo del supermercado');

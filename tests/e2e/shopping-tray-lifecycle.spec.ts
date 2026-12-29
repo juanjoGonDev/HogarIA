@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 import { shoppingNewListAction, skipOptionalShoppingLocationPrompt } from './helpers/shopping-ui';
 
@@ -16,7 +17,7 @@ async function createList(page: Page, name: string): Promise<string> {
   await expect(page).toHaveURL(/\/shopping\/[\w-]+$/);
   const listId = new URL(page.url()).pathname.split('/').filter(Boolean).pop();
   if (!listId) throw new Error('La ruta no contiene el id de la lista creada');
-  await page.locator('[data-test="back"]').click();
+  await backControl(page).click();
   await expect(trayRow(page, name)).toBeVisible();
   return listId;
 }
@@ -60,7 +61,7 @@ test.describe('Bandeja: ciclo de vida de una lista', () => {
     await page.locator('[data-test="edit-sheet"]').getByRole('button', { name: /Hecho/i }).click();
     await item.locator('[data-test="check"]').click();
     await skipOptionalShoppingLocationPrompt(page);
-    await page.locator('[data-test="back"]').click();
+    await backControl(page).click();
     await expect(trayRow(page, name)).toBeVisible();
     const finish = trayRow(page, name).locator(`[data-test="row-done-${listId}"] button`);
     await expect(finish).toHaveAccessibleName(/Terminar/i);
@@ -213,7 +214,7 @@ test.describe('Bandeja: ciclo de vida de una lista', () => {
       has: page.locator('.detail__name', { hasText: 'Cacao' })
     });
     await expect(targetItem).toBeVisible();
-    await page.locator('[data-test="back"]').click();
+    await backControl(page).click();
     await expect(target).toBeVisible();
 
     const listUrl = `**/api/shopping/lists/${listId}`;
@@ -258,7 +259,7 @@ test.describe('Bandeja: ciclo de vida de una lista', () => {
     await expect(target).toBeVisible();
     await target.getByRole('link', { name: `Abrir ${targetName}` }).click();
     await expect(targetItem).toBeVisible();
-    await page.locator('[data-test="back"]').click();
+    await backControl(page).click();
     await expect(target).toBeVisible();
 
     const failedDelete = page.waitForResponse(
@@ -282,7 +283,7 @@ test.describe('Bandeja: ciclo de vida de una lista', () => {
     expect(deleteRequests).toBe(1);
     await target.getByRole('link', { name: `Abrir ${targetName}` }).click();
     await expect(targetItem).toBeVisible();
-    await page.locator('[data-test="back"]').click();
+    await backControl(page).click();
     await expect(target).toBeVisible();
 
     const successfulDelete = page.waitForResponse(

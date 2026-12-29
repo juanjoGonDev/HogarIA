@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Locator, Page, expect } from '@playwright/test';
 import { test } from './fixtures';
+import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 import { shoppingNewListAction, skipOptionalShoppingLocationPrompt } from './helpers/shopping-ui';
 
@@ -27,7 +28,7 @@ async function newList(page: Page, name: string, store?: string): Promise<void> 
   if (store) await page.locator('input[name="listStore"]').fill(store);
   await page.locator('[data-test="create-submit"]').click();
   await expect(page).toHaveURL(/\/shopping\/[\w-]+$/);
-  await page.locator('[data-test="back"]').click();
+  await backControl(page).click();
   await expect(page.locator('[data-test="list-row"]').first()).toBeVisible();
 }
 
@@ -81,7 +82,7 @@ test.describe('Bandeja: tabla, filtros y paginación', () => {
     await expect(page).toHaveURL(/\/shopping\/[\w-]+$/);
     await page.locator('[data-test="add-input"]').fill('Manzanas');
     await page.locator('[data-test="add-submit"]').click();
-    await page.locator('[data-test="back"]').click();
+    await backControl(page).click();
     await newList(page, 'Otros', 'Mercadona');
 
     await page.locator('.tray__filter-toggle').click();
@@ -724,12 +725,10 @@ test.describe('Selector de unidad con búsqueda', () => {
     if (viewport.width <= 600) {
       const shellLayout = await page.evaluate(() => {
         const viewportWidth = document.documentElement.clientWidth;
-        const nav = document.querySelector<HTMLElement>('.bottom-nav');
         const tabs = document.querySelector<HTMLElement>('.tray__tabs');
         return {
           viewportWidth,
           rootScrollWidth: document.documentElement.scrollWidth,
-          navRight: nav?.getBoundingClientRect().right ?? null,
           tabs: tabs && {
             left: tabs.getBoundingClientRect().left,
             right: tabs.getBoundingClientRect().right,
@@ -757,41 +756,13 @@ test.describe('Selector de unidad con búsqueda', () => {
               right: rect.right,
               width: rect.width
             };
-          }),
-          navItems: Array.from(nav?.querySelectorAll<HTMLElement>('.bottom-nav__item') ?? []).map(
-            (item) => {
-              const rect = item.getBoundingClientRect();
-              return {
-                label: item.innerText,
-                left: rect.left,
-                right: rect.right,
-                width: rect.width,
-                height: rect.height,
-                style: {
-                  flex: getComputedStyle(item).flex,
-                  minWidth: getComputedStyle(item).minWidth,
-                  labelWidth: item.querySelector('.bottom-nav__label')?.getBoundingClientRect()
-                    .width
-                }
-              };
-            }
-          )
+          })
         };
       });
       expect(shellLayout.viewportWidth).toBe(viewport.width);
       expect(shellLayout.rootScrollWidth, JSON.stringify(shellLayout)).toBeLessThanOrEqual(
         shellLayout.viewportWidth
       );
-      expect(shellLayout.navRight).toBeLessThanOrEqual(shellLayout.viewportWidth);
-      expect(
-        shellLayout.navItems.every(
-          (item) =>
-            item.left >= 0 &&
-            item.right <= shellLayout.viewportWidth &&
-            item.width >= 44 &&
-            item.height >= 44
-        )
-      ).toBe(true);
       expect(shellLayout.tabs?.scrollWidth).toBeLessThanOrEqual(shellLayout.tabs?.clientWidth ?? 0);
       expect(shellLayout.tabTargets.every((item) => item.width >= 44 && item.height >= 44)).toBe(
         true

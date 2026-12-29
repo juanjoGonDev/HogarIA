@@ -91,7 +91,6 @@ test('las tres acciones del encabezado de inventario caben y reciben el toque', 
         });
       }
       const actionButtons = [
-        targetPage.locator('[data-test="pantry-caducidades"] button'),
         targetPage.locator('[data-test="pantry-anadir-catalogo"] button'),
         targetPage.getByRole('button', { name: '+ Agregar', exact: true })
       ];
@@ -102,7 +101,6 @@ test('las tres acciones del encabezado de inventario caben y reciben el toque', 
           '.pantry__header-acciones button'
         );
         const controls = [
-          document.querySelector<HTMLElement>('[data-test="pantry-caducidades"] button'),
           document.querySelector<HTMLElement>('[data-test="pantry-anadir-catalogo"] button'),
           headerButtons.item(headerButtons.length - 1)
         ];
@@ -170,7 +168,7 @@ test('las tres acciones del encabezado de inventario caben y reciben el toque', 
           `el documento no debe desbordar a ${viewport.width}x${viewport.height}`
         )
         .toBeLessThanOrEqual(visualViewport.left + visualViewport.width);
-      expect.soft(layout.actions).toHaveLength(3);
+      expect.soft(layout.actions).toHaveLength(2);
       for (const [index, action] of layout.actions.entries()) {
         expect.soft(action, `acción ${index} presente a ${viewport.width}px`).not.toBeNull();
         expect
@@ -245,7 +243,8 @@ test('las acciones conservan su destino y el alta respeta la pestaña', async ({
   await expect(utensilDialog).toBeVisible();
   await utensilDialog.locator('.modal__close').click();
 
-  await page.locator('[data-test="pantry-caducidades"] button').click({ timeout: 5000 });
+  await page.getByRole('button', { name: /Ingredientes/ }).click();
+  await page.locator('[data-test="pantry-caducidades"]').click({ timeout: 5000 });
   await expect(page).toHaveURL(/\/pantry\/caducidades/);
   await page.goto('/pantry');
   await page.locator('[data-test="pantry-anadir-catalogo"] button').click({ timeout: 5000 });

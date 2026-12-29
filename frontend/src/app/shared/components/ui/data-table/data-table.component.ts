@@ -1274,7 +1274,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       @media (max-width: 719px) {
         .tabla__barra-movil {
           display: block;
-          margin-bottom: var(--space-2);
+          padding: 0 var(--space-4) var(--space-2);
         }
         .tabla__lienzo {
           overflow: visible;

@@ -151,6 +151,7 @@ test('captura y mide todas las pantallas', async ({ page }, testInfo) => {
     ['recipe-new', '/recipes/new'],
     ['recipe-edit', `/recipes/${data.recipe.id}/edit`],
     ['pantry', '/pantry'],
+    ['pantry-manage', '/pantry?tab=manage'],
     ['expiry', '/pantry/caducidades'],
     ['item', `/pantry/inventario/${data.item.id}`],
     ['item-edit', `/pantry/inventario/${data.item.id}/editar`],

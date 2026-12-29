@@ -115,11 +115,9 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
               creating() ? ('common.cancel' | t) : ('shopping_lists.nueva_lista' | t)
             }}</span>
           </button>
+          <app-shopping-suggested (aplicada)="refresh()" />
         </div>
       </header>
-
-      <!-- ## 12al: la sugerencia de la casa, arriba del todo: se ve antes que el historial. -->
-      <app-shopping-suggested (aplicada)="refresh()" />
 
       @if (creating()) {
         <form class="tray__create" (ngSubmit)="create()">
@@ -594,6 +592,13 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         .tray__head-actions app-icon-button:first-child + app-icon-button {
           display: none;
         }
+        .tray__new,
+        .tray__head-actions app-shopping-suggested {
+          flex: 1 1 0;
+          min-width: 0;
+          min-height: 44px;
+          justify-content: center;
+        }
       }
       @media (min-width: 601px) {
         .tray__new {
@@ -949,34 +954,40 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         .tray__filter-toggle {
           min-height: 44px;
         }
-        .tray__row {
-          grid-template-columns: 1fr auto;
-          row-gap: var(--space-1);
-          padding: var(--space-3);
-        }
-        .tray__row--head {
+        .tray__subtitle,
+        .tray__row--head,
+        .tray__cell--when,
+        .tray__cell--store:has(.tray__dash),
+        .tray__name-tools app-icon-button + app-icon-button {
           display: none;
         }
+        .tray__head-actions {
+          width: 100%;
+          gap: var(--space-2);
+        }
+        .tray__row {
+          grid-template-areas:
+            'name name actions'
+            'store progress total';
+          grid-template-columns: auto minmax(0, 1fr) auto;
+          gap: 0 var(--space-3);
+          padding: var(--space-2) var(--space-3) var(--space-3);
+        }
         .tray__cell--name {
-          grid-column: 1 / -1;
+          grid-area: name;
         }
-        .tray__cell::before {
-          content: attr(data-label);
-          font-size: 10px;
-          text-transform: uppercase;
-          letter-spacing: 0.04em;
-          color: var(--text-tertiary);
-          margin-right: var(--space-1);
+        .tray__cell--store {
+          grid-area: store;
         }
-        .tray__cell--store,
-        .tray__cell--total,
-        .tray__cell--when {
-          justify-content: flex-start;
-          text-align: left;
+        .tray__cell--progress {
+          grid-area: progress;
+        }
+        .tray__cell--total {
+          grid-area: total;
         }
         .tray__cell--actions {
-          grid-row: 1;
-          grid-column: 2;
+          grid-area: actions;
+          gap: 0;
         }
         .tray__name-tools {
           opacity: 1;
