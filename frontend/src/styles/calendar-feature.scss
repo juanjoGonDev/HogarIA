@@ -1368,6 +1368,20 @@ app-calendar {
       padding: var(--space-3);
     }
 
+    .cal-top__right {
+      gap: 6px;
+    }
+
+    .cal-top .cal-btn {
+      padding-inline: var(--space-3);
+    }
+
+    .cal-top .cal-pill--add {
+      width: 44px;
+      padding-inline: 0;
+      justify-content: center;
+    }
+
     .cal-top__title {
       flex: 1 1 110px;
     }
