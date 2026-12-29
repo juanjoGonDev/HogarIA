@@ -798,7 +798,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
       @media (max-width: 480px) {
         .household__header-actions {
           display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
           width: 100%;
         }
       }
@@ -845,7 +845,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
 
       .household-tabs__tab[aria-selected='true'] {
         border-bottom-color: var(--primary);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
 
       .household-planning-tabs {
@@ -1043,7 +1043,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
       .no-household__icon {
         display: block;
         margin-bottom: var(--space-4);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
 
       .no-household__title {

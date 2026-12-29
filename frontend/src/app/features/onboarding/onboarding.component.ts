@@ -310,7 +310,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
       .onboarding__logo {
         display: block;
         margin-bottom: var(--space-2);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .onboarding__title {
         font-family: var(--font-display);
@@ -348,7 +348,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
       .onboarding__bar-fill {
         display: block;
         height: 100%;
-        background: var(--primary);
+        background: var(--primary-fill);
         border-radius: var(--radius-full);
         transition: width var(--duration-300) var(--ease-out);
       }
@@ -453,7 +453,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
       .onboarding__goal-icon {
         display: inline-flex;
         align-items: center;
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .onboarding__goal-label {
         font-size: var(--text-sm);
@@ -475,7 +475,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
           display: inline-flex;
           align-items: center;
           min-height: 44px;
-          color: var(--primary);
+          color: var(--primary-dark);
           text-decoration: none;
           &:hover {
             text-decoration: underline;

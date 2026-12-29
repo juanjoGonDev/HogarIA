@@ -114,7 +114,7 @@ test('un conflicto conserva el título, avisa una vez y permite reintentar', asy
   await expect(input).toHaveCount(0);
   await expect(trayRow(page, 'Nombre conservado')).toBeVisible();
   await capture(page, testInfo, 'shopping-tray-rename-conflict-baseline.png');
-  await expect(page.locator('.toast--warning')).toContainText('La lista cambio en otro aparato');
+  await expect(page.locator('.toast--warning')).toContainText('La lista cambió en otro aparato');
   await expect(page.locator('.toast--warning')).toHaveCount(1);
   await expect(page.locator('.toast--error')).toHaveCount(0);
 

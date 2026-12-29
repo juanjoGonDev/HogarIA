@@ -8,16 +8,17 @@
  */
 export const settingsEs = {
   'settings.themeDetected': 'Detectado: {theme}',
-  'settings.today': 'Hoy',
+  'settings.tab.appearance': 'Apariencia',
+  'settings.tab.alerts': 'Avisos',
   'settings.expiryDays': 'Avisar antes de caducidad (días)',
   'settings.expiryDaysHint': 'Incluye productos ya caducados. El valor inicial es 3 días.',
   'settings.expiryDaysError': 'Elige un número entero entre 1 y 30.',
-  'settings.lang.auto': 'Detectar automáticamente',
+  'settings.lang.auto': 'Automático',
   'settings.lang.en': 'English',
   'settings.lang.es': 'Español',
   'settings.language': 'Idioma',
   'settings.modules': 'Módulos',
-  'settings.modulesAllOn': 'Sin marcar: se enseñan todas las secciones que trae esta version.',
+  'settings.modulesAllOn': 'Sin marcar: se enseñan todas las secciones que trae esta versión.',
   'settings.modulesFailed': 'No se pudo guardar el cambio; se ha vuelto al estado anterior.',
   'settings.modulesHint':
     'Qué secciones de HogarIA tienes encendidas. Se aplican al momento, sin recargar.',
@@ -32,11 +33,12 @@ export const settingsEs = {
 
 export const settingsEn: Record<keyof typeof settingsEs, string> = {
   'settings.themeDetected': 'Detected: {theme}',
-  'settings.today': 'Today',
+  'settings.tab.appearance': 'Appearance',
+  'settings.tab.alerts': 'Alerts',
   'settings.expiryDays': 'Expiry warning window (days)',
   'settings.expiryDaysHint': 'Includes items that have already expired. The default is 3 days.',
   'settings.expiryDaysError': 'Choose a whole number from 1 to 30.',
-  'settings.lang.auto': 'Auto-detect',
+  'settings.lang.auto': 'Automatic',
   'settings.lang.en': 'English',
   'settings.lang.es': 'Spanish',
   'settings.language': 'Language',

@@ -45,7 +45,9 @@ async function captureTag(page: import('@playwright/test').Page, route: string):
     };
   });
   console.log(`TAG_GEOMETRY ${route} ${JSON.stringify(metrics)}`);
-  const expected = BASELINE_GEOMETRY[route];
+  const compact = (page.viewportSize()?.width ?? 0) <= 760;
+  const base = BASELINE_GEOMETRY[route];
+  const expected = compact ? { width: base.width - 8, height: 44 } : base;
   expect(Math.abs(metrics.tag.width - expected.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(metrics.tag.height - expected.height)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: screenshotPath(test.info().project.name, route) });
@@ -99,6 +101,7 @@ test.describe('accesibilidad de los chips de filtro', () => {
         const bounds = await filters.evaluate((element) => {
           const rect = element.getBoundingClientRect();
           return {
+            scrolls: getComputedStyle(element).overflowX === 'auto',
             clientWidth: element.clientWidth,
             scrollWidth: element.scrollWidth,
             left: rect.left,
@@ -110,6 +113,12 @@ test.describe('accesibilidad de los chips de filtro', () => {
           };
         });
 
+        if (bounds.scrolls) {
+          expect(bounds.right, `${route.path} filter rail at ${width}px`).toBeLessThanOrEqual(
+            width
+          );
+          continue;
+        }
         expect(bounds.scrollWidth, `${route.path} filter row at ${width}px`).toBeLessThanOrEqual(
           bounds.clientWidth + 1
         );

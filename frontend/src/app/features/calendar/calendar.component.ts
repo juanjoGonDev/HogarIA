@@ -302,7 +302,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
               data-test="layer-meals"
               (click)="showMeals.set(!showMeals())"
             >
-              <span class="cal-layer__dot" style="background: var(--primary)"></span>
+              <span class="cal-layer__dot" style="background: var(--primary-fill)"></span>
               {{ 'calendar.comidas' | t }}
             </button>
           }

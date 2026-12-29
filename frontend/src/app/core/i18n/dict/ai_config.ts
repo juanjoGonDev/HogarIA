@@ -34,8 +34,6 @@ export const aiConfigEs = {
   'ai_config.api_key': 'API Key',
   'ai_config.api_key_edit_helper':
     'Déjala vacía para conservar la clave guardada; escribe otra para cambiarla.',
-  'ai_config.conecta_tu_proveedor_de':
-    'Conecta tu proveedor de IA para que la app proponga recetas, menús y cestas a tu medida. Soporta cualquier API compatible con OpenAI.',
   'ai_config.configuracion_ia': 'Configuración IA',
   'ai_config.custom_openai_like': 'Custom (OpenAI-like)',
   'ai_config.editar': 'Editar',
@@ -131,6 +129,8 @@ export const aiConfigEs = {
   'ai_config.queue_error_worker_exception':
     'El worker del servidor falló inesperadamente. Copia el diagnóstico para consultar el detalle seguro.',
   'ai_config.queue_error_unknown': 'La solicitud falló.',
+  'ai_config.tab_providers': 'Proveedores',
+  'ai_config.tab_functions': 'Funciones',
   'ai_config.function_providers_title': 'Proveedor por función',
   'ai_config.function_providers_hint': 'Elige qué proveedor atiende cada parte de la app.',
   'ai_config.function_assistant': 'Asistente',
@@ -186,8 +186,6 @@ export const aiConfigEn: Record<keyof typeof aiConfigEs, string> = {
   'ai_config.api_key': 'API Key',
   'ai_config.api_key_edit_helper':
     'Leave it blank to keep the saved key; enter a new one to replace it.',
-  'ai_config.conecta_tu_proveedor_de':
-    'Connect your AI provider so the app can tailor recipes, menus and baskets to you. Any OpenAI-compatible API works.',
   'ai_config.configuracion_ia': 'AI Settings',
   'ai_config.custom_openai_like': 'Custom (OpenAI-like)',
   'ai_config.editar': 'Edit',
@@ -283,6 +281,8 @@ export const aiConfigEn: Record<keyof typeof aiConfigEs, string> = {
   'ai_config.queue_error_worker_exception':
     'The server worker failed unexpectedly. Copy diagnostics for the safe details.',
   'ai_config.queue_error_unknown': 'The request failed.',
+  'ai_config.tab_providers': 'Providers',
+  'ai_config.tab_functions': 'Functions',
   'ai_config.function_providers_title': 'Provider by function',
   'ai_config.function_providers_hint': 'Choose which provider handles each part of the app.',
   'ai_config.function_assistant': 'Assistant',

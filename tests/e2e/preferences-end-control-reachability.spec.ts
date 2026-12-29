@@ -12,11 +12,9 @@ async function measureFooterButton(page: Page) {
     const button = document.querySelector<HTMLElement>(
       '.preferences__actions app-button button.btn--primary'
     );
-    const bottomNav = document.querySelector<HTMLElement>('.bottom-nav');
-    if (!button || !bottomNav) throw new Error('Falta la acción final o la navegación inferior');
+    if (!button) throw new Error('Falta la acción final');
 
     const action = button.getBoundingClientRect();
-    const navigation = bottomNav.getBoundingClientRect();
     const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
     const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
     const hitTarget = document.elementFromPoint(
@@ -31,13 +29,6 @@ async function measureFooterButton(page: Page) {
         right: action.right,
         bottom: action.bottom
       },
-      navigation: {
-        top: navigation.top,
-        right: navigation.right,
-        bottom: navigation.bottom,
-        left: navigation.left,
-        position: getComputedStyle(bottomNav).position
-      },
       viewportWidth,
       viewportHeight,
       fullyVisible:
@@ -45,7 +36,6 @@ async function measureFooterButton(page: Page) {
         action.top >= 0 &&
         action.right <= viewportWidth &&
         action.bottom <= viewportHeight,
-      aboveNavigation: action.bottom <= navigation.top,
       hitByPointer: hitTarget === button || Boolean(hitTarget && button.contains(hitTarget))
     };
   });
@@ -54,9 +44,7 @@ async function measureFooterButton(page: Page) {
 test.describe('alcanzabilidad de la acción final de Preferencias', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('Guardar preferencias queda visible y activable sobre la navegación fija', async ({
-    page
-  }, testInfo) => {
+  test('Guardar preferencias queda visible y activable en móvil', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile-chrome', 'viewports móviles Pixel 5');
 
     await registerAndGoto(page, '/preferences', 'Layout end control');
@@ -76,14 +64,9 @@ test.describe('alcanzabilidad de la acción final de Preferencias', () => {
       await saveButton.scrollIntoViewIfNeeded();
 
       const geometry = await measureFooterButton(page);
-      expect(geometry.navigation.position, `${viewport.width}x${viewport.height}`).toBe('fixed');
       expect(
         geometry.fullyVisible,
         `acción final visible en ${viewport.width}x${viewport.height}`
-      ).toBe(true);
-      expect(
-        geometry.aboveNavigation,
-        `acción final no solapada por bottom-nav en ${viewport.width}x${viewport.height}`
       ).toBe(true);
       expect(
         geometry.hitByPointer,

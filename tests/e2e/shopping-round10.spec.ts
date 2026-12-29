@@ -35,7 +35,7 @@ async function openLineSheet(page: Page, slug: string, line: string): Promise<vo
   await expect(page).toHaveURL(/\/shopping\/[\w-]+$/);
   await page.locator('[data-test="add-input"]').fill(line);
   await page.locator('[data-test="add-submit"]').click();
-  await page.locator('button[aria-label="Acciones de la linea"]').first().click();
+  await page.locator('button[aria-label="Acciones de la línea"]').first().click();
   await expect(page.locator('[data-test="edit-sheet"]')).toBeVisible();
 }
 
@@ -72,7 +72,7 @@ test.describe('la unidad se elige una sola vez', () => {
     // Y al cerrar y reabrir la hoja, lo que se guardo es lo que se escribe: si la hoja lo
     // normalizara a su antojo, el peso del bote se perderia.
     await closeSheet(page);
-    await page.locator('button[aria-label="Acciones de la linea"]').first().click();
+    await page.locator('button[aria-label="Acciones de la línea"]').first().click();
     await expect(picker.locator('.picker__trigger')).toContainText('bote de 400 g');
   });
 });
@@ -88,7 +88,9 @@ test.describe('el descuento de una linea', () => {
     await expect(page.locator('[data-test="line-discount-chip"]')).toContainText('10 %');
 
     await sheet.locator('[data-test="line-discount-units"]').fill('2');
-    await expect(page.locator('[data-test="line-discount-chip"]')).toContainText('10 % en 2 unidades');
+    await expect(page.locator('[data-test="line-discount-chip"]')).toContainText(
+      '10 % en 2 unidades'
+    );
 
     // La pista en vivo es la que se lee antes de tocar nada mas: si no dice de a cuanto baja,
     // el descuento es un numero suelto.
@@ -99,14 +101,18 @@ test.describe('el descuento de una linea', () => {
     expect(echo()).toBe('sin errores de pagina');
   });
 
-  test('un importe mayor que la linea se recorta y lo dice, no pinta un negativo', async ({ page }) => {
+  test('un importe mayor que la linea se recorta y lo dice, no pinta un negativo', async ({
+    page
+  }) => {
     await openLineSheet(page, 'r10-clamp', 'Leche');
     const sheet = page.locator('[data-test="edit-sheet"]');
     await sheet.locator('[data-test="price-input"]').fill('0,95');
     await sheet.locator('[data-test="price-input"]').blur();
     await sheet.locator('[data-test="line-discount-kind"]', { hasText: 'Importe' }).click();
     await sheet.locator('[data-test="line-discount-amount"]').fill('2');
-    await expect(sheet.locator('[data-test="line-discount-preview"]')).toContainText('no puede bajar de 0');
+    await expect(sheet.locator('[data-test="line-discount-preview"]')).toContainText(
+      'no puede bajar de 0'
+    );
     // El total de la cabecera nunca es negativo por mucho que el cartel prometa.
     await expect(page.locator('[data-test="total"]')).not.toContainText('-');
   });
@@ -116,7 +122,7 @@ test.describe('las horas, en la zona de quien mira', () => {
   test('la auditoria no cuenta hacia atras', async ({ page }) => {
     await openLineSheet(page, 'r10-time', 'Pollo');
     await closeSheet(page);
-    await page.getByRole('button', { name: 'Quien ha tocado que' }).click();
+    await page.getByRole('button', { name: 'Quién ha tocado qué' }).click();
     const when = page.locator('[data-test="audit-row"]').first().locator('.detail__audit-when');
     await expect(when).toBeVisible();
     // Con la marca del server sin zona, un navegador en Madrid la leia como hora local y el

@@ -379,7 +379,7 @@ interface AppBar {
         font-family: var(--font-display);
         font-size: var(--text-xl);
         font-weight: var(--font-bold);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
 
       .sidebar__close {

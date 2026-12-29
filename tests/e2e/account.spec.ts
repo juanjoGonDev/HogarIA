@@ -98,7 +98,7 @@ test.describe('Mi cuenta', () => {
 
   test('renombrarse se ve en el menu y en el historial, sin recargar', async ({ page }) => {
     await addOneItem(page, 'acct-hist', 'Leche');
-    await page.getByRole('button', { name: 'Quien ha tocado que' }).click();
+    await page.getByRole('button', { name: 'Quién ha tocado qué' }).click();
     const row = page.locator('[data-test="audit-row"]').first();
     await expect(row).toContainText('acct-hist');
     await page.locator('[data-test="audit-close"]').click();
@@ -119,7 +119,7 @@ test.describe('Mi cuenta', () => {
     await page.locator('[data-test="list-row"]').getByRole('link').click();
     await page.locator('[data-test="item-row"]').first().click();
     await skipOptionalShoppingLocationPrompt(page);
-    await page.getByRole('button', { name: 'Quien ha tocado que' }).click();
+    await page.getByRole('button', { name: 'Quién ha tocado qué' }).click();
     await expect(page.locator('[data-test="audit-row"]').first()).toContainText('Ana Belen');
     await expect(page.locator('[data-test="audit-row"]').first()).not.toContainText('acct-hist');
   });
@@ -403,7 +403,7 @@ test.describe('Mi cuenta', () => {
     await page.locator('[data-test="account-password-new"]').fill('nova');
     await page.locator('[data-test="account-password-repeat"]').fill('nova');
     await passwordSaveButton.click();
-    await expect(page.locator('[data-test="account-password-error"]')).toContainText('mayuscula');
+    await expect(page.locator('[data-test="account-password-error"]')).toContainText('mayúscula');
 
     // Con la actual equivocada, lo que contesta el servidor, traducido.
     await page.locator('[data-test="account-password-new"]').fill('Nueva1234');
@@ -420,7 +420,7 @@ test.describe('Mi cuenta', () => {
       message: 'Current password is incorrect'
     });
     await expect(page.locator('[data-test="account-password-error"]')).toContainText(
-      'La contrasena actual no es esa'
+      'La contraseña actual no es esa'
     );
     expect(
       await page
@@ -471,7 +471,7 @@ test.describe('Mi cuenta', () => {
     const success = await successfulPasswordChange;
     expect(success.status()).toBe(200);
     await expect(
-      page.locator('.toast--success').filter({ hasText: 'Contrasena cambiada' })
+      page.locator('.toast--success').filter({ hasText: 'Contraseña cambiada' })
     ).toBeVisible();
     await expect(page.locator('[data-test="account-password-current"]')).toHaveValue('');
     await expect(page.locator('[data-test="account-password-new"]')).toHaveValue('');

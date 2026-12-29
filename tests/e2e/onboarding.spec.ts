@@ -162,7 +162,7 @@ test.describe('Onboarding — gustos, alergias y objetivo', () => {
     await expect(page.locator('[data-level="none"]')).toHaveClass(/profile-picker__level--on/);
     // Los módulos se contestan en el tour, pero su sitio de edicion es Configuracion:
     // Preferencias ya no los pinta (son de la app, no del comensal).
-    await page.goto('/settings');
+    await page.goto('/settings?tab=modules');
     await expect(page.locator('[data-module-switch="shopping"]')).toHaveAttribute(
       'aria-checked',
       'true'

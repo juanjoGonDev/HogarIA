@@ -17,7 +17,7 @@ test.describe('Logs page', () => {
     // booleano «conectado/no» esconda el «reintentando en 5 s», que es el unico que
     // permite distinguir un servidor reiniciandose de uno que no contesta.
     await expect(page.locator('[data-test="logs-status"]')).toContainText(
-      /En vivo|Conectando|Reintentando|Sin conexion/
+      /En vivo|Conectando|Reintentando|Sin conexión/
     );
     // Source/level filters
     await expect(page.locator('select.logs-select').first()).toBeVisible();

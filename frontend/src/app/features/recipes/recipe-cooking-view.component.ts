@@ -725,7 +725,7 @@ type CookingMobilePanel = 'steps' | 'timers';
         border: 1px solid var(--color-primary-200);
         border-radius: var(--radius-md);
         background: var(--primary-subtle);
-        color: var(--color-primary-900);
+        color: var(--primary-dark);
       }
 
       .recipe-cooking__timer-pill-label {

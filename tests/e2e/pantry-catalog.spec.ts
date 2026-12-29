@@ -173,7 +173,7 @@ test.describe('El catálogo del supermercado', () => {
     const dialogo = page.locator('.modal-overlay');
     await expect(dialogo.locator('.modal__title')).toContainText('¿Quitar del inventario?');
     await dialogo.getByRole('button', { name: 'Quitar del inventario' }).click();
-    await expect(page.locator('.toast--success').last()).toContainText('1 articulos borrados');
+    await expect(page.locator('.toast--success').last()).toContainText('1 artículos borrados');
 
     // La ficha sigue en el catálogo, ya sin marca de «en casa»: el botón de alta ha vuelto a su sitio.
     await expect(filaDe(page, nombre).locator('.celda__accion')).toHaveCount(1);
@@ -242,6 +242,6 @@ test.describe('El catálogo del supermercado', () => {
     await expect(burbuja).toHaveCSS('opacity', '0');
     await anular.hover();
     await expect(burbuja).toHaveCSS('opacity', '1');
-    await expect(burbuja).toContainText('Anular seleccion');
+    await expect(burbuja).toContainText('Anular selección');
   });
 });

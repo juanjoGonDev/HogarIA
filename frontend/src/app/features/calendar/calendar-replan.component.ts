@@ -426,7 +426,7 @@ interface ReplanDraft {
       }
       .cal-btn--primary:hover:not(:disabled) {
         color: var(--text-inverse);
-        background: var(--primary-dark);
+        background: var(--primary-hover);
         border-color: var(--primary-dark);
       }
       .replan__heading,

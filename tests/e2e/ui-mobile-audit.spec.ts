@@ -86,6 +86,39 @@ async function seed(page: Page) {
   return { category, product: products[0], item: items[0], list, recipe: recipes[0], config };
 }
 
+function appRoutes(data: Awaited<ReturnType<typeof seed>>): Array<[string, string]> {
+  return [
+    ['dashboard', '/dashboard'],
+    ['calendar', '/calendar'],
+    ['planning', '/calendar/planning'],
+    ['household', '/household'],
+    ['recipes', '/recipes'],
+    ['recipe-new', '/recipes/new'],
+    ['recipe-edit', `/recipes/${data.recipe.id}/edit`],
+    ['pantry', '/pantry'],
+    ['pantry-manage', '/pantry?tab=manage'],
+    ['expiry', '/pantry/caducidades'],
+    ['item', `/pantry/inventario/${data.item.id}`],
+    ['item-edit', `/pantry/inventario/${data.item.id}/editar`],
+    ['catalog', '/pantry/catalogo'],
+    ['categories', '/pantry/categories'],
+    ['category', `/pantry/categories/${data.category.id}`],
+    ['products', '/pantry/products'],
+    ['product', `/pantry/products/${data.product.id}`],
+    ['shopping', '/shopping'],
+    ['shopping-list', `/shopping/${data.list.id}`],
+    ['receipts', '/receipts'],
+    ['account', '/account'],
+    ['account-security', '/account?tab=security'],
+    ['preferences', '/preferences'],
+    ['settings', '/settings'],
+    ['settings-modules', '/settings?tab=modules'],
+    ['ai-config', '/ai-config'],
+    ['ai-queue', `/ai-config/${data.config.id}/queue`],
+    ['logs', '/logs']
+  ];
+}
+
 test('captura y mide todas las pantallas', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Un solo recorrido basta para la matriz visual.');
   test.setTimeout(300_000);
@@ -142,37 +175,135 @@ test('captura y mide todas las pantallas', async ({ page }, testInfo) => {
   }
   await registerWithHousehold(page, '/dashboard', 'Marta');
   const data = await seed(page);
-  const routes: Array<[string, string]> = [
-    ['dashboard', '/dashboard'],
-    ['calendar', '/calendar'],
-    ['planning', '/calendar/planning'],
-    ['household', '/household'],
-    ['recipes', '/recipes'],
-    ['recipe-new', '/recipes/new'],
-    ['recipe-edit', `/recipes/${data.recipe.id}/edit`],
-    ['pantry', '/pantry'],
-    ['pantry-manage', '/pantry?tab=manage'],
-    ['expiry', '/pantry/caducidades'],
-    ['item', `/pantry/inventario/${data.item.id}`],
-    ['item-edit', `/pantry/inventario/${data.item.id}/editar`],
-    ['catalog', '/pantry/catalogo'],
-    ['categories', '/pantry/categories'],
-    ['category', `/pantry/categories/${data.category.id}`],
-    ['products', '/pantry/products'],
-    ['product', `/pantry/products/${data.product.id}`],
-    ['shopping', '/shopping'],
-    ['shopping-list', `/shopping/${data.list.id}`],
-    ['receipts', '/receipts'],
-    ['account', '/account'],
-    ['preferences', '/preferences'],
-    ['settings', '/settings'],
-    ['ai-config', '/ai-config'],
-    ['ai-queue', `/ai-config/${data.config.id}/queue`],
-    ['logs', '/logs']
-  ];
+  const routes = appRoutes(data);
   for (const [name, path] of routes) await capture(name, path, 390, 844);
   for (const [name, path] of routes) await capture(name, path, 1440, 900);
 
   writeFileSync(join(OUTPUT, 'metrics.json'), JSON.stringify(shots, null, 1));
   expect(shots.filter((shot) => (shot['overflow'] as number) > 1)).toEqual([]);
+});
+
+test('cada pantalla cabe y se toca bien en movil y tableta, en claro y oscuro', async ({
+  page
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chrome', 'Necesita puntero tactil.');
+  test.setTimeout(600_000);
+  mkdirSync(OUTPUT, { recursive: true });
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  const routes = appRoutes(await seed(page));
+  const problems: string[] = [];
+
+  for (const [width, height, scheme] of [
+    [320, 568, 'light'],
+    [390, 844, 'dark'],
+    [768, 1024, 'light']
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((theme) => localStorage.setItem('hogar:v1:theme', theme), scheme);
+    for (const [name, path] of routes) {
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await page.waitForLoadState('networkidle', { timeout: 4_000 }).catch(() => undefined);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      const found = await page.evaluate((phone) => {
+        const size = (element: Element) => {
+          const box = element.getBoundingClientRect();
+          const area = getComputedStyle(element, '::before');
+          const expanded = area.content !== 'none' && area.position === 'absolute';
+          return {
+            width: Math.max(box.width, expanded ? parseFloat(area.width) || 0 : 0),
+            height: Math.max(box.height, expanded ? parseFloat(area.height) || 0 : 0)
+          };
+        };
+        // La tableta usa las tablas densas de escritorio: alli solo se comprueba que nada desborde.
+        const small = Array.from(
+          document.querySelectorAll('main button, main [role="tab"], main [role="switch"]')
+        )
+          .filter((element) => element.getBoundingClientRect().width > 1)
+          .filter((element) => getComputedStyle(element).visibility !== 'hidden')
+          .filter((element) => size(element).height < 43.5 || size(element).width < 43.5)
+          .map((element) => {
+            const { width: w, height: h } = size(element);
+            const label = element.getAttribute('aria-label') ?? element.textContent ?? '';
+            return `${element.className} «${label.trim().slice(0, 24)}» ${Math.round(w)}x${Math.round(h)}`;
+          });
+        const context = document.createElement('canvas').getContext('2d', {
+          willReadFrequently: true
+        });
+        const rgba = (color: string): number[] => {
+          if (!context) return [0, 0, 0, 0];
+          context.clearRect(0, 0, 1, 1);
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+          return Array.from(context.getImageData(0, 0, 1, 1).data);
+        };
+        const luminance = (color: number[]) =>
+          color.slice(0, 3).reduce((sum, value, index) => {
+            const channel = value / 255;
+            const linear =
+              channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            return sum + linear * [0.2126, 0.7152, 0.0722][index];
+          }, 0);
+        const contrast = (element: Element) => {
+          const text = rgba(getComputedStyle(element).color);
+          let parent: Element | null = element;
+          while (parent && rgba(getComputedStyle(parent).backgroundColor)[3] < 200) {
+            parent = parent.parentElement;
+          }
+          const back = rgba(getComputedStyle(parent ?? document.body).backgroundColor);
+          const [high, low] = [luminance(text), luminance(back)].sort((a, b) => b - a);
+          return (high + 0.05) / (low + 0.05);
+        };
+        const faint = Array.from(document.querySelectorAll('main *'))
+          .filter((element) =>
+            Array.from(element.childNodes).some(
+              (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()
+            )
+          )
+          .filter((element) => element.getBoundingClientRect().width > 1)
+          .filter((element) => !element.closest(':disabled, [aria-hidden="true"], option'))
+          .filter((element) => contrast(element) < 3)
+          .map(
+            (element) =>
+              `contraste ${contrast(element).toFixed(1)} ${element.className} «${element.textContent?.trim().slice(0, 24)}»`
+          );
+        const inScroller = (element: Element) => {
+          for (let node = element.parentElement; node; node = node.parentElement) {
+            if (/auto|scroll/.test(getComputedStyle(node).overflowX)) return true;
+          }
+          return false;
+        };
+        const clipped = Array.from(document.querySelectorAll('main button, main a'))
+          .filter((element) => element.getBoundingClientRect().right > innerWidth + 1)
+          .filter((element) => !inScroller(element))
+          .map((element) => `cortado «${element.textContent?.trim().slice(0, 24)}»`);
+        const overlapping = Array.from(document.querySelectorAll('main button'))
+          .filter((element) => element.nextElementSibling === null && !inScroller(element))
+          .flatMap((element) => {
+            const host = element.parentElement?.closest('app-button');
+            const next = host?.nextElementSibling?.querySelector('button');
+            if (!next) return [];
+            const box = element.getBoundingClientRect();
+            const other = next.getBoundingClientRect();
+            return box.right > other.left + 1 &&
+              box.top < other.top + 1 &&
+              box.bottom > other.top + 1
+              ? [`solapado «${element.textContent?.trim().slice(0, 24)}»`]
+              : [];
+          });
+        const overflow = document.documentElement.scrollWidth - innerWidth;
+        return [
+          ...new Set([...clipped, ...overlapping]),
+          ...new Set(faint),
+          ...new Set(phone ? small : []),
+          ...(overflow > 1 ? [`desborda ${overflow}px`] : [])
+        ];
+      }, width < 768);
+      problems.push(...found.map((problem) => `${name}@${width}: ${problem}`));
+      await page.screenshot({
+        path: join(OUTPUT, `${name}-${width}-${scheme}.png`),
+        animations: 'disabled'
+      });
+    }
+  }
+  expect(problems).toEqual([]);
 });

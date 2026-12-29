@@ -104,7 +104,7 @@ import { labels } from './calendar.util';
       }
       .agenda-list__date.is-today strong {
         color: var(--text-inverse);
-        background: var(--primary);
+        background: var(--primary-fill);
       }
       .agenda-list__items {
         display: grid;

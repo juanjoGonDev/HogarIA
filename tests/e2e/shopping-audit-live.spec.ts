@@ -45,7 +45,7 @@ test.describe('historial de Compra en vivo', () => {
     expect(await connectedStream.headerValue('content-type')).toContain('text/event-stream');
 
     const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-    await page.getByRole('button', { name: 'Quien ha tocado que' }).click();
+    await page.getByRole('button', { name: 'Quién ha tocado qué' }).click();
     const auditSheet = page.locator('[data-test="audit-sheet"]');
     await expect(auditSheet).toBeVisible();
     await expect(

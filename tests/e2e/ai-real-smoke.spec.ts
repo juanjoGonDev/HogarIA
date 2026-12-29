@@ -1270,7 +1270,7 @@ async function selectShelfPhotoMode(page: Parameters<typeof registerAndGoto>[0])
   const picker = page.locator('[data-test="photo-mode"]');
   await picker.locator('.picker__trigger').click();
   await page.getByRole('option', { name: /Estanteria/i }).click();
-  await expect(picker.locator('.picker__trigger')).toContainText('Estanteria');
+  await expect(picker.locator('.picker__trigger')).toContainText('Estantería');
 }
 
 test('procesa solo los tickets reales seleccionados y verifica la revisión sin confirmar', async ({

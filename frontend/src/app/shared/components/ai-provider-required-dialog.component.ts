@@ -84,14 +84,14 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
         min-height: 44px;
         padding: 0 var(--space-4);
         border-radius: var(--radius-md);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
         font-weight: var(--font-semibold);
         text-decoration: none;
       }
 
       .provider-required__link:hover {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
       }
 
       .provider-required__link:focus-visible {

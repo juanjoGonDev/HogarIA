@@ -116,13 +116,31 @@ describe('AiConfigComponent', () => {
 
   it('keeps the unconfigured state focused on one add action', () => {
     expect(fixture.nativeElement.querySelector('.ai-config__count')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.ai-config__info')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="tablist"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-test="ai-function-providers"]')).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('.ai-config__header app-button').length).toBe(0);
     expect(fixture.nativeElement.querySelectorAll('.empty-state app-button').length).toBe(1);
   });
 
+  it('keeps providers and functions in separate tabs', () => {
+    service.configs.set([CONFIG]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.config-card')).not.toBeNull();
+    expect(root.querySelector('[data-test="ai-function-providers"]')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-test="ai-tab-functions"]')?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.config-card')).toBeNull();
+    expect(root.querySelector('[data-test="ai-function-providers"]')).not.toBeNull();
+
+    service.configs.set([]);
+    fixture.detectChanges();
+    expect(root.querySelector('.empty-state')).not.toBeNull();
+  });
+
   it('shows the only active provider as fixed text instead of a redundant selector', () => {
+    component.activeTab.set('functions');
     service.configs.set([CONFIG]);
     fixture.detectChanges();
 
@@ -145,6 +163,7 @@ describe('AiConfigComponent', () => {
   });
 
   it('shows function-specific selectors only when several providers are active', () => {
+    component.activeTab.set('functions');
     const second = { ...CONFIG, id: 'synthetic-config-2', name: 'Second provider' };
     service.configs.set([CONFIG, second]);
     service.functionProviders.set([
@@ -164,6 +183,7 @@ describe('AiConfigComponent', () => {
   });
 
   it('does not show fake selectors when every provider is inactive', () => {
+    component.activeTab.set('functions');
     service.configs.set([{ ...CONFIG, isActive: false }]);
     fixture.detectChanges();
 

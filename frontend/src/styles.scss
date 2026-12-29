@@ -27,6 +27,8 @@
   --primary: var(--color-primary-500);
   --primary-light: var(--color-primary-300);
   --primary-dark: var(--color-primary-700);
+  --primary-fill: var(--color-primary-600);
+  --primary-hover: var(--color-primary-700);
   --primary-subtle: var(--color-primary-50);
 
   /* ─── Secondary Colors (Green - Freshness) ─── */
@@ -44,6 +46,7 @@
   /* Secondary aliases */
   --secondary: var(--color-secondary-500);
   --secondary-light: var(--color-secondary-300);
+  --secondary-fill: var(--color-secondary-600);
   --secondary-dark: var(--color-secondary-700);
   --secondary-subtle: var(--color-secondary-50);
 
@@ -69,7 +72,7 @@
   --bg-tertiary: var(--color-neutral-100);
   --text-primary: var(--color-neutral-900);
   --text-secondary: var(--color-neutral-600);
-  --text-tertiary: var(--color-neutral-400);
+  --text-tertiary: var(--color-neutral-500);
   --text-inverse: var(--color-neutral-0);
   --border-default: var(--color-neutral-200);
   --border-strong: var(--color-neutral-300);
@@ -247,6 +250,29 @@
   --primary-light: var(--color-primary-300);
   --secondary: var(--color-secondary-400);
   --secondary-light: var(--color-secondary-300);
+  color-scheme: dark;
+
+  /* Los tintes claros y los textos 700 pierden el contraste sobre fondo oscuro: aqui se invierten. */
+  --primary-dark: var(--color-primary-300);
+  --secondary-dark: var(--color-secondary-300);
+  --primary-subtle: color-mix(in srgb, var(--color-primary-500) 16%, var(--bg-secondary));
+  --secondary-subtle: color-mix(in srgb, var(--color-secondary-500) 16%, var(--bg-secondary));
+  --color-success-50: color-mix(in srgb, var(--color-success-500) 16%, var(--bg-secondary));
+  --color-success-100: color-mix(in srgb, var(--color-success-500) 32%, var(--bg-secondary));
+  --color-success-700: #86efac;
+  --color-warning-50: color-mix(in srgb, var(--color-warning-500) 16%, var(--bg-secondary));
+  --color-warning-100: color-mix(in srgb, var(--color-warning-500) 32%, var(--bg-secondary));
+  --color-warning-700: #fcd34d;
+  --color-error-50: color-mix(in srgb, var(--color-error-500) 16%, var(--bg-secondary));
+  --color-error-100: color-mix(in srgb, var(--color-error-500) 32%, var(--bg-secondary));
+  --color-error-700: #fca5a5;
+  --color-info-50: color-mix(in srgb, var(--color-info-500) 16%, var(--bg-secondary));
+  --color-info-100: color-mix(in srgb, var(--color-info-500) 32%, var(--bg-secondary));
+  --color-info-700: #93c5fd;
+  --success-subtle: var(--color-success-50);
+  --warning-subtle: var(--color-warning-50);
+  --error-subtle: var(--color-error-50);
+  --info-subtle: var(--color-info-50);
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -290,12 +316,12 @@ body {
 }
 
 a {
-  color: var(--primary);
+  color: var(--primary-dark);
   text-decoration: none;
   transition: var(--transition-fast);
 
   &:hover {
-    color: var(--primary-dark);
+    color: var(--primary);
   }
 }
 
@@ -583,7 +609,7 @@ ol {
 .text-code {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  color: var(--primary);
+  color: var(--primary-dark);
   background: var(--primary-subtle);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
@@ -1078,6 +1104,39 @@ body:has(app-recipe-cooking-view:not([hidden])) app-ai-action-assistant-launcher
   bottom: calc(max(var(--space-5), env(safe-area-inset-bottom, 0px)) + 72px);
 }
 
+app-main-layout .main [data-tab-bar] {
+  display: flex;
+  gap: var(--space-2);
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border-default);
+
+  > button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-secondary);
+    font: var(--font-medium) var(--text-sm) / var(--leading-normal) var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: var(--transition-fast);
+
+    &:hover {
+      color: var(--text-primary);
+    }
+
+    &[aria-selected='true'] {
+      border-bottom-color: var(--primary);
+      color: var(--primary-dark);
+    }
+  }
+}
+
 /* La barra de acciones de un formulario: cancelar y guardar siempre en el mismo sitio, pegada abajo en movil. */
 app-main-layout .main [data-form-bar] {
   display: flex;
@@ -1142,5 +1201,46 @@ app-main-layout .main [data-form-bar] {
 
   [data-app-bar='back'] {
     display: none !important;
+  }
+}
+
+/* Los controles compactos conservan su tamano visual, pero el dedo dispone siempre de 44 px. */
+@media (pointer: coarse) {
+  app-main-layout
+    .main
+    :is(
+      .icon-btn,
+      .celda__accion,
+      .detail__check,
+      .detail__more,
+      .suggestions__toggle,
+      .detail__discount,
+      .detail__link,
+      .ficha__enlace,
+      .gestor__nueva,
+      .pag
+    ) {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

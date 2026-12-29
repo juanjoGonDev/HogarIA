@@ -743,7 +743,7 @@ const MAX_CHAT_MEALS = 28;
       }
       .planning-steps li.is-current > span:first-child,
       .planning-steps li.is-done > span:first-child {
-        background: var(--primary);
+        background: var(--primary-fill);
         color: white;
       }
       .planning-card {
@@ -891,7 +891,7 @@ const MAX_CHAT_MEALS = 28;
         align-items: center;
         justify-content: center;
         gap: 8px;
-        min-height: 42px;
+        min-height: 44px;
         padding: 9px 15px;
         border: 1px solid var(--border-default);
         border-radius: 10px;
@@ -908,7 +908,7 @@ const MAX_CHAT_MEALS = 28;
       }
       .planning-button--primary {
         border-color: var(--primary);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: white;
       }
       .planning-button[data-test='planning-generate'] {

@@ -190,7 +190,7 @@
 }
 
 .planning-automation__success {
-  color: var(--success);
+  color: var(--color-success-700);
 }
 
 .planning-automation__error-text,
@@ -261,12 +261,12 @@
 
 .planning-automation__run-status[data-status='completed'] {
   border-color: var(--success);
-  color: var(--success);
+  color: var(--color-success-700);
 }
 
 .planning-automation__run-status[data-status='review_required'] {
   border-color: var(--warning);
-  color: var(--warning);
+  color: var(--color-warning-700);
 }
 
 .planning-automation__last-run dl {

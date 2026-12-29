@@ -78,7 +78,7 @@ import { I18nService } from '../../../core/services/i18n.service';
 
       .forgot-form__link {
         font-size: var(--text-sm);
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: none;
 
         &:hover {

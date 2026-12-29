@@ -136,7 +136,7 @@ test.describe('Lista de la compra — bandeja y cesta', () => {
     await expect(page).toHaveURL(/\/shopping$/);
     await expect(page.getByRole('heading', { name: /Lista de la compra/i })).toBeVisible();
     await expect(page.locator('[data-test="list-row"]')).toHaveCount(0);
-    await expect(page.getByText(/Todavia no hay listas/i)).toBeVisible();
+    await expect(page.getByText(/Todavía no hay listas/i)).toBeVisible();
   });
 
   test('crear una lista abre su pantalla y la deja en la bandeja', async ({ page }) => {
@@ -372,7 +372,7 @@ test.describe('Lista de la compra — bandeja y cesta', () => {
 
     await expect(page.locator('[data-test="item-row"]')).toHaveCount(0);
     await expect(page.locator('.toast-container--bottom .toast')).toContainText(
-      '2 lineas quitadas'
+      '2 líneas quitadas'
     );
 
     await page.locator('[data-test="toast-action"]').click();

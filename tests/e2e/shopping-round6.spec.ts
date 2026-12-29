@@ -104,10 +104,10 @@ test.describe('Bandeja: tabla, filtros y paginación', () => {
     await newList(page, 'Una');
     await newList(page, 'Dos');
     await expect(page.locator('.tray__pager-text')).toContainText('1-2 de 2');
-    await expect(page.getByRole('button', { name: 'Pagina siguiente' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
 
     await page.locator('.tray__pager app-picker button').first().click();
-    await page.getByRole('option', { name: '10 por pagina' }).click();
+    await page.getByRole('option', { name: '10 por página' }).click();
     await expect(page).toHaveURL(/size=10/);
     await expect(page.locator('[data-test="list-row"]')).toHaveCount(2);
   });
@@ -306,7 +306,7 @@ test.describe('Cesta: iconos, oferta y descuento', () => {
         )
       ).toBe(true);
     }
-    await offerRow.getByRole('button', { name: 'Acciones de la linea' }).click();
+    await offerRow.getByRole('button', { name: 'Acciones de la línea' }).click();
     const offerSaved = page.waitForResponse(
       (response) =>
         response.url().includes('/api/shopping/lists/') &&
@@ -414,7 +414,7 @@ test.describe('Cesta: iconos, oferta y descuento', () => {
           (control) => control.left >= 0 && control.right <= narrowAddRow!.width
         )
       ).toBe(true);
-      await offerRow.getByRole('button', { name: 'Acciones de la linea' }).click();
+      await offerRow.getByRole('button', { name: 'Acciones de la línea' }).click();
       await expect(editSheet).toHaveCSS('transform', 'none');
       const narrowSheet = await editSheet.evaluate((sheet) => {
         const viewport = {
@@ -484,12 +484,12 @@ test.describe('Cesta: iconos, oferta y descuento', () => {
       await expect(editSheet).toHaveCount(0);
       if (initialViewport) await page.setViewportSize(initialViewport);
 
-      await offerRow.getByRole('button', { name: 'Acciones de la linea' }).tap();
+      await offerRow.getByRole('button', { name: 'Acciones de la línea' }).tap();
       await expect(editSheet).toBeVisible();
       await editSheet.locator('[data-test="edit-close"]').tap();
       await expect(editSheet).toHaveCount(0);
 
-      await offerRow.getByRole('button', { name: 'Acciones de la linea' }).tap();
+      await offerRow.getByRole('button', { name: 'Acciones de la línea' }).tap();
       await expect(editSheet).toBeVisible();
       await page.locator('.detail__sheet-backdrop').tap({ position: { x: 2, y: 2 } });
       await expect(editSheet).toHaveCount(0);
@@ -538,7 +538,7 @@ test.describe('Cesta: iconos, oferta y descuento', () => {
       await page
         .locator('[data-test="item-row"]')
         .first()
-        .getByRole('button', { name: 'Acciones de la linea' })
+        .getByRole('button', { name: 'Acciones de la línea' })
         .click();
       await page.locator('[data-test="price-input"]').fill('10');
       await page
@@ -672,13 +672,13 @@ test.describe('Descuento por producto (la etiqueta del supermercado)', () => {
     await page
       .locator('[data-test="item-row"]')
       .first()
-      .getByRole('button', { name: 'Acciones de la linea' })
+      .getByRole('button', { name: 'Acciones de la línea' })
       .click();
     await page.locator('[data-test="price-input"]').fill('4');
     await page.locator('[data-test="edit-sheet"]').getByRole('button', { name: /Hecho/i }).click();
 
     const milkRow = page.locator('[data-test="item-row"]').filter({ hasText: 'Leche' });
-    await milkRow.getByRole('button', { name: 'Acciones de la linea' }).click();
+    await milkRow.getByRole('button', { name: 'Acciones de la línea' }).click();
     await page.locator('[data-test="price-input"]').fill('0,50');
     const milkPriceSaved = page.waitForResponse(
       (response) =>
@@ -784,7 +784,7 @@ test.describe('Selector de unidad con búsqueda', () => {
     await page
       .locator('[data-test="item-row"]')
       .first()
-      .getByRole('button', { name: 'Acciones de la linea' })
+      .getByRole('button', { name: 'Acciones de la línea' })
       .click();
 
     const editSheet = page.locator('[data-test="edit-sheet"]');
@@ -860,7 +860,7 @@ test.describe('Selector de unidad con búsqueda', () => {
     await page
       .locator('[data-test="item-row"]')
       .first()
-      .getByRole('button', { name: 'Acciones de la linea' })
+      .getByRole('button', { name: 'Acciones de la línea' })
       .click();
     await expect(page.locator('[data-test="unit-picker"] .picker__trigger')).toContainText(
       'caja familiar'

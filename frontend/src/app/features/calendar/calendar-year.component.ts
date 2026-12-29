@@ -101,13 +101,13 @@ import { addDays, labels, toISODate } from './calendar.util';
         width: 3px;
         height: 3px;
         border-radius: 50%;
-        background: var(--primary);
+        background: var(--primary-fill);
         position: absolute;
         transform: translateY(9px);
       }
       .year-month__day.is-today {
         color: var(--text-inverse);
-        background: var(--primary);
+        background: var(--primary-fill);
       }
       .year-month__day.is-today::after {
         background: currentColor;
@@ -117,7 +117,7 @@ import { addDays, labels, toISODate } from './calendar.util';
         background: var(--bg-tertiary);
       }
       .year-month__day.is-today:hover {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
       }
       :is(button):focus-visible {
         outline: 2px solid var(--primary);

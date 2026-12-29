@@ -13,7 +13,7 @@ async function openLineSheet(page: Page, slug: string): Promise<void> {
   await expect(page).toHaveURL(/\/shopping\/[\w-]+$/);
   await page.locator('[data-test="add-input"]').fill('Leche');
   await page.locator('[data-test="add-submit"]').click();
-  await page.locator('button[aria-label="Acciones de la linea"]').first().click();
+  await page.locator('button[aria-label="Acciones de la línea"]').first().click();
   await expect(page.locator('[data-test="edit-sheet"]')).toBeVisible();
 }
 
@@ -72,7 +72,7 @@ test('fija las seis unidades más recientes y las restaura tras recargar', async
   await page.locator('[data-test="edit-close"]').click();
   await expect(page.locator('[data-test="edit-sheet"]')).toHaveCount(0);
   await page.reload();
-  await page.locator('button[aria-label="Acciones de la linea"]').first().click();
+  await page.locator('button[aria-label="Acciones de la línea"]').first().click();
   const picker = page.locator('[data-test="unit-picker"]');
   await expect(picker.locator('.picker__trigger')).toContainText('bote de 400 g');
   await picker.locator('.picker__trigger').click();

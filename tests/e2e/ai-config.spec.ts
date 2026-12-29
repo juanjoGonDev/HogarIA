@@ -1261,17 +1261,19 @@ test.describe('AI Config', () => {
     };
 
     await crear('La vieja');
-    await expect(page.locator('.ai-config__info')).toContainText('Conecta tu proveedor de IA');
+    await page.locator('[data-test="ai-tab-functions"]').click();
     await expect(page.locator('[data-test=\"ai-function-provider-assistant\"]')).toHaveCount(0);
     await expect(
       page.locator('.function-provider-row').filter({ hasText: 'Asistente' })
     ).toContainText('La vieja');
     const newProviderId = await crear('La nueva');
+    await page.locator('[data-test="ai-tab-providers"]').click();
 
     const tarjetaDe = (nombre: string) => page.locator('.config-card').filter({ hasText: nombre });
     await expect(tarjetaDe('La vieja').locator('app-badge').first()).toContainText('Activo');
     await expect(tarjetaDe('La nueva').locator('app-badge').first()).toContainText('Activo');
 
+    await page.locator('[data-test="ai-tab-functions"]').click();
     const assistantProvider = page.locator('[data-test=\"ai-function-provider-assistant\"]');
     await expect(assistantProvider).toHaveCount(1);
     const assignmentSaved = page.waitForResponse(
@@ -1284,6 +1286,7 @@ test.describe('AI Config', () => {
     expect(assignmentResponse.status()).toBe(200);
     expect((await assignmentResponse.json()).data.configId).toBe(newProviderId);
 
+    await page.locator('[data-test="ai-tab-providers"]').click();
     await tarjetaDe('La nueva')
       .getByRole('button', { name: /Desactivar/ })
       .click();
@@ -1293,6 +1296,7 @@ test.describe('AI Config', () => {
     await confirmation.getByRole('button', { name: 'Desactivar' }).click();
     await expect(tarjetaDe('La vieja').locator('app-badge').first()).toContainText('Activo');
     await expect(tarjetaDe('La nueva').locator('app-badge').first()).toContainText('Inactivo');
+    await page.locator('[data-test="ai-tab-functions"]').click();
     await expect(assistantProvider).toHaveCount(0);
     await expect(
       page.locator('.function-provider-row').filter({ hasText: 'Asistente' })

@@ -153,6 +153,12 @@ const MOTIVO_VARIANTE: Record<MotivoDeSugerencia, 'error' | 'warning' | 'primary
         display: flex;
       }
 
+      @media (max-width: 362px) {
+        .sug-trigger app-icon {
+          display: none;
+        }
+      }
+
       .sug-trigger__n {
         display: inline-flex;
         align-items: center;
@@ -161,7 +167,7 @@ const MOTIVO_VARIANTE: Record<MotivoDeSugerencia, 'error' | 'warning' | 'primary
         height: 18px;
         padding: 0 5px;
         border-radius: 999px;
-        background: var(--primary, #2563eb);
+        background: var(--primary-fill);
         color: var(--color-neutral-0, #fff);
         font-size: var(--text-xs, 12px);
         font-weight: 600;

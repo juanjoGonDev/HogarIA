@@ -168,11 +168,11 @@ test.describe('el confirm de quitar queda POR ENCIMA de la hoja de linea', () =>
     await page.locator('[data-test="add-submit"]').click();
     await expect(row_(page, 'Pan de pueblo')).toHaveCount(1);
 
-    // La hoja de edicion abierta, y desde ella el «Quitar linea» de siempre.
+    // La hoja de edicion abierta, y desde ella el «Quitar línea» de siempre.
     await row_(page, 'Pan de pueblo').locator('.detail__more').click();
     const hoja = page.locator('[data-test="edit-sheet"]');
     await expect(hoja).toBeVisible();
-    await hoja.getByRole('button', { name: 'Quitar linea' }).click();
+    await hoja.getByRole('button', { name: 'Quitar línea' }).click();
 
     // El dialogo de confirmacion tiene que quedar POR ENCIMA del backdrop de la hoja: antes
     // la hoja iba a 1200 y el modal de la app a 1000, y el confirm nacia detras del oscuro,

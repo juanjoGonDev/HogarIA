@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ThemeService, Theme } from '../../core/services/theme.service';
@@ -6,6 +6,7 @@ import { I18nService, Language } from '../../core/services/i18n.service';
 import { ModulesService } from '../../core/services/modules.service';
 import { DashboardPreferencesService } from '../../core/services/dashboard-preferences.service';
 import type { HomeModule } from '../../shared/models/home-profile';
+import { syncTabWithUrl } from '../../core/utils/tab-url';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import type { TranslationKey } from '../../core/i18n';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
@@ -16,6 +17,8 @@ interface Option<T extends string> {
   value: T;
   labelKey: TranslationKey;
 }
+
+type SettingsTab = 'appearance' | 'alerts' | 'modules';
 
 @Component({
   selector: 'app-settings',
@@ -35,7 +38,20 @@ interface Option<T extends string> {
         {{ 'settings.title' | t }}
       </h1>
 
-      <section class="settings-group">
+      <nav data-tab-bar role="tablist" [attr.aria-label]="'settings.title' | t">
+        <button
+          *ngFor="let tab of tabs"
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === tab.value"
+          [attr.data-test]="'settings-tab-' + tab.value"
+          (click)="activeTab.set(tab.value)"
+        >
+          {{ tab.labelKey | t }}
+        </button>
+      </nav>
+
+      <section class="settings-group" *ngIf="activeTab() === 'appearance'">
         <h2 class="settings-group__title">{{ 'settings.theme' | t }}</h2>
         <div class="settings-options">
           <button
@@ -62,7 +78,7 @@ interface Option<T extends string> {
         </p>
       </section>
 
-      <section class="settings-group">
+      <section class="settings-group" *ngIf="activeTab() === 'appearance'">
         <h2 class="settings-group__title">{{ 'settings.language' | t }}</h2>
         <div class="settings-options">
           <button
@@ -79,8 +95,7 @@ interface Option<T extends string> {
         </div>
       </section>
 
-      <section class="settings-group" data-test="settings-today">
-        <h2 class="settings-group__title">{{ 'settings.today' | t }}</h2>
+      <section class="settings-group" *ngIf="activeTab() === 'alerts'" data-test="settings-today">
         <app-input
           id="settings-expiry-horizon-days"
           name="expiryHorizonDays"
@@ -98,11 +113,7 @@ interface Option<T extends string> {
         ></app-input>
       </section>
 
-      <section class="settings-group">
-        <h2 class="settings-group__title">
-          <app-icon name="tune" [size]="18" [label]="null" />
-          {{ 'settings.modules' | t }}
-        </h2>
+      <section class="settings-group" *ngIf="activeTab() === 'modules'">
         <p class="settings-hint">{{ 'settings.modulesHint' | t }}</p>
 
         <ul class="settings-modules">
@@ -204,7 +215,7 @@ interface Option<T extends string> {
         padding: 0;
         font: inherit;
         font-size: var(--text-xs);
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: underline;
         cursor: pointer;
       }
@@ -278,15 +289,9 @@ interface Option<T extends string> {
         gap: var(--space-2);
       }
 
-      @media (max-width: 480px) {
-        .settings-options {
-          grid-template-columns: 1fr;
-        }
-      }
-
       .settings-option {
         min-height: 44px;
-        padding: var(--space-3) var(--space-4);
+        padding: var(--space-2);
         background: var(--bg-secondary);
         border: 2px solid var(--border-default);
         border-radius: var(--radius-lg);
@@ -326,6 +331,13 @@ export class SettingsComponent {
   expiryHorizonDraft = this.dashboardPreferences.expiryHorizonDays();
   expiryHorizonInvalid = false;
 
+  readonly activeTab = signal<SettingsTab>('appearance');
+  readonly tabs: Option<SettingsTab>[] = [
+    { value: 'appearance', labelKey: 'settings.tab.appearance' },
+    { value: 'alerts', labelKey: 'settings.tab.alerts' },
+    { value: 'modules', labelKey: 'settings.modules' }
+  ];
+
   themeOptions: Option<Theme>[] = [
     { value: 'light', labelKey: 'settings.theme.light' },
     { value: 'dark', labelKey: 'settings.theme.dark' },
@@ -337,6 +349,16 @@ export class SettingsComponent {
     { value: 'es', labelKey: 'settings.lang.es' },
     { value: 'en', labelKey: 'settings.lang.en' }
   ];
+
+  constructor() {
+    syncTabWithUrl<SettingsTab>({
+      param: 'tab',
+      values: this.tabs.map((tab) => tab.value),
+      fallback: 'appearance',
+      current: () => this.activeTab(),
+      onChange: (tab) => this.activeTab.set(tab)
+    });
+  }
 
   setTheme(t: Theme): void {
     this.themeService.setTheme(t);

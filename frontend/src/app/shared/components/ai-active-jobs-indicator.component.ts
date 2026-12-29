@@ -81,7 +81,7 @@ import { IconComponent } from './ui/icon/icon.component';
         height: 16px;
         padding: 0 4px;
         border-radius: 999px;
-        background: var(--primary);
+        background: var(--primary-fill);
         color: #fff;
         font-size: 10px;
         font-weight: var(--font-bold, 700);

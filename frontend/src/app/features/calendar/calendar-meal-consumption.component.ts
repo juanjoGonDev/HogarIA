@@ -248,7 +248,7 @@ type EditableStatus = 'realized' | 'not_realized';
       }
 
       .meal-consumption__success {
-        color: var(--success);
+        color: var(--color-success-700);
       }
 
       .meal-consumption__warning {
@@ -274,7 +274,7 @@ type EditableStatus = 'realized' | 'not_realized';
 
       .cal-btn--primary:hover:not(:disabled) {
         color: var(--text-inverse);
-        background: var(--primary-dark);
+        background: var(--primary-hover);
         border-color: var(--primary-dark);
       }
 

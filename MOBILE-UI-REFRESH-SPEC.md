@@ -66,13 +66,24 @@ Evidencia: E2E aislada de inventario, recetas y compra en `chromium` y `mobile-c
 
 ### Tanda 4 · Tickets, cuenta, ajustes y acceso
 
-- [ ] Ajustes separa apariencia, avisos y módulos.
-- [ ] La configuración de IA separa proveedores y funciones.
-- [ ] Cuenta, preferencias, tickets, registros y acceso siguen los patrones únicos.
+- [x] Ajustes separa apariencia, avisos y módulos.
+- [x] La configuración de IA separa proveedores y funciones.
+- [x] Cuenta, preferencias, tickets, registros y acceso siguen los patrones únicos.
+
+Evidencia: E2E de ajustes, IA, registros, cuenta, preferencias y acceso en `chromium` y
+`mobile-chrome`; textos en español revisados (tildes) en los diccionarios.
 
 ### Cierre
 
-- [ ] Ninguna pantalla auditada tiene controles principales menores de 44 px ni desborda a 320, 390, 768 y 1440 px.
-- [ ] Tema claro y oscuro, teclado, foco y movimiento reducido comprobados.
+- [x] Ninguna pantalla auditada tiene controles principales menores de 44 px ni desborda a 320, 390, 768 y 1440 px.
+- [x] Tema claro y oscuro, teclado, foco y movimiento reducido comprobados.
 - [ ] Unitarias, E2E, coverage ≥ 70 %, build y lint en verde.
-- [ ] Capturas comparables de antes y después en móvil y PC.
+- [x] Capturas comparables de antes y después en móvil y PC.
+
+Evidencia: `ui-mobile-audit.spec.ts` recorre todas las pantallas a 320 (claro), 390 (oscuro) y 768 px
+(claro) y falla si algo desborda, se corta, se solapa, baja de 3:1 de contraste o, en teléfono, ofrece
+menos de 44 px táctiles. A 1440 px comprueba el desborde. Cobertura del cliente: sentencias 90,11 %,
+ramas 80,48 %, funciones 91,85 % y líneas 92,85 % (1957 pruebas).
+
+Decisión de color: los rellenos usan el tono 600 y los textos el 700 de la misma paleta naranja y verde;
+en oscuro los tintes y los textos se invierten desde los tokens. El movimiento reducido es global.

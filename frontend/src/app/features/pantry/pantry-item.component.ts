@@ -403,15 +403,15 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
         gap: var(--space-2);
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
-        color: var(--bg-secondary);
-        background: var(--primary);
+        color: var(--white);
+        background: var(--primary-fill);
         border-radius: var(--radius-md);
         padding: var(--space-2) var(--space-4);
         text-decoration: none;
         transition: var(--transition-fast);
       }
       .item__editar:hover {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
         color: var(--bg-secondary);
       }
 
@@ -434,6 +434,7 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
       .item__tab {
         display: inline-flex;
         align-items: center;
+        min-height: 44px;
         gap: var(--space-2);
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
@@ -449,7 +450,7 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
         color: var(--text-primary);
       }
       .item__tab--on {
-        color: var(--primary);
+        color: var(--primary-dark);
         border-bottom-color: var(--primary);
       }
       .item__tab-n {

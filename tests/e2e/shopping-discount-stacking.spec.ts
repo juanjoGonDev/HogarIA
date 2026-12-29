@@ -29,7 +29,7 @@ async function verifyDiscountStacking(page: Page, testInfo: TestInfo, viewport: 
   await page.locator('[data-test="add-submit"]').click();
   const row = page.locator('[data-test="item-row"]').first();
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'Acciones de la linea' }).click();
+  await row.getByRole('button', { name: 'Acciones de la línea' }).click();
   const editSheet = page.locator('[data-test="edit-sheet"]');
   await expect(editSheet).toBeVisible();
   await expect(editSheet.locator('input[name="qty"]')).toHaveValue('3');

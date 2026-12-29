@@ -1749,7 +1749,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         color: var(--text-tertiary);
       }
       .detail__row--checked .detail__check {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .detail__offer {
         display: inline-flex;
@@ -1757,7 +1757,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         gap: 2px;
         border: none;
         background: var(--color-warning-50, rgba(201, 154, 46, 0.16));
-        color: var(--warning, #b06e00);
+        color: var(--color-warning-700);
         border-radius: var(--radius-full);
         padding: 1px 7px;
         font-size: 11px;
@@ -1825,7 +1825,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         gap: var(--space-1);
         border: 1px dashed var(--primary);
         background: transparent;
-        color: var(--primary);
+        color: var(--primary-dark);
         border-radius: var(--radius-full);
         padding: 3px var(--space-2);
         font-size: var(--text-xs);
@@ -1943,12 +1943,12 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
       .detail__photo-new {
         margin-left: 4px;
-        color: var(--primary);
+        color: var(--primary-dark);
         font-size: 10px;
       }
       .detail__photo-doubt {
         font-size: 10px;
-        color: var(--warning, #b06e00);
+        color: var(--color-warning-700);
       }
       .detail__photo-keep {
         border: none;
@@ -2066,11 +2066,11 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
       .detail__chip--money {
         background: var(--success-subtle);
-        color: var(--success);
+        color: var(--color-success-700);
       }
       .detail__chip--warn {
         background: var(--warning-subtle);
-        color: var(--warning);
+        color: var(--color-warning-700);
       }
       .detail__status {
         font-size: var(--text-xs);
@@ -2078,7 +2078,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         white-space: nowrap;
       }
       .detail__status--busy {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .detail__add {
         display: flex;
@@ -2158,7 +2158,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         cursor: pointer;
       }
       .detail__tab--active {
-        background: var(--primary);
+        background: var(--primary-fill);
         border-color: var(--primary);
         color: var(--white);
       }
@@ -2287,7 +2287,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         color: var(--text-primary);
       }
       .detail__price--none {
-        color: var(--warning);
+        color: var(--color-warning-700);
       }
       .detail__more {
         flex: none;
@@ -2332,7 +2332,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       .detail__link {
         border: none;
         background: transparent;
-        color: var(--primary);
+        color: var(--primary-dark);
         font-size: var(--text-xs);
         cursor: pointer;
         text-decoration: underline;
@@ -2402,7 +2402,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         gap: var(--space-2);
         flex-wrap: wrap;
         padding: var(--space-2) var(--space-3);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
         border-radius: var(--radius-xl);
         box-shadow: var(--shadow-lg);
@@ -2500,7 +2500,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         cursor: pointer;
       }
       .detail__chip-btn--active {
-        background: var(--primary);
+        background: var(--primary-fill);
         border-color: var(--primary);
         color: var(--white);
       }
@@ -2757,7 +2757,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         background: var(--bg-secondary);
         color: var(--text-secondary);
         font-size: var(--text-sm);
-        min-height: 40px;
+        min-height: 44px;
       }
 
       .detail__tab:hover:not(.detail__tab--active) {
@@ -2767,7 +2767,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
 
       .detail__tab--active:hover {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
         border-color: var(--primary-dark);
         color: var(--white);
       }

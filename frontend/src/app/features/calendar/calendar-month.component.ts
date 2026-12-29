@@ -223,7 +223,7 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 
       .cal-cell.is-today .cal-cell__num {
         color: var(--text-inverse);
-        background: var(--primary);
+        background: var(--primary-fill);
       }
 
       .cal-cell.is-anchor:not(.is-today) .cal-cell__num {

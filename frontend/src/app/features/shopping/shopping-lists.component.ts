@@ -516,7 +516,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
      * deshabilitados —un boton apagado que se ilumina es la manera mas rapida de ensenar a desconfiar.
      */
       .tray__new:hover:not(:disabled) {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
         box-shadow: var(--shadow-sm);
       }
 
@@ -577,7 +577,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         gap: var(--space-2);
         border: none;
         border-radius: var(--radius-lg);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
@@ -707,13 +707,13 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
       }
       .tray__filter-toggle--on {
         background: var(--bg-secondary);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .tray__filter-count {
         min-width: 18px;
         height: 18px;
         border-radius: var(--radius-full);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
         font-size: 11px;
         line-height: 18px;
@@ -753,7 +753,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         gap: var(--space-1);
       }
       .tray__live {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .tray__empty {
         color: var(--text-secondary);
@@ -822,7 +822,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         cursor: default;
       }
       .tray__th--active {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .tray__cell {
         min-width: 0;
@@ -903,7 +903,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
       .tray__bar-fill {
         position: absolute;
         inset: 0 auto 0 0;
-        background: var(--primary);
+        background: var(--primary-fill);
         transition: width var(--transition-fast);
       }
       .tray__fraction {
@@ -987,13 +987,16 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         }
         .tray__cell--actions {
           grid-area: actions;
-          gap: 0;
+          gap: var(--space-3);
         }
         .tray__name-tools {
           opacity: 1;
         }
       }
       @media (max-width: 362px) {
+        .tray__new app-icon {
+          display: none;
+        }
         .tray__tabs {
           gap: 0;
           min-width: 0;

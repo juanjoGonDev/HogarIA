@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal, type WritableSignal } from '@angular/core';
 import { SettingsComponent } from './settings.component';
@@ -85,6 +86,7 @@ describe('SettingsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
       providers: [
+        provideRouter([]),
         { provide: ThemeService, useValue: theme },
         { provide: I18nService, useValue: i18n },
         { provide: ModulesService, useValue: modules },
@@ -93,6 +95,28 @@ describe('SettingsComponent', () => {
     }).compileComponents();
     fixture = TestBed.createComponent(SettingsComponent);
     fixture.detectChanges();
+  });
+
+  function openTab(tab: 'alerts' | 'modules'): void {
+    (
+      fixture.nativeElement.querySelector(`[data-test="settings-tab-${tab}"]`) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+  }
+
+  it('shows one settings area at a time', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.settings-option').length).toBe(6);
+    expect(root.querySelector('.settings-module')).toBeNull();
+
+    openTab('modules');
+    expect(root.querySelector('[data-test="settings-tab-modules"]')?.ariaSelected).toBe('true');
+    expect(root.querySelector('.settings-option')).toBeNull();
+    expect(root.querySelectorAll('.settings-module').length).toBe(1);
+
+    openTab('alerts');
+    expect(root.querySelector('.settings-module')).toBeNull();
+    expect(root.querySelector('#settings-expiry-horizon-days')).not.toBeNull();
   });
 
   it('exposes selected theme and language as pressed buttons and applies changes', () => {
@@ -120,6 +144,7 @@ describe('SettingsComponent', () => {
   });
 
   it('exposes the expiry horizon as an accessible bounded setting and rejects invalid edits', async () => {
+    openTab('alerts');
     await fixture.whenStable();
     fixture.detectChanges();
     const input = fixture.nativeElement.querySelector(
@@ -153,6 +178,7 @@ describe('SettingsComponent', () => {
   });
 
   it('keeps module reset disabled while saving and exposes failures as an alert', () => {
+    openTab('modules');
     const reset = fixture.nativeElement.querySelector('[data-modules-reset]') as HTMLButtonElement;
     expect(reset).not.toBeNull();
     modules.isSaving.set(true);
@@ -172,6 +198,7 @@ describe('SettingsComponent', () => {
   });
 
   it('routes module toggles through the service and renders the semantic switch state', () => {
+    openTab('modules');
     const toggle = fixture.nativeElement.querySelector(
       '[data-module-switch="meals"]'
     ) as HTMLElement;
@@ -195,6 +222,7 @@ describe('SettingsComponent', () => {
   });
 
   it('keeps the last enabled module semantically disabled', () => {
+    openTab('modules');
     modules.canSwitchOff.and.returnValue(false);
     fixture.detectChanges();
 
@@ -208,6 +236,7 @@ describe('SettingsComponent', () => {
   });
 
   it('disables module controls until the profile is ready', () => {
+    openTab('modules');
     modules.profileLoaded.set(false);
     modules.profileLoading.set(true);
     fixture.detectChanges();

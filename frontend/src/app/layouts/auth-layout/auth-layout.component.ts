@@ -83,7 +83,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
       .auth-layout__logo {
         display: block;
         margin-bottom: var(--space-4);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
 
       .auth-layout__title {

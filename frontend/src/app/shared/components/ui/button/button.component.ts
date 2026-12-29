@@ -96,12 +96,12 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
       /* Variants */
       .btn--primary {
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
         box-shadow: var(--shadow-sm);
 
         &:hover:not(:disabled) {
-          background: var(--primary-dark);
+          background: var(--primary-hover);
           box-shadow: var(--shadow-md);
         }
 
@@ -111,12 +111,12 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
       }
 
       .btn--secondary {
-        background: var(--secondary);
+        background: var(--secondary-fill);
         color: var(--white);
         box-shadow: var(--shadow-sm);
 
         &:hover:not(:disabled) {
-          background: var(--secondary-dark);
+          background: var(--color-secondary-700);
           box-shadow: var(--shadow-md);
         }
       }
@@ -147,7 +147,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
         color: var(--white);
 
         &:hover:not(:disabled) {
-          background: var(--color-error-700);
+          background: var(--color-error-600);
         }
       }
 

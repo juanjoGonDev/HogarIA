@@ -66,7 +66,6 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
     <div class="account-page">
       <header class="account__head">
         <div>
-          <p class="account__eyebrow">{{ 'nav.household' | t }}</p>
           <h1 class="page-heading account__title app-bar-title">{{ 'account.mi_cuenta' | t }}</h1>
           <p class="account__subtitle">
             {{ 'account.tu_nombre_tu_foto' | t }}
@@ -154,7 +153,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
             >
               {{ nameError() }}
             </p>
-            <div class="account__field-actions">
+            <div class="account__field-actions" data-fill>
               <app-button
                 variant="primary"
                 size="sm"
@@ -185,11 +184,14 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
             <p class="account__hint" id="account-password-hint">
               {{ 'account.seis_caracteres_como_minimo' | t }}
             </p>
+            <label class="account__label" for="account-password-current">{{
+              'account.contrasena_actual' | t
+            }}</label>
             <input
+              id="account-password-current"
               class="account__input"
               type="password"
               autocomplete="current-password"
-              [placeholder]="'account.contrasena_actual' | t"
               [attr.aria-describedby]="
                 passwordError()
                   ? passwordDescriptionIds.currentWithError
@@ -198,14 +200,14 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
               data-test="account-password-current"
               [(ngModel)]="passwordDraft.current"
             />
-            <p class="account__hint" id="account-password-new-hint">
-              {{ 'account.password_max_72_bytes_hint' | t }}
-            </p>
+            <label class="account__label" for="account-password-new">{{
+              'account.nueva_contrasena' | t
+            }}</label>
             <input
+              id="account-password-new"
               class="account__input"
               type="password"
               autocomplete="new-password"
-              [placeholder]="'account.nueva_contrasena' | t"
               [attr.maxlength]="passwordMaxLength"
               [attr.aria-describedby]="
                 passwordError() ? passwordDescriptionIds.newWithError : passwordDescriptionIds.new
@@ -213,11 +215,17 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
               data-test="account-password-new"
               [(ngModel)]="passwordDraft.fresh"
             />
+            <p class="account__hint" id="account-password-new-hint">
+              {{ 'account.password_max_72_bytes_hint' | t }}
+            </p>
+            <label class="account__label" for="account-password-repeat">{{
+              'account.repite_la_nueva_contrasena' | t
+            }}</label>
             <input
+              id="account-password-repeat"
               class="account__input"
               type="password"
               autocomplete="new-password"
-              [placeholder]="'account.repite_la_nueva_contrasena' | t"
               [attr.maxlength]="passwordMaxLength"
               [attr.aria-describedby]="
                 passwordError() ? passwordDescriptionIds.newWithError : passwordDescriptionIds.new
@@ -243,7 +251,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
             >
               {{ passwordError() }}
             </p>
-            <div class="account__field-actions">
+            <div class="account__field-actions" data-fill>
               <app-button
                 variant="primary"
                 size="sm"
@@ -271,7 +279,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
             <p class="account__hint">
               {{ 'account.la_contrasena_se_guarda' | t }}
             </p>
-            <div class="account__field-actions">
+            <div class="account__field-actions" data-fill>
               <app-button
                 variant="ghost"
                 size="sm"
@@ -299,7 +307,8 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
               <dt>{{ 'auth.cookingLevel' | t }}</dt>
               <dd>
                 <a
-                  routerLink="/preferences?tab=profile"
+                  routerLink="/preferences"
+                  [queryParams]="{ tab: 'profile' }"
                   class="account__inline-link"
                   data-test="account-level-link"
                 >
@@ -435,12 +444,6 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
         gap: var(--space-5);
       }
 
-      .account__eyebrow {
-        font-size: var(--text-xs);
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--text-tertiary);
-      }
       .account__subtitle {
         margin-top: var(--space-1);
         font-size: var(--text-sm);
@@ -448,7 +451,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
         max-width: 62ch;
       }
       .account__inline-link {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
 
       .account__tabs {
@@ -475,7 +478,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
           color: var(--text-primary);
         }
         &--active {
-          color: var(--primary);
+          color: var(--primary-dark);
           border-bottom-color: var(--primary);
         }
       }
@@ -610,7 +613,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
       }
       .account__file:hover {
         border-color: var(--primary);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .account__file:has(input:focus-visible) {
         outline: 2px solid var(--primary);
@@ -635,6 +638,14 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
         max-width: 420px;
         padding-top: var(--space-3);
         border-top: 1px solid var(--border-default);
+      }
+      .account__panel > .account__field:first-child {
+        padding-top: 0;
+        border-top: 0;
+      }
+      .account__field > .account__label:not(:first-child),
+      .account__field-actions {
+        margin-top: var(--space-2);
       }
       .account__label {
         font-size: var(--text-sm);
@@ -689,7 +700,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
         transition: var(--transition-fast);
       }
       .account__strength-dot--on {
-        background: var(--primary);
+        background: var(--primary-fill);
       }
       .account__strength-text {
         font-size: var(--text-xs);
@@ -732,7 +743,14 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
         font-size: var(--text-xs);
       }
 
-      @media (max-width: 560px) {
+      @media (max-width: 767px) {
+        .account__head {
+          position: absolute;
+        }
+        .account__subtitle,
+        .tab app-icon {
+          display: none;
+        }
         .account__tabs {
           min-width: 0;
           max-width: 100%;
