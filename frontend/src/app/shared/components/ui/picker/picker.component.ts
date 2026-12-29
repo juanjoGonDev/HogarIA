@@ -95,7 +95,9 @@ export type PickerRow =
           [style.width.px]="floatingPanel ? floatingPosition().width : null"
           [style.top.px]="floatingPanel ? floatingPosition().top : null"
           [style.bottom.px]="floatingPanel ? floatingPosition().bottom : null"
-          [style.--picker-floating-list-max-height]="floatingPanel ? floatingPosition().listMaxHeight + 'px' : null"
+          [style.--picker-floating-list-max-height]="
+            floatingPanel ? floatingPosition().listMaxHeight + 'px' : null
+          "
           role="listbox"
           [attr.aria-label]="labelText"
           (keydown)="onListKeys($event, false)"
@@ -420,7 +422,13 @@ export class PickerComponent implements OnInit, OnDestroy {
   readonly active = signal(0);
   readonly query = signal('');
   readonly listId = computed(() => `${this.id}-list`);
-  readonly floatingPosition = signal({ left: 8, top: 8 as number | null, bottom: null as number | null, width: 280, listMaxHeight: 268 });
+  readonly floatingPosition = signal({
+    left: 8,
+    top: 8 as number | null,
+    bottom: null as number | null,
+    width: 280,
+    listMaxHeight: 268
+  });
 
   private onOutside = (event: MouseEvent) => this.closeOnOutside(event);
   private onViewportChange = () => this.positionFloatingPanel();
@@ -536,7 +544,8 @@ export class PickerComponent implements OnInit, OnDestroy {
     if (!root) return;
     const box = root.getBoundingClientRect();
     const roomBelow = window.innerHeight - box.bottom;
-    this.flipped.set(roomBelow < 200 && box.top > roomBelow);
+    const header = document.querySelector('app-main-layout .header')?.clientHeight ?? 0;
+    this.flipped.set(roomBelow < 200 && box.top - header > roomBelow);
   }
 
   /** Fixed placement keeps the menu visible when an ancestor (such as modal body) scrolls. */
@@ -553,7 +562,10 @@ export class PickerComponent implements OnInit, OnDestroy {
     const openBelow = below >= estimatedHeight || below >= above;
     const available = openBelow ? below : above;
     const listMaxHeight = Math.max(80, Math.min(320, available - (hasSearch ? 60 : 16)));
-    const width = Math.min(Math.max(box.width, this.floatingPanelMinWidth, 280), window.innerWidth - 16);
+    const width = Math.min(
+      Math.max(box.width, this.floatingPanelMinWidth, 280),
+      window.innerWidth - 16
+    );
     const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
 
     this.floatingPosition.set({
