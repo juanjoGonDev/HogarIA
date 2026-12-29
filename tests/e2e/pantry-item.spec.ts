@@ -174,7 +174,7 @@ test.describe('la ficha del articulo de inventario', () => {
     // Lo que la ficha promete: caracteristicas, no solo un nombre grande.
     await expect(page.locator('[data-test="item-detalles"]')).toBeVisible();
     await expect(page.locator('.item__clase')).toHaveText('Lácteos');
-    await expect(page.locator('.item__estado')).toContainText('4 unit');
+    await expect(page.locator('.item__estado')).toContainText('4 ud.');
     await expect(page.locator('.item__estado')).toContainText('Nevera');
     await expect(page.locator('[data-test="item-detalles"]')).toContainText('8480000123456');
     await expect(page.locator('[data-test="item-detalles"]')).toContainText('18/10/2026');
@@ -240,7 +240,7 @@ test.describe('la ficha del articulo de inventario', () => {
     await expect(page).toHaveURL(new RegExp(`/pantry/inventario/${id}/editar$`));
 
     // El stock se ve pero no se toca: la regla de la ## 12x, dicha en la propia pantalla.
-    await expect(page.locator('[data-test="editar-stock"]')).toContainText('4 unit');
+    await expect(page.locator('[data-test="editar-stock"]')).toContainText('4 ud.');
 
     const viewportInicial = page.viewportSize();
     expect(viewportInicial).not.toBeNull();

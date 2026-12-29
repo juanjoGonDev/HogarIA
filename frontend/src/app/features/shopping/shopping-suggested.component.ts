@@ -1,3 +1,4 @@
+import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, computed, inject, OnInit, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
@@ -43,7 +44,15 @@ const MOTIVO_VARIANTE: Record<MotivoDeSugerencia, 'error' | 'warning' | 'primary
 @Component({
   selector: 'app-shopping-suggested',
   standalone: true,
-  imports: [CommonModule, TranslatePipe, ButtonComponent, BadgeComponent, ModalComponent, IconComponent],
+  imports: [
+    UnitLabelPipe,
+    CommonModule,
+    TranslatePipe,
+    ButtonComponent,
+    BadgeComponent,
+    ModalComponent,
+    IconComponent
+  ],
   template: `
     @if (sePuedeAplicar()) {
       <div class="sug-trigger">
@@ -75,16 +84,16 @@ const MOTIVO_VARIANTE: Record<MotivoDeSugerencia, 'error' | 'warning' | 'primary
       @if (shopping.cargandoSugerencia()) {
         <p class="sug__carga" data-test="sugerida-cargando">…</p>
       } @else if (filas().length === 0) {
-        <p class="sug__abierta" data-test="sugerida-abierta">{{
-          'shopping_suggested.lista_abierta' | t: { n: listaAbierta()?.itemsPendientes ?? 0 }
-        }}</p>
+        <p class="sug__abierta" data-test="sugerida-abierta">
+          {{ 'shopping_suggested.lista_abierta' | t: { n: listaAbierta()?.itemsPendientes ?? 0 } }}
+        </p>
       } @else {
         <ul class="sug__lista">
           @for (fila of filas(); track fila.name) {
             <li class="sug__fila" [attr.data-test]="'sugerida-item-' + fila.name">
               <span class="sug__nombre">{{ fila.name }}</span>
               <span class="sug__cantidad"
-                >×{{ fila.quantity }}{{ fila.unit ? ' ' + fila.unit : '' }}</span
+                >×{{ fila.quantity }}{{ fila.unit ? ' ' + (fila.unit | unit) : '' }}</span
               >
               <app-badge [variant]="varianteDe(fila)" size="sm">{{
                 MOTIVO_CLAVE[fila.motivo] | t
@@ -108,9 +117,9 @@ const MOTIVO_VARIANTE: Record<MotivoDeSugerencia, 'error' | 'warning' | 'primary
           </p>
         }
         @if (listaAbierta(); as abierta) {
-          <p class="sug__abierta" data-test="sugerida-abierta">{{
-            'shopping_suggested.lista_abierta' | t: { n: abierta.itemsPendientes }
-          }}</p>
+          <p class="sug__abierta" data-test="sugerida-abierta">
+            {{ 'shopping_suggested.lista_abierta' | t: { n: abierta.itemsPendientes } }}
+          </p>
         }
       }
 

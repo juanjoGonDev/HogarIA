@@ -67,13 +67,18 @@ const MAX_CHAT_MEALS = 28;
   template: `
     <main class="weekly-planning" data-test="weekly-planning-page">
       <header class="weekly-planning__header">
-        <a class="planning-back" routerLink="/calendar" [attr.aria-disabled]="isBusy()">
+        <a
+          class="planning-back"
+          data-app-bar="back"
+          routerLink="/calendar"
+          [attr.aria-disabled]="isBusy()"
+        >
           <app-icon name="chevron_left" [size]="18" [label]="null" />
           <span>{{ 'calendar.planning.back_to_calendar' | t }}</span>
         </a>
         <div>
           <p class="planning-eyebrow">{{ 'calendar.planning.eyebrow' | t }}</p>
-          <h1>{{ 'calendar.planning.title' | t }}</h1>
+          <h1 class="app-bar-title">{{ 'calendar.planning.title' | t }}</h1>
           <p class="planning-lede">{{ 'calendar.planning.intro' | t }}</p>
         </div>
       </header>
@@ -127,112 +132,115 @@ const MAX_CHAT_MEALS = 28;
         </ol>
 
         <section *ngIf="step() === 1" class="planning-card" data-test="planning-step-setup">
-          <div class="planning-card__heading">
-            <div>
-              <h2>{{ 'calendar.planning.setup_title' | t }}</h2>
-              <p>{{ 'calendar.planning.setup_hint' | t }}</p>
+          <ng-container *ngIf="setupPart() === 'meals'">
+            <div class="planning-card__heading">
+              <div>
+                <h2>{{ 'calendar.planning.setup_title' | t }}</h2>
+                <p>{{ 'calendar.planning.setup_hint' | t }}</p>
+              </div>
+              <span class="planning-week-tag">{{ planRangeLabel() }}</span>
             </div>
-            <span class="planning-week-tag">{{ planRangeLabel() }}</span>
-          </div>
-          <p *ngIf="caducanPronto().length" class="planning-hint" data-test="gen-caducidades">
-            {{ 'calendar.caducan_pronto' | t: { productos: caducanPronto().join(', ') } }}
-          </p>
+            <p *ngIf="caducanPronto().length" class="planning-hint" data-test="gen-caducidades">
+              {{ 'calendar.caducan_pronto' | t: { productos: caducanPronto().join(', ') } }}
+            </p>
 
-          <div class="planning-form-grid">
-            <label class="planning-field">
-              <span>{{ 'calendar.planning.range_start' | t }}</span>
-              <input
-                type="date"
-                name="planStartDate"
-                [(ngModel)]="planStartDate"
-                (ngModelChange)="onPlanningRangeChanged()"
-                [disabled]="isBusy()"
-                data-test="planning-range-start"
-              />
-            </label>
-            <label class="planning-field">
-              <span>{{ 'calendar.planning.range_end' | t }}</span>
-              <input
-                type="date"
-                name="planEndDate"
-                [min]="planStartDate"
-                [(ngModel)]="planEndDate"
-                (ngModelChange)="onPlanningRangeChanged()"
-                [disabled]="isBusy()"
-                data-test="planning-range-end"
-              />
-            </label>
-            <label class="planning-field">
-              <span>{{ 'calendar.calorias_diarias_opcional' | t }}</span>
-              <input
-                type="number"
-                name="planCalories"
-                min="800"
-                max="6000"
-                step="50"
-                [(ngModel)]="caloriesTarget"
-                (ngModelChange)="saveSession()"
-                [disabled]="isBusy()"
-              />
-            </label>
-          </div>
-          <p
-            *ngIf="!isValidPlanningRange()"
-            class="planning-hint"
-            role="alert"
-            data-test="planning-range-error"
-          >
-            {{ 'calendar.planning.range_limit' | t }}
-          </p>
-
-          <fieldset class="planning-fieldset">
-            <legend>{{ 'calendar.objetivo' | t }}</legend>
-            <div class="planning-option-grid">
-              <button
-                *ngFor="let goal of goalOptions"
-                type="button"
-                class="planning-choice"
-                [attr.data-test]="'planning-goal-' + goal.value"
-                [class.is-selected]="goalTypes.includes(goal.value)"
-                [attr.aria-pressed]="goalTypes.includes(goal.value)"
-                [disabled]="isBusy()"
-                (click)="toggleGoal(goal.value)"
-              >
-                <app-icon [name]="goal.icon" [size]="18" [label]="null" />
-                <span>{{ goal.labelKey | t }}</span>
-              </button>
-            </div>
-            <label class="planning-field" *ngIf="goalTypes.includes('custom')">
-              <span>{{ 'calendar.describe_tu_objetivo' | t }}</span>
-              <textarea
-                name="planningGoalFeedback"
-                rows="3"
-                [(ngModel)]="customInstructions"
-                (ngModelChange)="saveSession()"
-                [disabled]="isBusy()"
-                [placeholder]="'calendar.ej_cenas_ligeras_y' | t"
-              ></textarea>
-            </label>
-          </fieldset>
-
-          <fieldset class="planning-fieldset">
-            <legend>{{ 'calendar.que_comidas_quieres_en' | t }}</legend>
-            <p class="planning-hint">{{ 'calendar.planning.meal_selection_hint' | t }}</p>
-            <div class="planning-meal-grid">
-              <label *ngFor="let meal of allowedMealTypes()" class="planning-check">
+            <div class="planning-form-grid">
+              <label class="planning-field">
+                <span>{{ 'calendar.planning.range_start' | t }}</span>
                 <input
-                  type="checkbox"
-                  [attr.data-test]="'planning-meal-' + meal"
-                  [checked]="mealTypes.includes(meal)"
+                  type="date"
+                  name="planStartDate"
+                  [(ngModel)]="planStartDate"
+                  (ngModelChange)="onPlanningRangeChanged()"
                   [disabled]="isBusy()"
-                  (change)="toggleMealType(meal, $any($event.target).checked)"
+                  data-test="planning-range-start"
                 />
-                <span>{{ mealLabel(meal) }}</span>
+              </label>
+              <label class="planning-field">
+                <span>{{ 'calendar.planning.range_end' | t }}</span>
+                <input
+                  type="date"
+                  name="planEndDate"
+                  [min]="planStartDate"
+                  [(ngModel)]="planEndDate"
+                  (ngModelChange)="onPlanningRangeChanged()"
+                  [disabled]="isBusy()"
+                  data-test="planning-range-end"
+                />
+              </label>
+              <label class="planning-field">
+                <span>{{ 'calendar.calorias_diarias_opcional' | t }}</span>
+                <input
+                  type="number"
+                  name="planCalories"
+                  min="800"
+                  max="6000"
+                  step="50"
+                  [(ngModel)]="caloriesTarget"
+                  (ngModelChange)="saveSession()"
+                  [disabled]="isBusy()"
+                />
               </label>
             </div>
-          </fieldset>
+            <p
+              *ngIf="!isValidPlanningRange()"
+              class="planning-hint"
+              role="alert"
+              data-test="planning-range-error"
+            >
+              {{ 'calendar.planning.range_limit' | t }}
+            </p>
+
+            <fieldset class="planning-fieldset">
+              <legend>{{ 'calendar.objetivo' | t }}</legend>
+              <div class="planning-option-grid">
+                <button
+                  *ngFor="let goal of goalOptions"
+                  type="button"
+                  class="planning-choice"
+                  [attr.data-test]="'planning-goal-' + goal.value"
+                  [class.is-selected]="goalTypes.includes(goal.value)"
+                  [attr.aria-pressed]="goalTypes.includes(goal.value)"
+                  [disabled]="isBusy()"
+                  (click)="toggleGoal(goal.value)"
+                >
+                  <app-icon [name]="goal.icon" [size]="18" [label]="null" />
+                  <span>{{ goal.labelKey | t }}</span>
+                </button>
+              </div>
+              <label class="planning-field" *ngIf="goalTypes.includes('custom')">
+                <span>{{ 'calendar.describe_tu_objetivo' | t }}</span>
+                <textarea
+                  name="planningGoalFeedback"
+                  rows="3"
+                  [(ngModel)]="customInstructions"
+                  (ngModelChange)="saveSession()"
+                  [disabled]="isBusy()"
+                  [placeholder]="'calendar.ej_cenas_ligeras_y' | t"
+                ></textarea>
+              </label>
+            </fieldset>
+
+            <fieldset class="planning-fieldset">
+              <legend>{{ 'calendar.que_comidas_quieres_en' | t }}</legend>
+              <p class="planning-hint">{{ 'calendar.planning.meal_selection_hint' | t }}</p>
+              <div class="planning-meal-grid">
+                <label *ngFor="let meal of allowedMealTypes()" class="planning-check">
+                  <input
+                    type="checkbox"
+                    [attr.data-test]="'planning-meal-' + meal"
+                    [checked]="mealTypes.includes(meal)"
+                    [disabled]="isBusy()"
+                    (change)="toggleMealType(meal, $any($event.target).checked)"
+                  />
+                  <span>{{ mealLabel(meal) }}</span>
+                </label>
+              </div>
+            </fieldset>
+          </ng-container>
 
           <app-ai-participants
+            *ngIf="setupPart() === 'people'"
             [members]="members()"
             [selectedMemberIds]="householdMemberIds"
             (selectedMemberIdsChange)="updateMembers($event)"
@@ -248,29 +256,51 @@ const MAX_CHAT_MEALS = 28;
           >
             {{ key | t }}
           </p>
-          <div class="planning-actions">
-            <button
-              type="button"
-              class="planning-button planning-button--quiet"
-              (click)="discardWorkflow()"
-              [disabled]="isBusy()"
-            >
-              {{ 'calendar.planning.discard' | t }}
-            </button>
-            <button
-              type="button"
-              class="planning-button planning-button--primary"
-              [disabled]="!canGenerate()"
-              [attr.aria-busy]="isGenerating()"
-              data-test="planning-generate"
-              (click)="generateWeeklyPlan()"
-            >
-              <span *ngIf="!isGenerating()">{{ 'calendar.planning.generate' | t }}</span>
-              <span *ngIf="isGenerating()" role="status">{{
-                'calendar.planning.generating' | t
-              }}</span>
-              <span class="planning-spinner" *ngIf="isGenerating()" aria-hidden="true"></span>
-            </button>
+          <div class="planning-actions planning-actions--sticky">
+            <ng-container *ngIf="setupPart() === 'meals'; else peopleActions">
+              <button
+                type="button"
+                class="planning-button planning-button--quiet"
+                (click)="discardWorkflow()"
+                [disabled]="isBusy()"
+              >
+                {{ 'calendar.planning.discard' | t }}
+              </button>
+              <button
+                type="button"
+                class="planning-button planning-button--primary"
+                [disabled]="!canGenerate()"
+                data-test="planning-people"
+                (click)="setupPart.set('people')"
+              >
+                {{ 'calendar.planning.continue' | t }}
+              </button>
+            </ng-container>
+            <ng-template #peopleActions>
+              <button
+                type="button"
+                class="planning-button planning-button--quiet"
+                data-test="planning-people-back"
+                (click)="setupPart.set('meals')"
+                [disabled]="isBusy()"
+              >
+                {{ 'calendar.planning.previous' | t }}
+              </button>
+              <button
+                type="button"
+                class="planning-button planning-button--primary"
+                [disabled]="!canGenerate()"
+                [attr.aria-busy]="isGenerating()"
+                data-test="planning-generate"
+                (click)="generateWeeklyPlan()"
+              >
+                <span *ngIf="!isGenerating()">{{ 'calendar.planning.generate' | t }}</span>
+                <span *ngIf="isGenerating()" role="status">{{
+                  'calendar.planning.generating' | t
+                }}</span>
+                <span class="planning-spinner" *ngIf="isGenerating()" aria-hidden="true"></span>
+              </button>
+            </ng-template>
           </div>
         </section>
 
@@ -1095,9 +1125,15 @@ const MAX_CHAT_MEALS = 28;
         .planning-week-tag {
           width: fit-content;
         }
+        .planning-eyebrow {
+          display: none;
+        }
         .planning-form-grid {
-          grid-template-columns: 1fr;
-          gap: 0;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0 var(--space-3);
+        }
+        .planning-form-grid > :last-child {
+          grid-column: 1 / -1;
         }
         .planning-option-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1140,11 +1176,13 @@ const MAX_CHAT_MEALS = 28;
           padding: 0;
           text-align: start;
         }
-        .planning-actions {
-          flex-wrap: wrap;
-        }
         .planning-actions > button {
           flex: 1 1 auto;
+          font-size: var(--text-sm);
+          white-space: nowrap;
+        }
+        .planning-choice {
+          font-size: var(--text-sm);
         }
         .planning-actions--sticky {
           margin: 0 -15px -18px;
@@ -1193,6 +1231,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   readonly maxChatMeals = MAX_CHAT_MEALS;
   readonly tab = signal<'plan' | 'list'>('plan');
   readonly step = signal<1 | 2 | 3>(1);
+  readonly setupPart = signal<'meals' | 'people'>('meals');
   readonly proposal = signal<WeeklyPlanProposal | null>(null);
   readonly errorKey = signal<TranslationKey | null>(null);
   readonly isInterrupted = signal(false);
@@ -1416,6 +1455,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   }
 
   stepBackToSetup(): void {
+    this.setupPart.set('meals');
     this.setStep(1);
   }
 

@@ -1,3 +1,4 @@
+import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -36,6 +37,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
   selector: 'app-recipe-detail-view',
   standalone: true,
   imports: [
+    UnitLabelPipe,
     CommonModule,
     FormsModule,
     ButtonComponent,
@@ -63,11 +65,12 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
       <header *ngIf="!embedded" class="recipe-detail-page__header">
         <app-button
           class="recipe-detail-page__back"
+          data-app-bar="back"
           variant="ghost"
           (onClick)="closeRequested.emit()"
         >
           <app-icon name="chevron_left" [size]="18" [label]="null" />
-          <span class="recipe-detail-page__back-label">{{ 'recipes.return_to_list' | t }}</span>
+          <span>{{ 'recipes.return_to_list' | t }}</span>
         </app-button>
         <h1
           *ngIf="!isCookingMode"
@@ -103,7 +106,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
             (onClick)="editRequested.emit()"
           >
             <app-icon name="edit" [size]="16" [label]="null" />
-            {{ 'recipes.edit_recipe' | t }}
+            <span class="recipe-detail-page__edit-label">{{ 'recipes.edit_recipe' | t }}</span>
           </app-button>
         </div>
       </header>
@@ -735,7 +738,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
                         <span class="recipe-detail__ingredient-line">
                           <strong
                             >{{ scaledIngredientQuantity(ing.quantity) | number: '1.0-2' }}
-                            {{ ing.unit }}</strong
+                            {{ ing.unit | unit }}</strong
                           >
                           {{ ing.name }}
                           <span *ngIf="ing.isOptional" class="recipe-detail__optional">{{

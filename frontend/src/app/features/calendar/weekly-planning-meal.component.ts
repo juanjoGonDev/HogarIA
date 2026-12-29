@@ -45,6 +45,7 @@ import { RECIPE_MEASUREMENT_UNITS } from '../recipes/recipe-detail.util';
     <main class="planning-detail" data-test="planning-meal-detail">
       <a
         class="planning-detail__back"
+        data-app-bar="back"
         [routerLink]="['/calendar/planning']"
         [queryParams]="{ tab: 'list' }"
       >

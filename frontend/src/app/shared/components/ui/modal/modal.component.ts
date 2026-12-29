@@ -41,7 +41,14 @@ const FOCUSABLE_SELECTOR =
         [attr.aria-describedby]="descriptionId || null"
         tabindex="-1"
       >
-        <div class="modal__header">
+        <div
+          class="modal__header"
+          [class.modal__header--draggable]="closable"
+          (pointerdown)="onSheetDragStart($event)"
+          (pointermove)="onSheetDragMove($event)"
+          (pointerup)="onSheetDragEnd($event)"
+          (pointercancel)="onSheetDragEnd($event, true)"
+        >
           <h2 class="modal__title">{{ title }}</h2>
           <button
             *ngIf="closable"
@@ -203,6 +210,61 @@ const FOCUSABLE_SELECTOR =
         border-top: 1px solid var(--border-default);
       }
 
+      /* En movil todo dialogo es una hoja: sale de abajo, junto al pulgar, y se baja arrastrando. */
+      @media (max-width: 640px) {
+        .modal-overlay,
+        .modal-overlay--safe-area {
+          align-items: flex-end;
+          padding: 0;
+        }
+
+        .modal,
+        .modal-overlay--visual-viewport .modal {
+          width: 100%;
+          max-width: none;
+          max-height: calc(100% - var(--space-10));
+          border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          --modal-enter-opacity: 1;
+          --modal-enter-transform: translateY(100%);
+        }
+
+        .modal--full,
+        .modal-overlay--visual-viewport .modal--full {
+          height: calc(100% - var(--space-10));
+        }
+
+        .modal__header {
+          position: relative;
+          padding: var(--space-4) var(--space-3) var(--space-2) var(--space-4);
+        }
+
+        .modal__header--draggable {
+          touch-action: none;
+          user-select: none;
+        }
+
+        .modal__header--draggable::before {
+          content: '';
+          position: absolute;
+          top: var(--space-2);
+          left: 50%;
+          width: 36px;
+          height: 4px;
+          border-radius: var(--radius-full);
+          background: var(--border-strong);
+          transform: translateX(-50%);
+        }
+
+        .modal__body {
+          padding: var(--space-4);
+        }
+
+        .modal__footer {
+          padding: var(--space-3) var(--space-4);
+        }
+      }
+
       @keyframes fadeIn {
         from {
           opacity: 0;
@@ -214,8 +276,8 @@ const FOCUSABLE_SELECTOR =
 
       @keyframes scaleIn {
         from {
-          opacity: 0;
-          transform: scale(0.95);
+          opacity: var(--modal-enter-opacity, 0);
+          transform: var(--modal-enter-transform, scale(0.95));
         }
         to {
           opacity: 1;
@@ -245,6 +307,7 @@ export class ModalComponent implements OnChanges, AfterViewChecked, OnDestroy {
 
   private _previouslyFocusedElement: HTMLElement | null = null;
   private _focusOnOpen = false;
+  private _sheetDrag: { id: number; y: number; at: number } | null = null;
   private _trackedVisualViewport: VisualViewport | null = null;
   private _trackedOverlay: HTMLElement | null = null;
   private _lastVisualViewportTop: number | null = null;
@@ -328,6 +391,38 @@ export class ModalComponent implements OnChanges, AfterViewChecked, OnDestroy {
 
   onOverlayClick(event: MouseEvent): void {
     if (this.closeOnOverlay && (event.target as HTMLElement).classList.contains('modal-overlay')) {
+      this.close();
+    }
+  }
+
+  onSheetDragStart(event: PointerEvent): void {
+    if (
+      !this.closable ||
+      !event.isPrimary ||
+      !window.matchMedia('(max-width: 640px)').matches ||
+      (event.target as Element).closest('button')
+    ) {
+      return;
+    }
+    this._sheetDrag = { id: event.pointerId, y: event.clientY, at: event.timeStamp };
+    (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+  }
+
+  onSheetDragMove(event: PointerEvent): void {
+    const dialog = this._dialogRef?.nativeElement;
+    if (this._sheetDrag?.id !== event.pointerId || !dialog) return;
+    dialog.style.transform = `translateY(${Math.max(0, event.clientY - this._sheetDrag.y)}px)`;
+  }
+
+  onSheetDragEnd(event: PointerEvent, cancelled = false): void {
+    const drag = this._sheetDrag;
+    const dialog = this._dialogRef?.nativeElement;
+    if (drag?.id !== event.pointerId || !dialog) return;
+    this._sheetDrag = null;
+    const distance = event.clientY - drag.y;
+    const speed = distance / Math.max(1, event.timeStamp - drag.at);
+    dialog.style.transform = '';
+    if (!cancelled && (distance > dialog.offsetHeight / 3 || (distance > 40 && speed > 0.5))) {
       this.close();
     }
   }

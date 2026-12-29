@@ -120,10 +120,11 @@ test('los títulos principales comparten geometría tipográfica en sus vistas',
       const title = page.locator(heading.selector);
       await expect(title, `${heading.route} debe mostrar su h1`).toHaveCount(1);
       await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      await expect(title).toBeVisible();
       await expect(title).not.toHaveText('');
+      const visibleTitle = viewport.width < 1024 ? '[data-test="app-bar-title"]' : heading.selector;
+      await expect(page.locator(visibleTitle)).toBeVisible();
 
-      const geometry = await readHeadingGeometry(page, heading.selector);
+      const geometry = await readHeadingGeometry(page, visibleTitle);
       const lineHeight = Number.parseFloat(geometry.style.lineHeight);
       expect(
         Math.abs(geometry.height - lineHeight * geometry.lineCount),

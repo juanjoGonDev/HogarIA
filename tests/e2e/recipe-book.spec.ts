@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { registerWithHousehold } from './helpers/auth';
 import { mockRecipeStepPhotos } from './helpers/recipe-step-photos';
+import { backControl } from './helpers/app-bar';
 
 const SYNTHETIC_COVER_ID = '0123456789abcdef01234567';
 const SYNTHETIC_COVER_PATH = `/api/recipe-images/${SYNTHETIC_COVER_ID}`;
@@ -542,7 +543,7 @@ test.describe('Libro de recetas', () => {
     await page.keyboard.press('Enter');
     const detail = page.locator('[data-test="recipe-detail-page"]');
     await expect(detail).toBeVisible();
-    await page.getByRole('button', { name: 'Volver a recetas' }).focus();
+    await backControl(page).focus();
     await page.keyboard.press('Enter');
     await expect(detail).toBeHidden();
     await expect(page.locator('[data-test="recipe-list-view"]')).toBeVisible();
@@ -728,10 +729,10 @@ test.describe('Libro de recetas', () => {
       await expect(featured).toBeVisible();
       await expect(toolbar).toBeVisible();
       expect(geometry.quickFilters?.top).toBeLessThan(geometry.toolbar?.top ?? Infinity);
-      expectNear(geometry.quickFilters?.top ?? -1, 241, 'filtros rápidos móvil');
+      expectNear(geometry.quickFilters?.top ?? -1, 226, 'filtros rápidos móvil');
       expectNear(
         geometry.featured?.top ?? -1,
-        355,
+        340,
         'destacado móvil tras controles de búsqueda y vista'
       );
     } else {

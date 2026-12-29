@@ -12,6 +12,13 @@
  * planificador al leer la respuesta del modelo (HOGARIA-SPEC §12s-A).
  */
 export const uiEs = {
+  'ui.unit.unit': 'ud.',
+  'ui.unit.bunch': 'manojo',
+  'ui.unit.slice': 'loncha',
+  'ui.unit.piece': 'pieza',
+  'ui.unit.cup': 'taza',
+  'ui.unit.tbsp': 'cda.',
+  'ui.unit.tsp': 'cdta.',
   'ui.que_la_ia_la_planifique': 'Que la IA la planifique',
   'ui.el_modelo_no_esta': 'El modelo no esta disponible ahora mismo.',
   'ui.falta_configurar_la_ia': 'Falta configurar la IA para leer fotos.',
@@ -210,6 +217,13 @@ export const uiEs = {
 } as const;
 
 export const uiEn: Record<keyof typeof uiEs, string> = {
+  'ui.unit.unit': 'pcs',
+  'ui.unit.bunch': 'bunch',
+  'ui.unit.slice': 'slice',
+  'ui.unit.piece': 'piece',
+  'ui.unit.cup': 'cup',
+  'ui.unit.tbsp': 'tbsp',
+  'ui.unit.tsp': 'tsp',
   'ui.que_la_ia_la_planifique': 'Let the AI plan it',
   'ui.el_modelo_no_esta': 'The model is not available right now.',
   'ui.falta_configurar_la_ia': 'Set up the AI before reading photos.',

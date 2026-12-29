@@ -2,3 +2,4 @@
 // espanol dentro del pipe. Si vuelve a hacer falta, que nazca traduciendo, como el de dificultad (## 12u).
 export * from './catalog-label.pipe';
 export * from './difficulty.pipe';
+export * from './unit-label.pipe';

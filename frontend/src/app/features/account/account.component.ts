@@ -67,7 +67,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
       <header class="account__head">
         <div>
           <p class="account__eyebrow">{{ 'nav.household' | t }}</p>
-          <h1 class="page-heading account__title">{{ 'account.mi_cuenta' | t }}</h1>
+          <h1 class="page-heading account__title app-bar-title">{{ 'account.mi_cuenta' | t }}</h1>
           <p class="account__subtitle">
             {{ 'account.tu_nombre_tu_foto' | t }}
             <a routerLink="/preferences" class="account__inline-link">{{ 'nav.preferences' | t }}</a

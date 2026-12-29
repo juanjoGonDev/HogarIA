@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { test, expect } from './fixtures';
 import { mockAiFunctionAvailable } from './helpers/ai';
 import { registerAndGoto } from './helpers/auth';
+import { backControl } from './helpers/app-bar';
 
 const syntheticProposal = (date: string) => ({
   days: [
@@ -55,12 +56,12 @@ test.describe('Planificación IA — flujo de pantalla completa', () => {
     const custom = page.locator('[data-test="planning-goal-custom"]');
     await custom.click();
 
-    const generate = page.getByTestId('planning-generate');
+    const next = page.getByTestId('planning-people');
     const text = page.locator('[name="planningGoalFeedback"]');
     await expect(text).toBeVisible();
-    await expect(generate).toBeDisabled();
+    await expect(next).toBeDisabled();
     await text.fill('Más legumbres y cenas sencillas.');
-    await expect(generate).toBeEnabled();
+    await expect(next).toBeEnabled();
   });
 
   test('los objetivos mantienen geometría legible a 320 px y no crean overflow', async ({
@@ -135,6 +136,7 @@ test.describe('Planificación IA — flujo de pantalla completa', () => {
         body: JSON.stringify({ success: true, data: syntheticProposal('2026-11-30') })
       });
     });
+    await page.getByTestId('planning-people').click();
     await page.getByTestId('planning-generate').click();
     await expect(page.locator('[data-test="planning-step-review"]')).toBeVisible();
     expect(payload?.goals).toMatchObject({
@@ -260,7 +262,7 @@ test.describe('Planificación IA — flujo de pantalla completa', () => {
     });
 
     await openPlanner(page);
-    await page.getByRole('link', { name: 'Volver al calendario' }).click();
+    await backControl(page).click();
     await expect(page.locator('h1.calendar__title')).toBeVisible();
     expect(planningRequests).toBe(0);
   });

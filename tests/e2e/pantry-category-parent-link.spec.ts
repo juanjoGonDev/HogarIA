@@ -99,18 +99,15 @@ test.describe('enlace directo para crear subcategorías', () => {
         const boton = document
           .querySelector<HTMLElement>('[data-test="gestor-categorias-guardar"]')
           ?.getBoundingClientRect();
-        const navegacion = document
-          .querySelector<HTMLElement>('.bottom-nav')
-          ?.getBoundingClientRect();
         return {
           top: boton?.top,
           bottom: boton?.bottom,
           height: boton?.height,
-          navTop: navegacion?.top
+          viewportHeight: window.innerHeight
         };
       });
       expect(cta.top).toBeGreaterThanOrEqual(0);
-      expect(cta.bottom).toBeLessThanOrEqual(cta.navTop!);
+      expect(cta.bottom).toBeLessThanOrEqual(cta.viewportHeight);
       await page.screenshot({
         path: join(directorio, 'alta-subcategoria-cta-393x851.png'),
         animations: 'disabled'

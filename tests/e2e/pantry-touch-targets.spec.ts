@@ -79,7 +79,7 @@ test.describe('Pantry — objetivos táctiles de acciones por ingrediente', () =
         (element) => getComputedStyle(element).display
       );
       if (viewport.width <= 719) {
-        expect(rowDisplay, `reflujo en tarjeta a ${viewport.width}px`).toBe('block');
+        expect(rowDisplay, `fila compacta a ${viewport.width}px`).toBe('flex');
       } else if (viewport.width <= 900) {
         expect(rowDisplay, `vuelve a la tabla desde 720px (${viewport.width}px)`).toBe('table-row');
         const scrollCanvas = page.locator('[data-test="pantry-tabla-inventario"] .tabla__lienzo');

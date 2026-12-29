@@ -319,7 +319,7 @@ test('los campos de texto equivalentes comparten geometría entre vistas', async
   await registerAndGoto(page, '/account', 'Text field geometry');
   if (testInfo.project.name === 'mobile-chrome') {
     await expect(page.locator('.header__menu')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('.sidebar-overlay')).toHaveCount(0);
+    await expect(page.locator('.sidebar-overlay')).toBeHidden();
   }
   const accountName = page.locator('#account-name');
   await expect(accountName).toBeVisible();
@@ -333,7 +333,7 @@ test('los campos de texto equivalentes comparten geometría entre vistas', async
         .poll(() => sidebar.evaluate((element) => element.getBoundingClientRect().right))
         .toBeLessThanOrEqual(1);
       await expect(page.locator('.header__menu')).toHaveAttribute('aria-expanded', 'false');
-      await expect(page.locator('.sidebar-overlay')).toHaveCount(0);
+      await expect(page.locator('.sidebar-overlay')).toBeHidden();
       await accountName.scrollIntoViewIfNeeded();
       const accountFieldHit = await accountName.evaluate((element) => {
         const rect = element.getBoundingClientRect();
@@ -419,7 +419,7 @@ test('los campos de texto equivalentes comparten geometría entre vistas', async
     await page.setViewportSize(viewport);
     if (testInfo.project.name === 'mobile-chrome' && viewport.width < 1024) {
       await expect(page.locator('.header__menu')).toHaveAttribute('aria-expanded', 'false');
-      await expect(page.locator('.sidebar-overlay')).toHaveCount(0);
+      await expect(page.locator('.sidebar-overlay')).toBeHidden();
       await expect
         .poll(() =>
           page

@@ -82,7 +82,9 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
     <div class="tray">
       <header class="tray__head">
         <div>
-          <h1 class="page-heading tray__title">{{ 'shopping_lists.lista_de_la_compra' | t }}</h1>
+          <h1 class="page-heading tray__title app-bar-title">
+            {{ 'shopping_lists.lista_de_la_compra' | t }}
+          </h1>
           <p class="tray__subtitle">{{ 'shopping_lists.cesta_por_tienda_precio' | t }}</p>
         </div>
         <div class="tray__head-actions">

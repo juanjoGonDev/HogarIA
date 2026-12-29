@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { expect, test, type Locator, type Page } from './fixtures';
 import { registerAndGoto } from './helpers/auth';
+import { openCalendarAction } from './helpers/calendar-ui';
 
 const VIEWPORTS = [
   { width: 320, height: 568 },
@@ -154,10 +155,15 @@ function assertModalFits(shell: ModalShell, expectedMaxWidth: string): void {
   const [paddingTop, paddingRight, paddingBottom, paddingLeft] = shell.overlay.padding.map(
     (value) => Number.parseFloat(value)
   );
-  const maxWidth = Number.parseFloat(expectedMaxWidth);
   const availableWidth = shell.viewport.width - paddingLeft - paddingRight;
-  expect(shell.dialog.maxWidth).toBe(expectedMaxWidth);
-  expect(shell.dialog.box.width).toBeCloseTo(Math.min(maxWidth, availableWidth), 1);
+  if (shell.viewport.width <= 640) {
+    expect(shell.dialog.box.width).toBeCloseTo(shell.viewport.width, 1);
+    expect(shell.dialog.box.bottom).toBeCloseTo(shell.viewport.height, 1);
+  } else {
+    const maxWidth = Number.parseFloat(expectedMaxWidth);
+    expect(shell.dialog.maxWidth).toBe(expectedMaxWidth);
+    expect(shell.dialog.box.width).toBeCloseTo(Math.min(maxWidth, availableWidth), 1);
+  }
   expect(shell.overlay.position).toBe('fixed');
   expect(shell.overlay.box.left).toBe(0);
   expect(shell.overlay.box.top).toBe(0);
@@ -217,6 +223,7 @@ async function assertKeyboardTrapAndClose(
 test('los diálogos `md` y `lg` comparten shell, accesibilidad y geometría responsive', async ({
   page
 }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await registerAndGoto(page, '/calendar', 'Modal shell geometry');
   const calendarTrigger = page
     .locator('.cal-top__right')
@@ -239,6 +246,7 @@ test('los diálogos `md` y `lg` comparten shell, accesibilidad y geometría resp
     assertModalFits(shell, '500px');
     calendarMeasurements.push(shell);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await assertKeyboardTrapAndClose(page, calendarDialog, calendarTrigger);
 
   await page.goto('/ai-config');
@@ -290,12 +298,7 @@ test('los diálogos `md` y `lg` comparten shell, accesibilidad y geometría resp
     await aiConfigDialog.locator('.modal__close').click();
     await expect(aiConfigDialog).toHaveCount(0);
     await page.goto('/calendar');
-    const objectivesTrigger = page
-      .locator('.cal-top__right')
-      .getByRole('button', { name: /Objetivo/ })
-      .first();
-    await expect(objectivesTrigger).toBeVisible();
-    await objectivesTrigger.click();
+    await openCalendarAction(page, /Objetivo/);
     await expect(calendarDialog).toBeVisible();
     await waitForModalAnimation(calendarDialog);
     await page.setViewportSize(viewport);

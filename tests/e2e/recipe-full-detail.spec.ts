@@ -8,6 +8,7 @@ import {
   deleteSyntheticRecipe,
   waitForStableView
 } from './helpers/recipe-fixtures';
+import { backControl } from './helpers/app-bar';
 
 const fullRecipe = {
   name: 'Arroz de prueba detallado',
@@ -191,10 +192,6 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
     await expect(timings).toHaveCSS('display', 'grid');
     await expect(timings).not.toContainText('porciones');
     await expect(timings.locator(':scope > span')).toHaveCount(4);
-    if (testInfo.project.name === 'mobile-chrome') {
-      await expect(timings.locator('.recipe-detail__timing-label--full').first()).toBeHidden();
-      await expect(timings.locator('.recipe-detail__timing-label--compact').first()).toBeVisible();
-    }
     const screenshotDirectory = resolveScreenshotDirectory('.e2e-screenshots/recipe-redesign');
     mkdirSync(screenshotDirectory, { recursive: true });
     await page.screenshot({
@@ -259,7 +256,7 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
       const summaryMeta = await detail.locator('.recipe-detail__meta').boundingBox();
       const summaryDescription = await detail.locator('.recipe-detail__description').boundingBox();
       const summaryTimings = await timings.boundingBox();
-      const backAction = await page.locator('.recipe-detail-page__back').boundingBox();
+      const backAction = await page.locator('[data-test="app-bar-back"]').boundingBox();
       const editAction = await page.locator('[data-test="recipe-edit-action"]').boundingBox();
       expect(pageHeader).not.toBeNull();
       expect(pageTitle).not.toBeNull();
@@ -269,7 +266,7 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
       expect(backAction).not.toBeNull();
       expect(editAction).not.toBeNull();
       expect(pageTitle!.x).toBeCloseTo(pageHeader!.x, 0);
-      expect(pageTitle!.width).toBeGreaterThanOrEqual(pageHeader!.width - 1);
+      expect(pageTitle!.x + pageTitle!.width).toBeLessThanOrEqual(editAction!.x);
       expect(detailTabsBox!.x).toBeCloseTo(16, 0);
       expect(detailTabsBox!.width).toBeCloseTo(358, 0);
       expect(pageTitle!.y + pageTitle!.height).toBeLessThanOrEqual(summaryMeta!.y + 1);
@@ -279,7 +276,7 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
       );
       expect(summaryTimings!.y + summaryTimings!.height).toBeLessThanOrEqual(detailTabsBox!.y + 1);
       expect(detailTabsBox!.y + detailTabsBox!.height).toBeLessThanOrEqual(preparationBox!.y + 1);
-      expect(backAction!.y).toBeCloseTo(editAction!.y, 0);
+      expect(editAction!.y).toBeGreaterThanOrEqual(backAction!.y + backAction!.height);
       expect(pageTitle!.y).toBeGreaterThanOrEqual(backAction!.y + backAction!.height);
       expect(editAction!.x + editAction!.width).toBeLessThanOrEqual(
         pageHeader!.x + pageHeader!.width
@@ -344,9 +341,10 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
           expect(actionBox).not.toBeNull();
           expect(assistantBox).not.toBeNull();
           expect(
-            actionBox!.x + actionBox!.width,
-            `el CTA fijo no invade el FAB a ${responsiveViewport.width}px`
-          ).toBeLessThanOrEqual(assistantBox!.x);
+            assistantBox!.y + assistantBox!.height,
+            `la IA vive en la barra superior a ${responsiveViewport.width}px`
+          ).toBeLessThanOrEqual(56);
+          expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(responsiveViewport.width);
         }
         await page.setViewportSize(viewport);
       }
@@ -540,7 +538,7 @@ test('la ficha completa presenta detalle, ajusta raciones solo en pantalla y no 
 
     await detailLevel.locator('[data-test="recipe-detail-level-expert"]').click();
     await expect(detail).toContainText('proporción de dos a uno');
-    const backToRecipes = page.getByRole('button', { name: 'Volver a recetas' });
+    const backToRecipes = backControl(page);
     await backToRecipes.focus();
     await backToRecipes.press('Enter');
     await expect(page).toHaveURL(/\/recipes\?collection=all&page=1$/);

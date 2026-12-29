@@ -44,6 +44,11 @@ export interface DataTableColumna {
   filtrable?: boolean;
   alineacion?: 'start' | 'center' | 'end';
   ancho?: string;
+  /**
+   * Sitio en la fila compacta del movil. Sin declarar: la primera columna es el titulo, `acciones` va al final
+   * y el resto es detalle. `detalle-etiqueta` antepone la etiqueta, para cifras que solas no dicen nada.
+   */
+  movil?: 'titulo' | 'detalle' | 'detalle-etiqueta' | 'final' | 'oculta';
   /** Etiqueta del valor para la celda y para el menu de filtro (enums). Sin esto, valor crudo. */
   etiquetaValor?: (valor: unknown) => string;
 }

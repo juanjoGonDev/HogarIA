@@ -1006,7 +1006,7 @@ test.describe('Generación de recetas IA', () => {
       await expect(ingredientsTab).toHaveAttribute('aria-selected', 'true');
       await expect(page.locator('[data-test="recipe-serving-count"]')).toHaveValue('1');
       await expect(page.locator('[data-test="recipe-ingredients"] li').first()).toContainText(
-        '2 unit'
+        '2 ud.'
       );
       await expect(page.locator('[data-test="recipe-batch-warning"]')).toContainText(
         batchCookingWarning
@@ -1014,7 +1014,7 @@ test.describe('Generación de recetas IA', () => {
       const savedServings = page.locator('[data-test="recipe-serving-count"]');
       await savedServings.fill('4');
       await expect(page.locator('[data-test="recipe-ingredients"] li').first()).toContainText(
-        '8 unit'
+        '8 ud.'
       );
       await savedServings.fill('1');
       await page
@@ -1033,7 +1033,7 @@ test.describe('Generación de recetas IA', () => {
       await expect(cookingServings).toHaveValue('1');
       await cookingServings.fill('4');
       await cookingServings.press('Tab');
-      await expect(page.locator('[data-test="cooking-ingredient"]')).toContainText('8 unit');
+      await expect(page.locator('[data-test="cooking-ingredient"]')).toContainText('8 ud.');
       expect(syntheticProvider.requests).toHaveLength(1);
       await captureScreenshot(
         page,

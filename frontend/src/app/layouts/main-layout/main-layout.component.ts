@@ -9,6 +9,8 @@ import {
   signal
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map, startWith } from 'rxjs';
 import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ModulesService } from '../../core/services/modules.service';
@@ -26,6 +28,7 @@ import { HouseholdSwitcherComponent } from '../../shared/components/household-sw
 import { HouseholdPlanningAutomationNoticeComponent } from '../../shared/components/household-planning-automation-notice.component';
 import { AiActionAssistantLauncherComponent } from '../../shared/components/ai-action-assistant-launcher.component';
 import { AiProviderRequiredDialogComponent } from '../../shared/components/ai-provider-required-dialog.component';
+import { AiProviderAvailabilityService } from '../../core/services/ai-provider-availability.service';
 import { HouseholdService } from '../../core/services/household.service';
 import type { DrawerGestureSource } from './mobile-drawer-gesture.controller';
 import type { TranslationKey } from '../../core/i18n';
@@ -39,6 +42,11 @@ interface NavItem {
    * IA se veia como una cajita—.
    */
   icon: IconName;
+}
+
+interface AppBar {
+  title: TranslationKey;
+  back: string | null;
 }
 
 @Component({
@@ -66,36 +74,43 @@ interface NavItem {
   template: `
     <div class="layout">
       <!-- Mobile Header -->
-      <header class="header" [attr.inert]="isDrawerModal() ? '' : null">
-        <button
-          type="button"
-          class="header__menu"
-          aria-controls="primary-sidebar"
-          [attr.aria-expanded]="isSidebarOpen()"
-          [attr.aria-label]="(isSidebarOpen() ? 'ui.close_menu' : 'ui.open_menu') | t"
-          (click)="toggleSidebar($event)"
-        >
-          <app-icon
-            [name]="isSidebarOpen() ? 'close' : 'menu'"
-            [size]="24"
-            [label]="isSidebarOpen() ? ('ui.close_menu' | t) : ('ui.open_menu' | t)"
-          />
-        </button>
-        <span class="header__title">
-          <app-icon name="home" [size]="20" [label]="null" />
-          <span class="header__title-text">{{ 'app.name' | t }}</span>
-        </span>
+      <header
+        class="header"
+        [class.header--assistant]="assistantAvailability.isConfigured('assistant') === true"
+        [attr.inert]="isDrawerModal() ? '' : null"
+      >
+        @if (appBar().back) {
+          <button
+            type="button"
+            class="header__menu"
+            data-test="app-bar-back"
+            [attr.aria-label]="'nav.back' | t"
+            (click)="goBack()"
+          >
+            <app-icon name="chevron_left" [size]="24" [label]="null" />
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="header__menu"
+            aria-controls="primary-sidebar"
+            [attr.aria-expanded]="isSidebarOpen()"
+            [attr.aria-label]="(isSidebarOpen() ? 'ui.close_menu' : 'ui.open_menu') | t"
+            (click)="toggleSidebar($event)"
+          >
+            <app-icon
+              [name]="isSidebarOpen() ? 'close' : 'menu'"
+              [size]="24"
+              [label]="isSidebarOpen() ? ('ui.close_menu' | t) : ('ui.open_menu' | t)"
+            />
+          </button>
+        }
+        <span class="header__title" data-test="app-bar-title">{{ appBar().title | t }}</span>
         <div class="header__queue-controls">
           <app-ai-active-jobs-indicator />
           <!-- La cola de lectura de tickets se conserva separada del resumen global de IA. -->
           <app-receipt-queue *ngIf="hasActiveHousehold()" class="header__queue" />
         </div>
-        <button type="button" class="header__profile" (click)="navigateToProfile()">
-          <!-- La foto tambien aqui: era el unico avatar de la app que ignoraba la
-               URL del usuario, asi que en el movil se veia la inicial aunque la
-               persona tuviera foto en el sidebar. -->
-          <app-avatar [name]="authService.userName()" [src]="userAvatar()" size="sm"></app-avatar>
-        </button>
       </header>
 
       <!-- Sidebar (Desktop) -->
@@ -263,9 +278,8 @@ interface NavItem {
         z-index: 100;
         display: flex;
         align-items: center;
-        justify-content: space-between;
         height: var(--app-mobile-header-height);
-        padding: 0 var(--space-4);
+        padding: 0 var(--space-2);
         background: var(--bg-secondary);
         border-bottom: 1px solid var(--border-default);
         gap: var(--space-2);
@@ -275,13 +289,13 @@ interface NavItem {
         }
       }
 
-      .header__menu,
-      .header__profile {
+      .header__menu {
         display: flex;
+        flex: none;
         align-items: center;
         justify-content: center;
-        width: 40px;
-        height: 40px;
+        width: 44px;
+        height: 44px;
         border-radius: var(--radius-lg);
         background: none;
         border: none;
@@ -296,19 +310,12 @@ interface NavItem {
       }
 
       .header__title {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-2);
-        /* La marca del layout va en la cabecera de arriba: el nombre, y el icono de la casa. */
+        flex: 1;
+        min-width: 0;
         font-family: var(--font-display);
         font-size: var(--text-lg);
         font-weight: var(--font-bold);
-        color: var(--primary);
-        min-width: 0;
-      }
-
-      .header__title-text {
-        min-width: 0;
+        color: var(--text-primary);
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
@@ -544,21 +551,16 @@ interface NavItem {
       /* Main Content */
       .main {
         padding-top: 56px;
-        /* Keep the final actionable row clear of the fixed assistant launcher. */
-        padding-bottom: calc(
-          52px + max(var(--space-5), env(safe-area-inset-bottom, 0px)) + var(--space-2)
-        );
+        padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
         min-height: 100vh;
-
-        @media (max-width: 767px) {
-          padding-bottom: calc(
-            52px + var(--space-3) + env(safe-area-inset-bottom, 0px) + var(--space-2)
-          );
-        }
 
         @media (min-width: 1024px) {
           margin-left: 280px;
           padding-top: 0;
+          /* Keep the final actionable row clear of the floating assistant launcher. */
+          padding-bottom: calc(
+            52px + max(var(--space-5), env(safe-area-inset-bottom, 0px)) + var(--space-2)
+          );
         }
       }
 
@@ -577,6 +579,16 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   private readonly householdService = inject(HouseholdService);
   private readonly modules = inject(ModulesService);
   private readonly zone = inject(NgZone);
+  readonly assistantAvailability = inject(AiProviderAvailabilityService);
+  /** Titulo y destino de «volver» de la ruta activa; los declara cada ruta en su `data`. */
+  readonly appBar = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => this.readAppBar())
+    ),
+    { initialValue: this.readAppBar() }
+  );
   readonly hasMultipleHouseholds = computed(() => this.householdService.memberships().length > 1);
   private sidebarTrigger: HTMLElement | null = null;
   private drawerGestureController:
@@ -760,6 +772,23 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
     if (this.isDrawerModal() && !this.sidebarElement()?.contains(event.target as Node)) {
       this.drawerFocusableElements()[0]?.focus();
     }
+  }
+
+  /** Pulsa el «volver» de la pantalla, que sabe si hay cambios que confirmar; si no hay, sube un nivel. */
+  goBack(): void {
+    const pageBack = document.querySelector<HTMLElement>('.main [data-app-bar="back"]');
+    if (pageBack) (pageBack.querySelector('button') ?? pageBack).click();
+    else void this.router.navigateByUrl(this.appBar().back ?? '/dashboard');
+  }
+
+  private readAppBar(): AppBar {
+    let route = this.router.routerState?.snapshot?.root;
+    while (route?.firstChild) route = route.firstChild;
+    const data = route?.data as
+      (Partial<AppBar> & { detail?: AppBar & { query: string } }) | undefined;
+    const detail = data?.detail;
+    const active = detail && route?.queryParamMap.has(detail.query) ? detail : data;
+    return { title: active?.title ?? 'app.name', back: active?.back ?? null };
   }
 
   suppressGestureClick(event: Event): void {

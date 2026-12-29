@@ -81,6 +81,7 @@ import { I18nService } from '../../core/services/i18n.service';
 import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
 import { dateLocale } from '../../core/time';
 import { calendarViewDates, calendarViewRange, shiftCalendarAnchor } from './calendar-view.util';
+import { SwipePageDirective } from '../../shared/directives/swipe-page.directive';
 import { CalendarMiniMonthComponent } from './calendar-mini-month.component';
 import { CalendarYearComponent } from './calendar-year.component';
 import { CalendarAgendaViewComponent } from './calendar-agenda-view.component';
@@ -147,6 +148,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
     ModalComponent,
     CalendarMonthComponent,
     CalendarTimelineComponent,
+    SwipePageDirective,
     CalendarMiniMonthComponent,
     CalendarYearComponent,
     CalendarAgendaViewComponent,
@@ -235,6 +237,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
               <button
                 type="button"
                 class="cal-pill"
+                data-compact="hide"
                 (click)="openGoalsModal()"
                 [attr.aria-label]="goalAriaLabel()"
                 [attr.title]="goalAriaLabel()"
@@ -247,6 +250,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
               <button
                 type="button"
                 class="cal-btn"
+                data-compact="hide"
                 data-test="calendar-replan-open"
                 (click)="openReplanModal()"
               >
@@ -260,11 +264,25 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
               type="button"
               class="cal-pill cal-pill--add"
               data-test="event-add"
+              [attr.aria-label]="'calendar.evento' | t"
               (click)="openEventModal()"
             >
               <app-icon name="add" [size]="16" [label]="null" />
               <span>{{ 'calendar.evento' | t }}</span>
             </button>
+            @if (kitchen()) {
+              <button
+                type="button"
+                class="cal-icon-btn"
+                data-compact="only"
+                data-test="calendar-more"
+                aria-haspopup="dialog"
+                [attr.aria-label]="'calendar.more_options' | t"
+                (click)="isOptionsOpen.set(true)"
+              >
+                <app-icon name="more_vert" [size]="20" [label]="null" />
+              </button>
+            }
           </div>
         </header>
 
@@ -408,7 +426,12 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
         </div>
 
         <!-- ══ Rejilla ══ -->
-        <div class="cal-body" [class.is-loading]="isLoading()" [attr.aria-busy]="isLoading()">
+        <div
+          class="cal-body"
+          (appSwipePage)="shift($event)"
+          [class.is-loading]="isLoading()"
+          [attr.aria-busy]="isLoading()"
+        >
           <div class="cal-skeleton" *ngIf="showSkeleton()" aria-hidden="true">
             <span *ngFor="let row of [0, 1, 2]"></span>
           </div>
@@ -514,6 +537,37 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
       </section>
 
       <!-- ══ Suelta de la casa ══ -->
+      <app-modal
+        [isOpen]="isOptionsOpen()"
+        [title]="'calendar.more_options' | t"
+        size="sm"
+        (onClose)="isOptionsOpen.set(false)"
+      >
+        <div class="cal-options">
+          <button
+            type="button"
+            class="cal-options__item"
+            [attr.aria-label]="goalAriaLabel()"
+            (click)="isOptionsOpen.set(false); openGoalsModal()"
+          >
+            <app-icon name="tune" [size]="20" [label]="null" />
+            <span>{{ 'calendar.objetivo' | t }}</span>
+            @if (goalCount() > 0) {
+              <span class="cal-goal-count" aria-hidden="true">{{ goalCount() }}</span>
+            }
+          </button>
+          <button
+            type="button"
+            class="cal-options__item"
+            data-test="calendar-options-replan"
+            (click)="isOptionsOpen.set(false); openReplanModal()"
+          >
+            <app-icon name="refresh" [size]="20" [label]="null" />
+            <span>{{ 'calendar.replan_open' | t }}</span>
+          </button>
+        </div>
+      </app-modal>
+
       <app-modal
         class="calendar-event-modal"
         [isOpen]="isEventModalOpen()"
@@ -1157,6 +1211,34 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
   `,
   styles: [
     `
+      .cal-options {
+        display: grid;
+      }
+
+      .cal-options__item {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 48px;
+        padding: 0 var(--space-2);
+        border: 0;
+        border-radius: var(--radius-md);
+        background: none;
+        color: var(--text-primary);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .cal-options__item:hover {
+        background: var(--bg-tertiary);
+      }
+
+      .cal-options__item:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+      }
+
       :where(
         .cal-icon-btn,
         .cal-pill,
@@ -1236,6 +1318,7 @@ export class CalendarComponent implements OnInit {
   );
 
   readonly isMealModalOpen = signal(false);
+  readonly isOptionsOpen = signal(false);
   readonly generatingRecipeMealId = signal<string | null>(null);
   readonly recipeGenerationMeal = signal<CalendarMeal | null>(null);
   readonly recipeGenerationFailedMeal = signal<CalendarMeal | null>(null);

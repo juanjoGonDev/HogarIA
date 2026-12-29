@@ -1,3 +1,4 @@
+import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -63,6 +64,7 @@ const VACIO: FormularioArticulo = {
   selector: 'app-pantry-item-edit',
   standalone: true,
   imports: [
+    UnitLabelPipe,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -79,6 +81,7 @@ const VACIO: FormularioArticulo = {
       <a
         [routerLink]="['/pantry', 'inventario', id]"
         class="editar__volver"
+        data-app-bar="back"
         data-test="editar-volver"
       >
         <app-icon name="chevron_left" [size]="16" [label]="null" />
@@ -87,7 +90,7 @@ const VACIO: FormularioArticulo = {
 
       @if (articulo(); as art) {
         <header class="editar__cabecera">
-          <h1 class="editar__titulo">{{ 'pantry.item_editar' | t }}</h1>
+          <h1 class="editar__titulo app-bar-title">{{ 'pantry.item_editar' | t }}</h1>
           <p class="editar__nombre">{{ art.name | catalog }}</p>
         </header>
 
@@ -211,7 +214,10 @@ const VACIO: FormularioArticulo = {
           <div class="editar__stock" data-test="editar-stock">
             <span class="editar__etiqueta">{{ 'pantry.cantidad' | t }}</span>
             <p class="editar__stock-valor">
-              {{ 'pantry.en_despensa_cantidad' | t: { cantidad: art.quantity + ' ' + art.unit } }}
+              {{
+                'pantry.en_despensa_cantidad'
+                  | t: { cantidad: art.quantity + ' ' + (art.unit | unit) }
+              }}
             </p>
             <p class="editar__ayuda">{{ 'pantry.item_stock_pista' | t }}</p>
           </div>

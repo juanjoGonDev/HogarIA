@@ -7,6 +7,7 @@ import {
   deleteSyntheticRecipe,
   waitForStableView
 } from './helpers/recipe-fixtures';
+import { backControl } from './helpers/app-bar';
 
 const TOKEN_KEY = 'hogar:v1:auth_token';
 const DECORATIVE_EMOJI = /\p{Extended_Pictographic}/u;
@@ -127,7 +128,7 @@ test('Recipe and Pantry decorative icons are SVG while food and recipe content s
     await expect(warning.locator('app-icon[name="error_outline"]')).toHaveCount(1);
     expect(DECORATIVE_EMOJI.test(await tip.innerText())).toBe(false);
     expect(DECORATIVE_EMOJI.test(await warning.innerText())).toBe(false);
-    await page.getByRole('button', { name: 'Volver a recetas' }).click();
+    await backControl(page).click();
 
     for (const viewport of [
       { width: 320, height: 568 },
@@ -168,6 +169,11 @@ test('Recipe and Pantry decorative icons are SVG while food and recipe content s
       { width: 844, height: 390 }
     ]) {
       await page.setViewportSize(viewport);
+      await page
+        .locator('.modal')
+        .evaluate((element) =>
+          Promise.all(element.getAnimations().map((animation) => animation.finished))
+        );
       const modal = await page.locator('.modal').boundingBox();
       expect(modal?.x).toBeGreaterThanOrEqual(0);
       expect(modal?.y).toBeGreaterThanOrEqual(0);

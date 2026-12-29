@@ -8,6 +8,7 @@ import {
   deleteSyntheticRecipe,
   waitForStableView
 } from './helpers/recipe-fixtures';
+import { backControl } from './helpers/app-bar';
 
 test('la tarjeta sugerida abre la página de detalle y conserva el deep link', async ({ page }) => {
   await registerAndGoto(page, '/dashboard', 'dashboard-recipes');
@@ -41,7 +42,7 @@ test('la tarjeta sugerida abre la página de detalle y conserva el deep link', a
     await expect(page.locator('[data-test="recipe-detail-page"]')).toBeVisible();
     await expect(page.locator('[data-test="recipe-detail-title"]')).toHaveText(recipe.name);
     await expect(page.locator('.recipe-detail')).toBeVisible();
-    await page.getByRole('button', { name: 'Volver a recetas' }).click();
+    await backControl(page).click();
     await expect(page).toHaveURL(/\/recipes$/);
   } finally {
     await deleteSyntheticRecipe(page, recipe);

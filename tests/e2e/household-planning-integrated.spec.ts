@@ -876,6 +876,7 @@ test('recorre planificación del hogar y guarda automatización futura sin escri
     const weekdayPicker = automationPanel.locator(
       '[data-test="planning-automation-weekday"] button'
     );
+    await page.mouse.move(0, 0);
     await weekdayPicker.focus();
     await page.keyboard.press('ArrowDown');
     const weekdayList = automationPanel.getByRole('listbox', { name: 'Día de la semana' });

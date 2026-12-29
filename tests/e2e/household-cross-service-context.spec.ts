@@ -121,7 +121,7 @@ async function chooseHome(page: Page, name: string): Promise<void> {
   await expect(trigger).toHaveAttribute('aria-label', `Hogar activo: ${name}`);
   if (test.info().project.name === 'mobile-chrome') {
     await page.locator('.sidebar__close').click();
-    await expect(page.locator('.sidebar-overlay')).toHaveCount(0);
+    await expect(page.locator('.sidebar-overlay')).toBeHidden();
   }
 }
 

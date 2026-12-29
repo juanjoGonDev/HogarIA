@@ -49,7 +49,7 @@ const ESTADO_VARIANTE: Record<
   template: `
     <div class="tickets">
       <header class="tickets__head">
-        <h1 class="tickets__title">{{ 'receipts.titulo' | t }}</h1>
+        <h1 class="tickets__title app-bar-title">{{ 'receipts.titulo' | t }}</h1>
         <p class="tickets__subtitle">{{ 'receipts.subtitulo' | t }}</p>
       </header>
 

@@ -86,7 +86,7 @@ test('las acciones equivalentes de la cabecera del calendario comparten geometr�
     );
 
     const controls = await page
-      .locator('.cal-top button:not(.picker__trigger)')
+      .locator('.cal-top button:not(.picker__trigger):visible')
       .evaluateAll((buttons) =>
         buttons.map((button) => {
           const element = button as HTMLButtonElement;
@@ -170,8 +170,10 @@ test('las acciones equivalentes de la cabecera del calendario comparten geometr�
       })
     );
 
-    expect(controls, `controles de acción a ${viewport.width}×${viewport.height}`).toHaveLength(7);
-    expect(viewPicker.width).toBe(144);
+    expect(controls, `controles de acción a ${viewport.width}×${viewport.height}`).toHaveLength(
+      viewport.width <= 760 ? 6 : 7
+    );
+    if (viewport.width > 760) expect(viewPicker.width).toBe(144);
     expect(viewPicker.height).toBe(44);
     expect(viewPicker.paddingBlockStart).toBe('8px');
     expect(viewPicker.paddingBlockEnd).toBe('8px');
@@ -208,7 +210,7 @@ test('las acciones equivalentes de la cabecera del calendario comparten geometr�
           `${viewport.width}×${viewport.height} cal-jump size: ${datePicker.width}×${datePicker.height} vs ${reference.height}px`
         );
       }
-      if (new Set(groupGaps).size !== 1) {
+      if (viewport.width > 760 && new Set(groupGaps).size !== 1) {
         mismatches.push(
           `${viewport.width}×${viewport.height} toolbar gaps differ: ${groupGaps.join(', ')}`
         );
@@ -459,6 +461,7 @@ test('la CTA de planificación conserva su geometría mientras carga y está des
     await planner.locator('[data-test="planning-goal-custom"]').click();
     await planner.locator('[name="planningGoalFeedback"]').fill('Fixture de geometría');
 
+    await planner.getByTestId('planning-people').click();
     const generateButton = planner.getByTestId('planning-generate');
     await expect(generateButton).toBeEnabled();
     const screenshotDirectory =

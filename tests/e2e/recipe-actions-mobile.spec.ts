@@ -7,6 +7,7 @@ import {
   deleteSyntheticRecipe,
   waitForStableView
 } from './helpers/recipe-fixtures';
+import { backControl } from './helpers/app-bar';
 
 const AI_PROVIDER_ROUTES = new Set([
   '/api/ai/test-connection',
@@ -216,7 +217,7 @@ test('el detalle a página completa conserva scroll y teclado; el formulario IA 
         });
       }
 
-      const backToRecipes = page.getByRole('button', { name: 'Volver a recetas' });
+      const backToRecipes = backControl(page);
       await backToRecipes.focus();
       await page.keyboard.press('Enter');
       await expect(detailPage).toBeHidden();

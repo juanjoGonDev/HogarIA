@@ -1,3 +1,4 @@
+import { UnitLabelPipe } from '../pipes/unit-label.pipe';
 import { CommonModule } from '@angular/common';
 import {
   afterNextRender,
@@ -277,6 +278,7 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
   selector: 'app-ai-action-assistant-dialog',
   standalone: true,
   imports: [
+    UnitLabelPipe,
     CommonModule,
     TranslatePipe,
     ButtonComponent,
@@ -904,8 +906,9 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
                           </small>
                           <ul *ngIf="recipeServingsValid(action)">
                             <li *ngFor="let ingredient of recipeServingsPreview(action)">
-                              {{ ingredient.name }}: {{ ingredient.before }} {{ ingredient.unit }} →
-                              {{ ingredient.after }} {{ ingredient.unit }}
+                              {{ ingredient.name }}: {{ ingredient.before }}
+                              {{ ingredient.unit | unit }} → {{ ingredient.after }}
+                              {{ ingredient.unit | unit }}
                             </li>
                           </ul>
                         </fieldset>
@@ -1139,7 +1142,7 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
                                 <ul>
                                   <li *ngFor="let ingredient of recipe.recipe.ingredients">
                                     {{ ingredient.name }} · {{ ingredient.quantity }}
-                                    {{ ingredient.unit }}
+                                    {{ ingredient.unit | unit }}
                                   </li>
                                 </ul>
                               </details>
@@ -1394,7 +1397,7 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
                           <ul>
                             <li *ngFor="let ingredient of recipeIngredients(action)">
                               {{ ingredient.name }} — {{ ingredient.quantity }}
-                              {{ ingredient.unit }}
+                              {{ ingredient.unit | unit }}
                               <span *ngIf="ingredient.preparation">
                                 ({{ ingredient.preparation }})
                               </span>
@@ -1581,7 +1584,9 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
                                 )
                               "
                             />
-                            <span>{{ line.name }} · {{ line.quantity }} {{ line.unit }}</span>
+                            <span
+                              >{{ line.name }} · {{ line.quantity }} {{ line.unit | unit }}</span
+                            >
                           </label>
                           <p>
                             {{ mealShoppingStatusLabel(line.status) | t }}
@@ -1653,7 +1658,9 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
                                 )
                               "
                             />
-                            <span>{{ line.name }} · {{ line.quantity }} {{ line.unit }}</span>
+                            <span
+                              >{{ line.name }} · {{ line.quantity }} {{ line.unit | unit }}</span
+                            >
                           </label>
                           <p>
                             {{ mealShoppingStatusLabel(line.status) | t }}

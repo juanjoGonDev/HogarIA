@@ -19,7 +19,25 @@ export const navEs = {
   'nav.recipes': 'Recetas',
   'nav.receipts': 'Tickets',
   'nav.settings': 'Configuración',
-  'nav.shopping': 'Compra'
+  'nav.shopping': 'Compra',
+  'nav.back': 'Volver',
+  'nav.account': 'Mi cuenta',
+  'nav.ai_config': 'Configuración de IA',
+  'nav.ai_queue': 'Cola de IA',
+  'nav.planning': 'Planificar comidas',
+  'nav.planned_meal': 'Comida planificada',
+  'nav.replan': 'Replanificar',
+  'nav.expiry': 'Caducidades',
+  'nav.item': 'Artículo',
+  'nav.item_edit': 'Editar artículo',
+  'nav.catalog': 'Catálogo',
+  'nav.categories': 'Categorías',
+  'nav.products': 'Productos',
+  'nav.receipt': 'Ticket',
+  'nav.recipe': 'Receta',
+  'nav.recipe_new': 'Nueva receta',
+  'nav.recipe_edit': 'Editar receta',
+  'nav.shopping_list': 'Lista'
 } as const;
 
 export const navEn: Record<keyof typeof navEs, string> = {
@@ -35,5 +53,23 @@ export const navEn: Record<keyof typeof navEs, string> = {
   'nav.recipes': 'Recipes',
   'nav.receipts': 'Receipts',
   'nav.settings': 'Settings',
-  'nav.shopping': 'Shopping'
+  'nav.shopping': 'Shopping',
+  'nav.back': 'Back',
+  'nav.account': 'My account',
+  'nav.ai_config': 'AI settings',
+  'nav.ai_queue': 'AI queue',
+  'nav.planning': 'Plan meals',
+  'nav.planned_meal': 'Planned meal',
+  'nav.replan': 'Replan',
+  'nav.expiry': 'Expiry dates',
+  'nav.item': 'Item',
+  'nav.item_edit': 'Edit item',
+  'nav.catalog': 'Catalogue',
+  'nav.categories': 'Categories',
+  'nav.products': 'Products',
+  'nav.receipt': 'Receipt',
+  'nav.recipe': 'Recipe',
+  'nav.recipe_new': 'New recipe',
+  'nav.recipe_edit': 'Edit recipe',
+  'nav.shopping_list': 'List'
 };

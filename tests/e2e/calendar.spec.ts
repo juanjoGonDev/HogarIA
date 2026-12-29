@@ -2,7 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { registerAndGoto, skipOnboarding } from './helpers/auth';
-import { selectCalendarView } from './helpers/calendar-ui';
+import { openCalendarAction, selectCalendarView } from './helpers/calendar-ui';
+import { backControl } from './helpers/app-bar';
 
 /**
  * El calendario se ve en tres formatos (día / semana / mes) y lo que se pinta es
@@ -47,7 +48,9 @@ async function openMealEditorFromTimeline(
 ): Promise<import('@playwright/test').Locator> {
   const meal = page.locator('[data-test="timeline-block-meal"]').filter({ hasText: dish });
   await expect(meal).toHaveCount(1);
-  await page.getByRole('button', { name: `Editar ${dish}`, exact: true }).click();
+  const edit = page.getByRole('button', { name: `Editar ${dish}`, exact: true });
+  if (!(await edit.isVisible())) await page.locator('.tl__daynum').first().click();
+  await edit.click();
 
   const editor = page.locator('app-modal:has(#meal-custom)');
   await expect(editor.locator('.modal__title')).toContainText('Editar Comida');
@@ -535,14 +538,14 @@ test.describe('Calendario', () => {
       .locator('[name="planningGoalFeedback"]')
       .fill('Más proteína, verduras y cenas variadas.');
 
-    await planner.getByRole('link', { name: 'Volver al calendario' }).click();
+    await backControl(page).click();
     await expect(page.locator('h1.calendar__title')).toBeVisible();
   });
 
   test('los objetivos se guardan sobre la semana que se esta viendo', async ({
     page
   }, testInfo) => {
-    await page.getByRole('button', { name: /Objetivo/ }).click();
+    await openCalendarAction(page, /Objetivo/);
     const modal = page.locator('.modal-overlay');
     await expect(modal.locator('.modal__title')).toContainText('Objetivos Nutricionales');
 
@@ -559,21 +562,25 @@ test.describe('Calendario', () => {
     const objectiveButton = page.getByRole('button', {
       name: 'Objetivo: Comida variada · Ganar músculo · Personalizado'
     });
-    await expect(objectiveButton).toContainText('Objetivo');
-    await expect(objectiveButton.locator('.cal-goal-count')).toHaveText('3');
-    await expect(objectiveButton).toHaveAttribute(
-      'title',
-      'Objetivo: Comida variada · Ganar músculo · Personalizado'
-    );
-    const controlHeights = await page
-      .locator('.cal-top .cal-pill, .cal-top .cal-btn')
-      .evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect().height));
-    expect(controlHeights.length).toBeGreaterThan(1);
-    expect(new Set(controlHeights)).toEqual(new Set([44]));
-    const objectiveWidth = await objectiveButton.evaluate(
-      (control) => control.getBoundingClientRect().width
-    );
-    expect(objectiveWidth).toBeLessThanOrEqual(160);
+    if (await page.locator('[data-test="calendar-more"]').isHidden()) {
+      await expect(objectiveButton).toContainText('Objetivo');
+      await expect(objectiveButton.locator('.cal-goal-count')).toHaveText('3');
+      await expect(objectiveButton).toHaveAttribute(
+        'title',
+        'Objetivo: Comida variada · Ganar músculo · Personalizado'
+      );
+      const controlHeights = await page
+        .locator('.cal-top .cal-pill, .cal-top .cal-btn')
+        .evaluateAll((controls) =>
+          controls.map((control) => control.getBoundingClientRect().height)
+        );
+      expect(controlHeights.length).toBeGreaterThan(1);
+      expect(new Set(controlHeights)).toEqual(new Set([44]));
+      const objectiveWidth = await objectiveButton.evaluate(
+        (control) => control.getBoundingClientRect().width
+      );
+      expect(objectiveWidth).toBeLessThanOrEqual(160);
+    }
     // ...y la vista de dia usa las calorias nuevas como denominador
     await selectCalendarView(page, 'day', 'Día');
     // El separador de miles lo decide el ICU del navegador: en un Chromium con
@@ -653,7 +660,7 @@ test.describe('Calendario', () => {
     expect(writes).toEqual(['POST']);
 
     // El evento se crea mañana; selecciona esa fecha para que aparezca si cambia de semana.
-    await page.getByRole('gridcell', { name: `Ver el día ${eventDate}`, exact: true }).click();
+    await page.locator('.cal-jump input').fill(eventDate);
 
     const eventCard = page
       .locator('[data-test="timeline-block-event"]')

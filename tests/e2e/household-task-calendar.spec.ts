@@ -252,6 +252,8 @@ test('las tareas del hogar se mantienen legibles, visibles y accesibles en las v
       const eventAdd = page.locator('[data-test="event-add"]');
       await eventAdd.focus();
       await page.keyboard.press('Tab');
+      await expect(page.locator('[data-test="calendar-more"]')).toBeFocused();
+      await page.keyboard.press('Tab');
       if ((await page.locator('[data-test="layer-meals"]').count()) > 0) {
         await page.keyboard.press('Tab');
       }

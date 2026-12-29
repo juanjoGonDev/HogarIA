@@ -398,7 +398,7 @@ test.describe('authenticated mobile navigation drawer', () => {
           const selectors = [
             '.header',
             '.header__menu',
-            '.header__profile',
+            '.header__title',
             '.sidebar',
             '.sidebar__header',
             '.sidebar__nav',

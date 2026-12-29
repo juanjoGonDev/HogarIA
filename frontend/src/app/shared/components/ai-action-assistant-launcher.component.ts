@@ -97,10 +97,28 @@ import { AiActionAssistantDialogComponent } from './ai-action-assistant-dialog.c
         outline-offset: 3px;
       }
 
-      @media (max-width: 767px) {
+      /* Con la barra superior visible la IA es una accion mas de ella: flotando tapaba «Guardar». */
+      @media (max-width: 1023px) {
         :host {
-          right: max(var(--space-3), env(safe-area-inset-right, 0px));
-          bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-3));
+          z-index: 101;
+          top: calc(6px + var(--hogaria-safe-area-top));
+          right: max(var(--space-2), var(--hogaria-safe-area-right));
+          bottom: auto;
+        }
+
+        .assistant-launcher__button,
+        .assistant-launcher__button--household {
+          width: 44px;
+          height: 44px;
+          border: 0;
+          background: var(--bg-secondary);
+          color: var(--primary);
+          box-shadow: none;
+          transform: none;
+        }
+
+        .assistant-launcher__button:hover {
+          background: var(--bg-tertiary);
         }
       }
 

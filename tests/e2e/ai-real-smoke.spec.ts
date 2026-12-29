@@ -22,6 +22,7 @@ import {
   AI_LIVE_ASSISTANT_ACTION_KINDS,
   AI_LIVE_WORKFLOWS_SMOKE_GREP
 } from '../../scripts/ai-live-smoke-contract.mjs';
+import { backControl } from './helpers/app-bar';
 
 const TOKEN_KEY = 'hogar:v1:auth_token';
 const PROVIDER_KEY_MARKER = '__HOGARIA_AI_REAL_SMOKE_PROVIDER_KEY__';
@@ -1414,7 +1415,7 @@ test('procesa solo los tickets reales seleccionados y verifica la revisión sin 
     await page.reload();
     await expect(storeField).toHaveValue(qaStore);
     await expect(dateField).toHaveValue('2024-03-01');
-    await page.getByRole('link', { name: 'Volver a tickets' }).click();
+    await backControl(page).click();
     const historyRow = page
       .locator('[data-test="receipt-history"] [data-test="ticket-history-item"]')
       .filter({ hasText: qaStore });
@@ -2010,7 +2011,7 @@ test('recorre los ocho AiJobKind con WebAPI real y ticket sintético editable', 
   });
   reportLiveSmokePhase('synthetic-receipt-edited');
 
-  await page.getByRole('link', { name: 'Volver a tickets' }).click();
+  await backControl(page).click();
   const correctedRow = page
     .locator('[data-test="receipt-history"] [data-test="ticket-history-item"]')
     .filter({ hasText: STORE_CORRECTED });

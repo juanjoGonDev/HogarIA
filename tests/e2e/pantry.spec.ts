@@ -171,10 +171,10 @@ test.describe('Pantry — inventario en tabla', () => {
     await tabla(page).locator('[data-test="tabla-filtro-unit"]').click();
     const menu = page.locator('.menu');
     // La semantica es la de Excel: todas las casillas nacen marcadas y lo que se hace es DESMARCAR las que
-    // no interesan. Quitar «g» y «unit» deja la tabla con las filas en litros.
+    // no interesan. Quitar «g» y «ud.» deja la tabla con las filas en litros.
     await menu.locator('.menu__fila', { hasText: /^g/ }).locator('button[role="checkbox"]').click();
     await menu
-      .locator('.menu__fila', { hasText: /^unit/ })
+      .locator('.menu__fila', { hasText: /^ud\./ })
       .locator('button[role="checkbox"]')
       .click();
 
