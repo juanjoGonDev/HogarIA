@@ -1156,7 +1156,7 @@ test('plano por hogar, propuesta revisable y tareas semanales zonificadas en PC 
     .first()
     .evaluate((path) => {
       const probe = document.createElement('span');
-      probe.style.color = 'var(--primary)';
+      probe.style.color = 'var(--primary-dark)';
       document.body.append(probe);
       const primary = getComputedStyle(probe).color;
       probe.remove();

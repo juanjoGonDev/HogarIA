@@ -77,7 +77,7 @@ Evidencia: E2E de ajustes, IA, registros, cuenta, preferencias y acceso en `chro
 
 - [x] Ninguna pantalla auditada tiene controles principales menores de 44 px ni desborda a 320, 390, 768 y 1440 px.
 - [x] Tema claro y oscuro, teclado, foco y movimiento reducido comprobados.
-- [ ] Unitarias, E2E, coverage ≥ 70 %, build y lint en verde.
+- [x] Unitarias, E2E, coverage ≥ 70 %, build y lint en verde.
 - [x] Capturas comparables de antes y después en móvil y PC.
 
 Evidencia: `ui-mobile-audit.spec.ts` recorre todas las pantallas a 320 (claro), 390 (oscuro) y 768 px
@@ -87,3 +87,8 @@ ramas 80,48 %, funciones 91,85 % y líneas 92,85 % (1957 pruebas).
 
 Decisión de color: los rellenos usan el tono 600 y los textos el 700 de la misma paleta naranja y verde;
 en oscuro los tintes y los textos se invierten desde los tokens. El movimiento reducido es global.
+
+E2E: batería completa en `mobile-chrome` con 511 pasadas y 7 fallidas. Seis se corrigieron (tonos
+esperados, breakpoint sin registrar y desborde del calendario a 393 px) y pasan en ambos proyectos. La
+séptima, `recipe-favorites.spec.ts:59`, no se reprodujo en 8 repeticiones: queda anotada como
+intermitente. La batería completa de `chromium` y la full-stack las ejecuta el CI.

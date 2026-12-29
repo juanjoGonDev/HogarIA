@@ -1351,12 +1351,6 @@ app-calendar {
     display: none;
   }
 
-  @media (min-width: 380px) and (max-width: 760px) {
-    .cal-top__right {
-      flex-wrap: nowrap;
-    }
-  }
-
   @media (max-width: 760px) {
     .calendar__sidebar,
     .cal-top__eyebrow,

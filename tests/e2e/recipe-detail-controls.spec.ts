@@ -91,7 +91,7 @@ test('la tarjeta de ajustes reúne raciones y nivel, accesible desde cualquier t
     );
 
     // Contraste AA del nivel activo: nunca el naranja 500 sobre blanco.
-    await expect(expert).not.toHaveCSS('color', 'rgb(194, 65, 12)');
+    await expect(expert).not.toHaveCSS('color', 'rgb(249, 115, 22)');
 
     const widths = desktop ? [1440, 1024, 761] : [390, 360, 320];
     const directory = screenshotDirectory();
