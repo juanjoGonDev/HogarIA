@@ -211,6 +211,9 @@ describe('AiQueueService', () => {
     expect(service.stateFor(CONFIG_ID)().snapshot?.jobs[0].status).toBe('running');
     expect(service.stateFor(CONFIG_ID)().actionError).toBeTrue();
     expect(service.stateFor(CONFIG_ID)().mutating).toBeFalse();
+    service.refreshQueue(CONFIG_ID).subscribe();
+    http.expectOne(BASE_URL).flush({ data: snapshot([job('queued-1', 'running', 0)]) });
+    expect(service.stateFor(CONFIG_ID)().actionError).toBeTrue();
     stopWatching();
   });
 

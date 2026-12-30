@@ -820,7 +820,6 @@ shoppingRoutes.patch('/lists/:id/assistant-update', async (c) => {
         };
       }
       if (
-        list.version !== body.version ||
         list.name !== body.assistantAction.before.name ||
         list.store !== body.assistantAction.before.store
       ) {
@@ -864,7 +863,7 @@ shoppingRoutes.patch('/lists/:id/assistant-update', async (c) => {
         .run(
           ...values,
           targetId,
-          body.version,
+          list.version,
           body.assistantAction.before.name,
           body.assistantAction.before.store,
           ...scope.params
@@ -955,18 +954,7 @@ shoppingRoutes.patch('/lists/:id/items/:itemId/assistant-update', async (c) => {
       if (list.status !== 'active') {
         return { body: { success: false, code: 'SHOPPING_LIST_NOT_ACTIVE' }, status: 409 };
       }
-      if (list.version !== body.version || list.name !== body.assistantAction.before.listName) {
-        return {
-          body: {
-            success: false,
-            message: 'LIST_VERSION_CONFLICT',
-            data: { currentVersion: list.version }
-          },
-          status: 409,
-          record: false
-        };
-      }
-
+      // La version no decide: la suben tambien las demas acciones del mismo plan. Decide `before`.
       const item = db
         .prepare(
           `SELECT id, list_id AS listId, name, product_key AS productKey, quantity, unit, category,
@@ -1074,7 +1062,7 @@ shoppingRoutes.patch('/lists/:id/items/:itemId/assistant-update', async (c) => {
                   SET version = version + 1, updated_at = CURRENT_TIMESTAMP, updated_by = ?
                 WHERE id = ? AND version = ? AND status = 'active' AND ${scope.clause}`
             )
-            .run(userId, targetListId, body.version, ...scope.params);
+            .run(userId, targetListId, list.version, ...scope.params);
           if (updatedList.changes !== 1) throw new Error('SHOPPING_ITEM_LIST_VERSION_CONFLICT');
 
           return db

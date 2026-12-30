@@ -417,6 +417,18 @@ aiRoutes.patch('/configs/:id', async (c) => {
     updates.push('name = ?');
     values.push(input.name);
   }
+  if (input.provider !== undefined) {
+    updates.push('provider = ?');
+    values.push(input.provider);
+  }
+  if (input.timeout !== undefined) {
+    updates.push('timeout = ?');
+    values.push(input.timeout);
+  }
+  if (input.retryAttempts !== undefined) {
+    updates.push('retry_attempts = ?');
+    values.push(input.retryAttempts);
+  }
   if (input.baseUrl !== undefined) {
     updates.push('base_url = ?');
     values.push(input.baseUrl);

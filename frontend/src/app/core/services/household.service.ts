@@ -49,6 +49,7 @@ export class HouseholdService {
     return activeMembers > 0 ? activeMembers : 2;
   }
 
+  private contextUserId: string | null = null;
   private membershipRequestId = 0;
   private membershipLoadInFlight: {
     requestId: number;
@@ -124,6 +125,9 @@ export class HouseholdService {
 
           if (requestId === this.membershipRequestId && revision === this.contextRevisionSignal()) {
             const previousId = this.activeHouseholdIdSignal();
+            // La misma casa con otra cuenta tambien es otro contexto: hay datos personales.
+            const accountChanged = this.contextUserId !== null && this.contextUserId !== userId;
+            this.contextUserId = userId;
             this.membershipsSignal.set(
               memberships.map((item: HouseholdMembership) => ({
                 ...item,
@@ -132,6 +136,7 @@ export class HouseholdService {
             );
             this.activeHouseholdIdSignal.set(activeId);
             if (
+              accountChanged ||
               previousId !== activeId ||
               (this.householdSignal() && this.householdSignal()?.id !== activeId)
             ) {

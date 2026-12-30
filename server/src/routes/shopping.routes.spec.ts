@@ -672,6 +672,63 @@ describe('/lists', () => {
     expect((await data(await call(alice, 'GET', `/lists/${list.id}`))).name).toBe('Lista segura');
   });
 
+  it('aplica todas las ediciones de un mismo plan sobre una lista', async () => {
+    const list = await createList(alice, 'Plan QA');
+    const names = ['Leche QA', 'Huevos QA'];
+    for (const name of names) await call(alice, 'POST', `/lists/${list.id}/items`, { name });
+    const planned = await data(await call(alice, 'GET', `/lists/${list.id}`));
+    const headers = (id: number) => ({
+      'x-assistant-action-id': `a23e4567-e89b-42d3-a456-42661417400${id}`,
+      'x-assistant-household-id': ''
+    });
+    const renamed = await call(
+      alice,
+      'PATCH',
+      `/lists/${list.id}/assistant-update`,
+      {
+        version: planned.version,
+        changes: { name: 'Plan QA 2' },
+        assistantAction: {
+          operation: 'update_list',
+          targetId: list.id,
+          before: { name: 'Plan QA', store: null }
+        }
+      },
+      'es',
+      headers(0)
+    );
+    expect(renamed.status).toBe(200);
+    for (const [index, item] of planned.items.entries()) {
+      const stored = db
+        .prepare(
+          `SELECT name, product_key AS productKey, quantity, unit, category, checked,
+                  deleted_at AS deletedAt, updated_at AS updatedAt
+             FROM shopping_list_items WHERE id = ?`
+        )
+        .get(item.id) as { checked: number };
+      const response = await call(
+        alice,
+        'PATCH',
+        `/lists/${list.id}/items/${item.id}/assistant-update`,
+        {
+          version: planned.version,
+          changes: { quantity: 7 },
+          assistantAction: {
+            operation: 'update_item',
+            targetId: item.id,
+            listId: list.id,
+            before: { listName: 'Plan QA', ...stored, checked: Boolean(stored.checked) }
+          }
+        },
+        'es',
+        headers(index + 1)
+      );
+      expect(response.status).toBe(200);
+    }
+    const final = await data(await call(alice, 'GET', `/lists/${list.id}`));
+    expect(final.items.map((item: { quantity: number }) => item.quantity)).toEqual([7, 7]);
+  });
+
   it('no convierte una tienda vacía en texto vacío: exige null para borrarla', async () => {
     const list = await createList(alice, 'Lista sin tienda');
     const response = await call(
@@ -1061,7 +1118,7 @@ describe('/lists/:id/items', () => {
       );
       expect(response.status).toBe(409);
       if (state === 'stale') {
-        expect(await json(response)).toMatchObject({ message: 'LIST_VERSION_CONFLICT' });
+        expect(await json(response)).toMatchObject({ message: 'SHOPPING_ITEM_PREIMAGE_CONFLICT' });
         expect((await data(await call(alice, 'GET', `/lists/${list.id}`))).items).toEqual(
           expect.arrayContaining([expect.objectContaining({ id: item.id, quantity: 3 })])
         );

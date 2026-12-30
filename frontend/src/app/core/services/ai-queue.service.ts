@@ -157,8 +157,7 @@ export class AiQueueService {
             ...current,
             snapshot,
             loading: false,
-            loadError: false,
-            actionError: false
+            loadError: false
           }));
         }),
         catchError(() => {

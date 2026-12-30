@@ -56,6 +56,8 @@ export class ModulesService {
     // El perfil está protegido por hogar. Cárgalo cuando exista uno activo, tanto al
     // entrar con una membresía como después de crear/unirse sin recargar la app.
     effect(() => {
+      // El contexto tambien avanza al entrar otra cuenta de la misma casa.
+      this.householdService.contextRevision();
       if (this.householdService.activeHouseholdId()) {
         untracked(() => this.tasteService.ensureLoaded());
       }

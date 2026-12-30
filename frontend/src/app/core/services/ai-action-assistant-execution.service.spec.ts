@@ -86,6 +86,26 @@ describe('AiActionAssistantExecutionService', () => {
     await expectAsync(retry).toBeResolvedTo(undefined);
   });
 
+  it('lets a clearly rejected action be corrected, but not after an uncertain result', async () => {
+    const action = pantryAction();
+    const corrected = {
+      ...action,
+      payload: { ...action.payload, quantity: 700 }
+    } as AssistantAction;
+    const attempt = async (candidate: AssistantAction, status: number) => {
+      const execution = service.execute(candidate, null);
+      http.expectOne('/api/pantry/ingredients').flush({}, { status, statusText: 'Rejected' });
+      await expectAsync(execution).toBeRejected();
+    };
+
+    await attempt(action, 422);
+    await attempt(corrected, 500);
+    await attempt(corrected, 409);
+    await expectAsync(service.execute(action, null)).toBeRejectedWithError(
+      'ASSISTANT_ACTION_PAYLOAD_CHANGED_AFTER_ATTEMPT'
+    );
+  });
+
   it('bounds completed-action replay history to the most recent 256 IDs', async () => {
     const firstAction = {
       ...pantryAction(),
@@ -558,6 +578,63 @@ describe('AiActionAssistantExecutionService', () => {
     await expectAsync(execution).toBeResolvedTo(undefined);
   });
 
+  it('edits a task over the current week and accepts one that was already applied', async () => {
+    householdContext.activeHouseholdId.set('home-a');
+    const before = {
+      id: 'task-1',
+      definitionId: null,
+      title: 'Fregar',
+      details: null,
+      spaceId: null,
+      scheduledDate: '2026-10-05',
+      assignedMemberId: null,
+      priority: 'medium',
+      completed: false
+    };
+    const edit = (id: string) =>
+      ({
+        ...actionBase('household.update_task', 'household', 'update_task'),
+        id,
+        kind: 'household.update_task',
+        payload: {
+          targetTitle: before.title,
+          targetScheduledDate: before.scheduledDate,
+          changes: {
+            title: null,
+            details: null,
+            scheduledDate: null,
+            priority: 'high',
+            spaceName: null,
+            assignedMemberName: null
+          }
+        },
+        executionTarget: {
+          kind: 'household-task' as const,
+          id: before.id,
+          weekStart: '2026-10-05',
+          version: 4,
+          snapshot: before
+        }
+      }) as unknown as AssistantAction;
+    const load = (tasks: unknown[]) =>
+      http
+        .expectOne((request) => request.method === 'GET' && request.url === '/api/household/tasks')
+        .flush({ success: true, data: { weekStart: '2026-10-05', version: 6, tasks } });
+
+    const first = service.execute(edit('11111111-1111-4111-8111-111111111111'), 'home-a');
+    load([before]);
+    await Promise.resolve();
+    const save = http.expectOne((request) => request.method === 'PUT');
+    expect(save.request.body.baseVersion).toBe(6);
+    save.flush({ success: true, data: { weekStart: '2026-10-05', version: 7, tasks: [] } });
+    await expectAsync(first).toBeResolved();
+
+    const repeated = service.execute(edit('22222222-2222-4222-8222-222222222222'), 'home-a');
+    load([{ ...before, priority: 'high' }]);
+    await expectAsync(repeated).toBeResolved();
+    http.expectNone((request) => request.method === 'PUT');
+  });
+
   it('sends a reviewed shopping-list edit with its server target, version, and preimage', async () => {
     householdContext.activeHouseholdId.set('home-a');
     const action = {
@@ -736,7 +813,7 @@ describe('AiActionAssistantExecutionService', () => {
         changes: {
           title: null,
           details: null,
-          scheduledDate: '2026-10-12',
+          scheduledDate: '2026-10-06',
           priority: null,
           spaceName: null,
           assignedMemberName: null
@@ -754,8 +831,26 @@ describe('AiActionAssistantExecutionService', () => {
     const read = http.expectOne(
       (request) => request.url === '/api/household/tasks' && request.method === 'GET'
     );
-    read.flush({ success: true, data: { weekStart: '2026-10-05', version: 5, tasks: [before] } });
+    read.flush({
+      success: true,
+      data: { weekStart: '2026-10-05', version: 5, tasks: [{ ...before, title: 'Otra' }] }
+    });
     await expectAsync(execution).toBeRejectedWithError('ASSISTANT_TASK_STALE');
+    http.expectNone((request) => request.method === 'PUT');
+
+    const crossWeek = {
+      ...action,
+      id: '33333333-3333-4333-8333-333333333333',
+      payload: {
+        ...action.payload,
+        changes: { ...(action.payload as { changes: object }).changes, scheduledDate: '2026-10-12' }
+      }
+    } as AssistantAction;
+    const moved = service.execute(crossWeek, 'home-a');
+    http
+      .expectOne((request) => request.url === '/api/household/tasks' && request.method === 'GET')
+      .flush({ success: true, data: { weekStart: '2026-10-05', version: 4, tasks: [before] } });
+    await expectAsync(moved).toBeRejectedWithError('ASSISTANT_TASK_CROSS_WEEK');
     http.expectNone((request) => request.method === 'PUT');
   });
 

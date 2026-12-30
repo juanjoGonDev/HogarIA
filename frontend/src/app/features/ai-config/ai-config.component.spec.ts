@@ -444,6 +444,25 @@ describe('AiConfigComponent', () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
+  it('does not vouch for unsaved settings with the test of the saved ones', () => {
+    for (const change of [
+      { baseUrl: 'https://other.test/v1' },
+      { model: 'other' },
+      { timeout: 120000 }
+    ]) {
+      component.editConfig(CONFIG);
+      Object.assign(component.formData, change);
+      component.testFromForm();
+    }
+    expect(service.testConnection).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a stored zero of retries when editing', () => {
+    component.editConfig({ ...CONFIG, retryAttempts: 0 });
+    expect(component.formData.retryAttempts).toBe(0);
+  });
+
   it('uses a newly supplied API key for a form test while editing', () => {
     component.editConfig(CONFIG);
     component.formData.apiKey = 'sk-rotated-synthetic';
