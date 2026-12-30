@@ -1775,10 +1775,12 @@ export class PantryComponent implements OnInit {
       confirmText: this.i18n.t('pantry.lote_vaciar')
     });
     if (!aceptado) return;
+    let emptied = 0;
     await Promise.all(
       ids.map(async (id) => {
         try {
           await firstValueFrom(this.pantryService.updateIngredient(id, { quantity: 0 }));
+          emptied += 1;
         } catch {
           /* la recarga pinta lo que haya vuelto; el error ya lo grita el interceptor */
         }
@@ -1786,7 +1788,7 @@ export class PantryComponent implements OnInit {
     );
     this.tablaInv()?.limpiarSeleccion();
     await this.recargarInventario();
-    this.toastService.success(this.i18n.t('pantry.lote_vaciados', { n: ids.length }));
+    if (emptied) this.toastService.success(this.i18n.t('pantry.lote_vaciados', { n: emptied }));
   }
 
   protected async loteBorrar(): Promise<void> {
@@ -1800,10 +1802,11 @@ export class PantryComponent implements OnInit {
       confirmText: this.i18n.t('pantry.lote_borrar')
     });
     if (!aceptado) return;
+    let deleted = 0;
     await Promise.all(
       filas.map(async (f) => {
         try {
-          await firstValueFrom(this.pantryService.deleteIngredient(f.id));
+          if (await firstValueFrom(this.pantryService.deleteIngredient(f.id))) deleted += 1;
         } catch {
           /* idem: la recarga deja el mapa como esta en el server */
         }
@@ -1811,7 +1814,7 @@ export class PantryComponent implements OnInit {
     );
     this.tablaInv()?.limpiarSeleccion();
     await this.recargarInventario();
-    this.toastService.success(this.i18n.t('pantry.lote_borrados', { n: filas.length }));
+    if (deleted) this.toastService.success(this.i18n.t('pantry.lote_borrados', { n: deleted }));
   }
 
   protected async loteUtensilios(disponibles: boolean): Promise<void> {
@@ -1819,10 +1822,12 @@ export class PantryComponent implements OnInit {
       .map((f) => this.identificadorDeFila(f))
       .filter(Boolean);
     if (ids.length === 0) return;
+    let updated = 0;
     await Promise.all(
       ids.map(async (id) => {
         try {
           await firstValueFrom(this.pantryService.updateUtensil(id, { available: disponibles }));
+          updated += 1;
         } catch {
           /* la lista se recarga al final y pinta la realidad */
         }
@@ -1830,9 +1835,8 @@ export class PantryComponent implements OnInit {
     );
     this.tablaUti()?.limpiarSeleccion();
     this.loadUtensils();
-    this.toastService.success(
-      this.i18n.t('pantry.lote_utensilios_actualizados', { n: ids.length })
-    );
+    if (!updated) return;
+    this.toastService.success(this.i18n.t('pantry.lote_utensilios_actualizados', { n: updated }));
   }
 
   private router = inject(Router);
@@ -2274,7 +2278,8 @@ export class PantryComponent implements OnInit {
     if (!accepted) return;
 
     this.pantryService.deleteIngredient(ingredient.id).subscribe({
-      next: () => {
+      next: (deleted) => {
+        if (!deleted) return; // el interceptor ya ha contado el fallo
         this.toastService.success(
           this.i18n.t('pantry.eliminado'),
           this.i18n.t('pantry.nombre_eliminado', { name: ingredient.name })

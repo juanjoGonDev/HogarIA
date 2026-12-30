@@ -1484,6 +1484,8 @@ shoppingRoutes.patch('/lists/:id/items/:itemId', async (c) => {
   if (body.checked !== undefined) {
     sets.push('checked = ?');
     params.push(body.checked ? 1 : 0);
+    // Desmarcar es «no comprado»: si se vuelve a marcar, es otra compra.
+    if (!body.checked) sets.push('stocked_quantity = NULL', 'stocked_price_minor = NULL');
   }
   if (body.priceMinor !== undefined) {
     sets.push('price_minor = ?');
@@ -2045,6 +2047,12 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
     'UPDATE shopping_list_items SET price_minor = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ?'
   );
 
+  // Una lista reabierta se puede volver a cerrar: lo que ya se registro no se registra otra vez.
+  const alreadyLearned = (item: any, unitMinor: number) =>
+    item.stocked_quantity != null && item.stocked_price_minor === unitMinor;
+  const markStocked = db.prepare(
+    'UPDATE shopping_list_items SET stocked_quantity = ?, stocked_price_minor = price_minor WHERE id = ?'
+  );
   let recorded = 0;
   let paidMinor = 0;
   // Lo que el cierre volco en la despensa: fichas nuevas o repuestas (moved) y sumas sobre fichas con
@@ -2062,6 +2070,8 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
     for (const entry of typed) {
       updatePrice.run(entry.unitMinor, userId, entry.item.id);
       if (entry.item.checked !== 1) continue;
+      paidMinor += entry.paidMinor;
+      if (alreadyLearned(entry.item, entry.unitMinor)) continue;
       // La clave es la de la linea (que puede estar enlazada a otro producto), no la del
       // nombre: si no, «Barra de pan cristal» aprenderia un producto nuevo cada vez.
       insertObservation.run(
@@ -2075,7 +2085,6 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
         entry.unitsPaid
       );
       recorded += 1;
-      paidMinor += entry.paidMinor;
     }
     for (const item of bought) {
       if (unitOf.has(item.id) || item.price_minor == null) continue;
@@ -2088,6 +2097,8 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
       // haria que la proxima semana la app estime 0,75 € un producto de 1,00 €.
       const lineOff =
         applyLineDiscount(unitsPaid, item.price_minor, lineDiscountOf(item))?.minor ?? 0;
+      paidMinor += Math.max(0, shelfMinor - lineOff);
+      if (alreadyLearned(item, item.price_minor)) continue;
       insertObservation.run(
         nanoid(),
         userId,
@@ -2099,7 +2110,6 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
         unitsPaid
       );
       recorded += 1;
-      paidMinor += Math.max(0, shelfMinor - lineOff);
     }
     db.prepare(
       `UPDATE shopping_lists SET status = 'done', completed_at = CURRENT_TIMESTAMP,
@@ -2114,7 +2124,14 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
     const casa = { userId, householdId: getScope(userId).householdId ?? null };
     for (const item of bought) {
       const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
-      const entrada = addPantryStock(db, casa, { name: item.name, quantity, unit: item.unit });
+      markStocked.run(quantity, item.id);
+      const added = quantity - (item.stocked_quantity ?? 0);
+      if (added <= 0) continue;
+      const entrada = addPantryStock(db, casa, {
+        name: item.name,
+        quantity: added,
+        unit: item.unit
+      });
       if (entrada.outcome === 'merged') pantryMerged += 1;
       else pantryMoved += 1;
       productosParaBuscarImagen.add(entrada.id);

@@ -994,7 +994,7 @@ export class PantryItemComponent implements OnInit {
       variant: 'danger'
     });
     if (!aceptado) return;
-    await this.shopping.deletePrice(observacion.id);
+    if ((await this.shopping.deletePrice(observacion.id)) === null) return;
     this.precios.update((lista) => lista.filter((precio) => precio.id !== observacion.id));
     this.toast.success(this.i18n.t('pantry.item_precio_quitado'));
   }

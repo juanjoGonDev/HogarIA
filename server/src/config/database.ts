@@ -969,6 +969,17 @@ async function runMigrations(db: Database.Database): Promise<void> {
   addColumnIfMissing('receipt_items', 'discount_percent_bps', 'INTEGER');
   addColumnIfMissing('receipt_items', 'discount_units', 'REAL');
   addColumnIfMissing('stores', 'address', 'TEXT');
+  const itemColumns = db.prepare('PRAGMA table_info(shopping_list_items)').all() as {
+    name: string;
+  }[];
+  if (!itemColumns.some((column) => column.name === 'stocked_quantity')) {
+    db.exec(`
+      ALTER TABLE shopping_list_items ADD COLUMN stocked_quantity REAL;
+      ALTER TABLE shopping_list_items ADD COLUMN stocked_price_minor INTEGER;
+      UPDATE shopping_list_items SET stocked_quantity = quantity, stocked_price_minor = price_minor
+      WHERE checked = 1 AND list_id IN (SELECT id FROM shopping_lists WHERE status = 'done');
+    `);
+  }
   addColumnIfMissing('stores', 'normalized_address', 'TEXT');
   addColumnIfMissing('stores', 'latitude', 'REAL');
   addColumnIfMissing('stores', 'longitude', 'REAL');

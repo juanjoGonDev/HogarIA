@@ -3448,6 +3448,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
       note: item.note,
       discount: lineDiscountOfItem(item)
     };
+    this.draftOffer.set(offerOfItem(item));
     this.hydrateLineDiscount(item);
   }
 
@@ -3676,7 +3677,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
     for (const line of missing) {
       const suggested = this.paySuggestion(line.itemId);
       if (suggested && !this.payValue(line.itemId).trim()) {
-        this.payValues.set(line.itemId, formatMoney(suggested.minor));
+        this.usePaySuggestion(line.itemId, suggested.minor);
       }
     }
     this.payOpen.set(true);

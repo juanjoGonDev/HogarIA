@@ -213,3 +213,86 @@ it('unifies stored units without touching containers', () => {
   seeds.canonicalizePantryUnits(db);
   expect(stock().map((row) => row.unit)).toEqual(['unit', 'unit', 'l', 'lata']);
 });
+
+describe('closing a shopping list again', () => {
+  let list: { id: string };
+  let item: { id: string };
+  const prices = () =>
+    db
+      .prepare(
+        'SELECT price_minor, quantity FROM price_observations WHERE user_id = ? ORDER BY rowid'
+      )
+      .all(user) as { price_minor: number; quantity: number }[];
+  const patchItem = (body: unknown) =>
+    call('PATCH', `/shopping/lists/${list.id}/items/${item.id}`, body);
+  const complete = () => call('POST', `/shopping/lists/${list.id}/complete`);
+  const reopen = async () => {
+    const { version } = await call('GET', `/shopping/lists/${list.id}`);
+    await call('PATCH', `/shopping/lists/${list.id}`, { status: 'active', version });
+  };
+
+  beforeEach(async () => {
+    list = await call('POST', '/shopping/lists', { name: `List ${++sequence}` });
+    item = await call('POST', `/shopping/lists/${list.id}/items`, {
+      name: 'Leche',
+      quantity: 2,
+      unit: 'l',
+      priceMinor: 100
+    });
+    await patchItem({ checked: true });
+    await complete();
+  });
+
+  it('does not add the same purchase twice', async () => {
+    await complete();
+    await reopen();
+    await complete();
+    expect(stock().map((row) => row.quantity)).toEqual([2]);
+    expect(prices()).toEqual([{ price_minor: 200, quantity: 2 }]);
+  });
+
+  it('adds only the extra quantity and learns a corrected price', async () => {
+    await reopen();
+    await patchItem({ quantity: 3 });
+    await complete();
+    expect(stock().map((row) => row.quantity)).toEqual([3]);
+    expect(prices()).toHaveLength(1);
+    await reopen();
+    await patchItem({ priceMinor: 120 });
+    await complete();
+    expect(stock().map((row) => row.quantity)).toEqual([3]);
+    expect(prices().at(-1)).toEqual({ price_minor: 360, quantity: 3 });
+  });
+
+  it('counts a line bought again after being unchecked', async () => {
+    await reopen();
+    await patchItem({ checked: false });
+    await patchItem({ checked: true });
+    await complete();
+    expect(stock().map((row) => row.quantity)).toEqual([4]);
+  });
+});
+
+it('any member of a shared pantry reads, edits and deletes a product', async () => {
+  const mate = createUser(home);
+  const stranger = createUser(createHome());
+  const { id } = await call('POST', '/pantry/ingredients', {
+    name: 'Leche',
+    category: 'dairy',
+    quantity: 1,
+    unit: 'l'
+  });
+  await expect(call('GET', `/pantry/ingredients/${id}`, undefined, stranger)).rejects.toThrow();
+  await expect(
+    call('PATCH', `/pantry/ingredients/${id}`, { quantity: 9 }, stranger)
+  ).rejects.toThrow();
+  await expect(call('DELETE', `/pantry/ingredients/${id}`, undefined, stranger)).rejects.toThrow();
+  expect((await call('GET', `/pantry/ingredients/${id}`, undefined, mate)).name).toBe('Leche');
+  await call('PATCH', `/pantry/ingredients/${id}`, { quantity: 3 }, mate);
+  expect(stock()[0].quantity).toBe(3);
+  db.prepare('UPDATE households SET shared_pantry = 0 WHERE id = ?').run(home);
+  await expect(call('DELETE', `/pantry/ingredients/${id}`, undefined, mate)).rejects.toThrow();
+  db.prepare('UPDATE households SET shared_pantry = 1 WHERE id = ?').run(home);
+  await call('DELETE', `/pantry/ingredients/${id}`, undefined, mate);
+  expect(stock()).toEqual([]);
+});

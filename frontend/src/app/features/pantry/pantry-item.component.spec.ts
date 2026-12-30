@@ -237,6 +237,12 @@ describe('PantryItemComponent', () => {
     expect(component.precios()).toHaveSize(2);
 
     confirm.confirm.and.resolveTo(true);
+    shopping.deletePrice.and.resolveTo(null);
+    await component.quitarPrecio(PRICE);
+    expect(component.precios()).toHaveSize(2);
+    expect(toast.success).not.toHaveBeenCalled();
+
+    shopping.deletePrice.and.resolveTo({ success: true });
     await component.quitarPrecio(PRICE);
     expect(confirm.confirm).toHaveBeenCalledWith(jasmine.objectContaining({ variant: 'danger' }));
     expect(shopping.deletePrice).toHaveBeenCalledWith(PRICE.id);
