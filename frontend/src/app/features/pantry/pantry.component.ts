@@ -44,6 +44,7 @@ import { pantryCategoryLabel } from '../../core/i18n/labels';
 import type { PantryCategoryKey } from '../../shared/models/pantry.model';
 import type { TranslationKey } from '../../core/i18n';
 import { I18nService } from '../../core/services/i18n.service';
+import { pantryUnitOptions } from './pantry-units';
 
 type PantryTab = 'ingredients' | 'utensils' | 'manage';
 
@@ -646,16 +647,8 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
                 name="unit"
                 class="form-select"
               >
-                <option value="g">{{ 'pantry.gramos_g' | t }}</option>
-                <option value="kg">{{ 'pantry.kilogramos_kg' | t }}</option>
-                <option value="ml">{{ 'pantry.mililitros_ml' | t }}</option>
-                <option value="l">{{ 'pantry.litros_l' | t }}</option>
-                <option value="unit">{{ 'pantry.unidades' | t }}</option>
-                <option value="cup">{{ 'pantry.tazas' | t }}</option>
-                <option value="tbsp">{{ 'pantry.cucharadas' | t }}</option>
-                <option value="tsp">{{ 'pantry.cucharaditas' | t }}</option>
-                @if (editingCustomUnit(); as unit) {
-                  <option [value]="unit">{{ unit | unit }}</option>
+                @for (option of unitOptions(); track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
                 }
               </select>
             </div>
@@ -1497,11 +1490,9 @@ export class PantryComponent implements OnInit {
 
   isIngredientModalOpen = signal(false);
   editingIngredient = signal<Ingredient | null>(null);
-  readonly editingCustomUnit = computed(() => {
-    const unit = this.editingIngredient()?.unit;
-    return unit && !['g', 'kg', 'ml', 'l', 'unit', 'cup', 'tbsp', 'tsp'].includes(unit)
-      ? unit
-      : null;
+  readonly unitOptions = computed(() => {
+    this.i18n.changeTick();
+    return pantryUnitOptions(this.editingIngredient()?.unit, (key) => this.i18n.t(key));
   });
   isSaving = signal(false);
   utensilsLoading = signal(true);

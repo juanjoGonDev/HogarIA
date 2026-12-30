@@ -949,9 +949,10 @@ describe('PantryComponent', () => {
 
   it('keeps the unit of a receipt product and only sends it when it changes', () => {
     const component = createComponent();
-    const bread = { ...ingredient('Bocadillo', 2, 'other'), unit: 'ud' as MeasurementUnit };
+    const bread = { ...ingredient('Bocadillo', 2, 'other'), unit: 'lata' as MeasurementUnit };
+    const units = () => component.unitOptions().map((option) => option.value);
     component.editIngredient(bread);
-    expect(component.editingCustomUnit()).toBe(bread.unit);
+    expect(units()).toContain(bread.unit);
     component.formData.category = 'bakery';
     component.saveIngredient();
     expect(pantryService.updateIngredient.calls.mostRecent().args[1]).toEqual(
@@ -966,7 +967,7 @@ describe('PantryComponent', () => {
     );
 
     component.editIngredient(ingredient('Avena', 1, 'grains'));
-    expect(component.editingCustomUnit()).toBeNull();
+    expect(units()).toEqual(['g', 'kg', 'ml', 'l', 'unit', 'cup', 'tbsp', 'tsp']);
   });
 
   it('keeps the ingredient modal open and reports failed create and update requests', () => {

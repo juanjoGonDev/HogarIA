@@ -224,7 +224,12 @@ export class PantryService {
     return this.http.post<any>(`${this.apiUrl}/ingredients`, data).pipe(
       map((response) => response?.data ?? null),
       tap((ingredient) => {
-        if (ingredient) this.ingredientsSignal.update((list) => [ingredient, ...list]);
+        if (ingredient) {
+          this.ingredientsSignal.update((list) => [
+            ingredient,
+            ...list.filter((item) => item.id !== ingredient.id)
+          ]);
+        }
         this.loadStats();
       }),
       // Se propaga el error: si se silencia, la UI muestra "Agregado" aunque
