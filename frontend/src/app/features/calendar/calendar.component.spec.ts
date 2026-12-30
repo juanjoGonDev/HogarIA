@@ -145,6 +145,7 @@ describe('CalendarComponent meal deletion feedback', () => {
     Object.defineProperty(householdService, 'household', { value: householdState });
     Object.defineProperty(householdService, 'activeHouseholdId', { value: activeHouseholdIdState });
     Object.defineProperty(householdService, 'contextRevision', { value: contextRevisionState });
+    Object.defineProperty(householdService, 'switchingHousehold', { value: signal(false) });
     Object.defineProperty(householdService, 'isLoading', { value: signal(false) });
     Object.defineProperty(householdService, 'membershipsLoading', { value: signal(false) });
     routeParams = new BehaviorSubject(convertToParamMap({}));

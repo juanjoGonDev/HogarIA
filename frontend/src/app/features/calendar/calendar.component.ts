@@ -1,3 +1,4 @@
+import { onPageDataChange } from '../../core/utils/household-context';
 import {
   afterNextRender,
   Component,
@@ -1519,6 +1520,7 @@ export class CalendarComponent implements OnInit {
   readonly expectedMeals = computed(() => this.countedDays().length * MEAL_ORDER.length);
 
   constructor() {
+    onPageDataChange(() => this.recipeService.loadRecipes());
     this.destroyRef.onDestroy(() => this.routeFeatureStyles.releaseStyles('calendar'));
 
     // La vista y la fecha forman una sola unidad de navegación. Leer la URL de

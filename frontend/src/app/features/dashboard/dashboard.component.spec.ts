@@ -1,3 +1,4 @@
+import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
@@ -146,6 +147,7 @@ describe('DashboardComponent', () => {
     membershipsFailed: ReturnType<typeof signal<boolean>>;
     activeHouseholdId: ReturnType<typeof signal<string | null>>;
     contextRevision: ReturnType<typeof signal<number>>;
+    switchingHousehold: ReturnType<typeof signal<boolean>>;
     ensureMemberships: jasmine.Spy;
     loadHousehold: jasmine.Spy;
     ensureHousehold: jasmine.Spy;
@@ -206,6 +208,7 @@ describe('DashboardComponent', () => {
       membershipsFailed: signal(false),
       activeHouseholdId: signal<string | null>(null),
       contextRevision: signal(0),
+      switchingHousehold: signal(false),
       ensureMemberships: jasmine
         .createSpy('ensureMemberships')
         .and.callFake(() => of(household.memberships())),
@@ -289,6 +292,23 @@ describe('DashboardComponent', () => {
     component.ngOnInit();
 
     expect(household.ensureHousehold).toHaveBeenCalled();
+  });
+
+  it('asks again for the data of the home when the active home changes', () => {
+    const component = createComponent();
+    component.ngOnInit();
+    TestBed.flushEffects();
+    pantry.loadCaducidades.calls.reset();
+    pantry.loadStats.calls.reset();
+    household.contextRevision.update((revision) => revision + 1);
+    TestBed.flushEffects();
+
+    expect(pantry.loadCaducidades).toHaveBeenCalledTimes(1);
+    expect(pantry.loadStats).toHaveBeenCalledTimes(1);
+
+    TestBed.inject(AssistantChangesService).notify();
+    TestBed.flushEffects();
+    expect(pantry.loadCaducidades).toHaveBeenCalledTimes(2);
   });
 
   it('does not request AI queues before permission is known or for a non-settings member', () => {

@@ -1,3 +1,4 @@
+import { onPageDataChange } from '../../core/utils/household-context';
 import { DifficultyPipe } from '../../shared/pipes/difficulty.pipe';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -1115,13 +1116,18 @@ export class DashboardComponent implements OnDestroy, OnInit {
 
   isLoading = computed(() => this.pantryService.isLoading() || this.recipeService.isLoading());
 
+  constructor() {
+    onPageDataChange(() => this.loadHomeData());
+  }
+
   ngOnInit(): void {
     this.userName.set(this.authService.userName() || 'Chef');
-    this.loadDashboardData();
+    this.loadHomeData();
+    this.loadHousehold();
     this.loadAiQueueSummary();
   }
 
-  private loadDashboardData(): void {
+  private loadHomeData(): void {
     // Ingredientes y estadisticas de la despensa
     this.pantryService.loadIngredients();
     this.pantryService.loadStats();
@@ -1133,7 +1139,9 @@ export class DashboardComponent implements OnDestroy, OnInit {
     // Comidas de hoy: el rango y el estado de error vienen del calendario compartido.
     this.calendarService.loadRange(this.todayIso, this.todayIso);
     this.loadNextMealPreview();
+  }
 
+  private loadHousehold(): void {
     // El hogar es best-effort; el dashboard no debe romperse si falla.
     try {
       this.householdService.loadHousehold();

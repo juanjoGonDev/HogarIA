@@ -1,3 +1,4 @@
+import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
@@ -63,6 +64,7 @@ import { PickerComponent, type PickerOption } from './ui/picker/picker.component
 })
 export class HouseholdSwitcherComponent {
   readonly householdService = inject(HouseholdService);
+  private readonly router = inject(Router);
   readonly failed = signal(false);
   readonly pickerOptions = computed<PickerOption[]>(() =>
     this.householdService.memberships().map((membership) => ({
@@ -75,7 +77,7 @@ export class HouseholdSwitcherComponent {
     () => this.requestedHouseholdId() ?? this.householdService.activeHouseholdId()
   );
 
-  selectHousehold(selectedHouseholdId: string | null): void {
+  async selectHousehold(selectedHouseholdId: string | null): Promise<void> {
     const householdId = selectedHouseholdId?.trim();
     if (!householdId || householdId === this.householdService.activeHouseholdId()) return;
     if (!this.householdService.memberships().some((membership) => membership.id === householdId)) {
@@ -85,6 +87,10 @@ export class HouseholdSwitcherComponent {
 
     this.failed.set(false);
     this.requestedHouseholdId.set(householdId);
+    if (this.showsDetail() && !(await this.router.navigateByUrl(this.sectionUrl()))) {
+      this.requestedHouseholdId.set(null);
+      return;
+    }
     this.householdService.selectActiveHousehold(householdId).subscribe({
       next: (selected) => {
         this.failed.set(!selected);
@@ -95,5 +101,16 @@ export class HouseholdSwitcherComponent {
         this.requestedHouseholdId.set(null);
       }
     });
+  }
+
+  /** A page with an id in its address belongs to the home that is being left. */
+  private showsDetail(): boolean {
+    let route = this.router.routerState.snapshot.root;
+    while (route.firstChild) route = route.firstChild;
+    return Object.keys(route.params).length > 0;
+  }
+
+  private sectionUrl(): string {
+    return `/${this.router.url.split(/[/?#]/)[1]}`;
   }
 }

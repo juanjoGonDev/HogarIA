@@ -1,4 +1,4 @@
-import { onHouseholdContextChange } from '../../core/utils/household-context';
+import { onPageDataChange } from '../../core/utils/household-context';
 import {
   afterNextRender,
   Component,
@@ -1200,7 +1200,7 @@ export class RecipesComponent implements OnInit {
   }
 
   constructor() {
-    onHouseholdContextChange(() => {
+    onPageDataChange(() => {
       this.recipeService.retryLoadRecipes();
       this.pantryService.loadIngredients();
     });

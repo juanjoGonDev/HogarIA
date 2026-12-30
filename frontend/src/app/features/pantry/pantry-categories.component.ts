@@ -1,3 +1,4 @@
+import { onPageDataChange } from '../../core/utils/household-context';
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -1090,6 +1091,13 @@ export class PantryCategoriesComponent implements OnInit {
       { value: 'without-products', clave: 'pantry.categorias_sin_productos' },
       { value: 'with-children', clave: 'pantry.categorias_con_subcategorias' }
     ];
+  }
+
+  constructor() {
+    onPageDataChange(() => {
+      this.pantry.loadCategories(true);
+      void this.refrescar();
+    });
   }
 
   ngOnInit(): void {

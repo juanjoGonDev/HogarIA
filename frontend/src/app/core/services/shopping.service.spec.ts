@@ -1122,6 +1122,16 @@ describe('ShoppingService', () => {
       expect(service.estimate()).toBeNull();
     });
 
+    it('forgets the shopping of the previous account when both share the home', async () => {
+      activeHouseholdId.set('home-a');
+      await settleTimers();
+      service.items.set([makeItem()]);
+      householdContextRevision.set(1);
+      await settleTimers();
+
+      expect(service.items()).toEqual([]);
+    });
+
     it('does not let an older household list read replace the current household results', async () => {
       activeHouseholdId.set('home-a');
       service.loadLists();

@@ -50,6 +50,7 @@ export class PantryService {
       this.totalSignal.set(0);
       this.caducidades.set([]);
       this.categoriesSignal.set([]);
+      this.categoriesLoaded = false;
     });
   }
 
