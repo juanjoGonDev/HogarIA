@@ -64,7 +64,7 @@ import {
 import { deduplicateTicketLines } from './ticket-lines-dedup.js';
 import { isFuturePurchaseDate, ticketAnswerSchema } from '../schemas/receipts.schema.js';
 import { RECEIPT_RESPONSE_FORMAT } from '../schemas/ai-generated-output.schema.js';
-import { leerTicket } from './ticket-files.js';
+import { ficherosDeTicket, leerTicket } from './ticket-files.js';
 import { aiJobLeaseSeconds } from './ai-timeout.js';
 import { findStore, normalizeStoreAddress, type StoreGeocodeResult } from './store-geocoder.js';
 import { storeGeocoder } from './store-geocoder-runtime.js';
@@ -1368,6 +1368,7 @@ async function correr(
         household_id: string | null;
         file_url: string;
         file_kind: 'png' | 'jpeg' | 'webp' | 'pdf';
+        extra_files: string;
         ai_output_language: 'es' | 'en';
         status: string;
       }
@@ -1405,35 +1406,36 @@ async function correr(
     if (!configuracion)
       throw new AiCallError('NO_CONFIG', 'No AI configuration was pinned to this job');
 
-    const fichero = leerTicket(recibo.file_url);
-    if (!fichero)
-      throw new AiCallError(
-        'PROVIDER',
-        'El fichero del ticket ya no esta en el servidor',
-        'FILE_MISSING'
-      );
-
-    const inventarioJson = buildInventarioJson(inventarioDeLaCasa(db, userId, recibo.household_id));
-    const { system, user } = buildTicketPrompt({
-      esPdf: recibo.file_kind === 'pdf',
-      language: recibo.ai_output_language === 'en' ? 'en' : 'es'
-    });
-    const ticketPart: AiMessagePart =
-      recibo.file_kind === 'pdf'
+    const paginas = ficherosDeTicket(recibo);
+    const ticketParts = paginas.map(({ url, kind }, indice): AiMessagePart => {
+      const fichero = leerTicket(url);
+      if (!fichero)
+        throw new AiCallError(
+          'PROVIDER',
+          'El fichero del ticket ya no esta en el servidor',
+          'FILE_MISSING'
+        );
+      const datos = fichero.toString('base64');
+      return kind === 'pdf'
         ? {
             type: 'file',
             file: {
-              filename: 'ticket.pdf',
-              file_data: `data:application/pdf;base64,${fichero.toString('base64')}`
+              filename: indice === 0 ? 'ticket.pdf' : `ticket-${indice + 1}.pdf`,
+              file_data: `data:application/pdf;base64,${datos}`
             }
           }
         : {
             type: 'image_url',
-            image_url: {
-              url: `data:image/${recibo.file_kind === 'jpeg' ? 'jpeg' : recibo.file_kind};base64,${fichero.toString('base64')}`,
-              detail: 'high'
-            }
+            image_url: { url: `data:image/${kind};base64,${datos}`, detail: 'high' }
           };
+    });
+
+    const inventarioJson = buildInventarioJson(inventarioDeLaCasa(db, userId, recibo.household_id));
+    const { system, user } = buildTicketPrompt({
+      esPdf: recibo.file_kind === 'pdf',
+      paginas: paginas.length,
+      language: recibo.ai_output_language === 'en' ? 'en' : 'es'
+    });
     const inventarioPart: AiMessagePart = {
       type: 'file',
       file: {
@@ -1441,7 +1443,11 @@ async function correr(
         file_data: `data:application/json;base64,${Buffer.from(inventarioJson, 'utf8').toString('base64')}`
       }
     };
-    const contenido: AiMessagePart[] = [{ type: 'text', text: user }, ticketPart, inventarioPart];
+    const contenido: AiMessagePart[] = [
+      { type: 'text', text: user },
+      ...ticketParts,
+      inventarioPart
+    ];
 
     const mensajes: AiMessage[] = [
       { role: 'system', content: system },

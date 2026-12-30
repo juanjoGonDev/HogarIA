@@ -11,6 +11,7 @@ import {
 import { addPantryStock } from '../utils/pantry-stock.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import { storeTicket, detectarKindTicket } from '../utils/uploads.js';
+import { ficherosDeTicket, type TicketFile } from '../utils/ticket-files.js';
 import { ensureDefaultCategories as ensurePantryCategories } from '../utils/pantry-categories.js';
 import { productKeyOf } from '../utils/product-key.js';
 import { activeHouseholdId } from '../utils/household-context.js';
@@ -182,6 +183,7 @@ function receiptJobForResponse(row: ReceiptJobRow | undefined) {
 
 /** El techo de un ticket subido: diez megas, que un PDF escaneado pesa. */
 const MAX_TICKET_BYTES = 10 * 1024 * 1024;
+const MAX_TICKET_FILES = 6;
 
 function filaDeRecibo(db: ReturnType<typeof getDatabase>, userId: string, id: string) {
   const householdId = activeHouseholdId(db, userId);
@@ -210,6 +212,7 @@ function pintar(recibo: Record<string, any>, items: number) {
     notes: recibo.notes,
     fileUrl: recibo.file_url,
     fileKind: recibo.file_kind,
+    files: ficherosDeTicket(recibo),
     fileName: recibo.file_name,
     error: recibo.error_code,
     warnings: JSON.parse(String(recibo.warnings ?? '[]')) as string[],
@@ -233,44 +236,57 @@ receiptsRoutes.post('/', async (c) => {
   const userId = c.get('userId');
   const db = getDatabase();
 
-  const cuerpo = await c.req.parseBody().catch(() => null);
-  const fichero = cuerpo && 'file' in cuerpo ? (cuerpo.file as File) : null;
-  if (!fichero || typeof fichero === 'string') {
+  const cuerpo = await c.req.parseBody({ all: true }).catch(() => null);
+  const recibidos = [cuerpo?.file ?? []].flat();
+  const ficheros = recibidos.filter((fichero): fichero is File => typeof fichero !== 'string');
+  if (ficheros.length === 0 || ficheros.length !== recibidos.length) {
     return c.json(
       { success: false, error: 'NO_FILE', message: 'Falta el fichero del ticket' },
       400
     );
   }
-  const bytes = Buffer.from(await fichero.arrayBuffer());
-  if (bytes.byteLength === 0)
-    return c.json({ success: false, error: 'EMPTY_FILE', message: 'El fichero esta vacio' }, 400);
-  if (bytes.byteLength > MAX_TICKET_BYTES) {
-    return c.json({ success: false, error: 'FILE_TOO_LARGE', message: 'Maximo 10 MB' }, 413);
+  if (ficheros.length > MAX_TICKET_FILES) {
+    return c.json({ success: false, error: 'TOO_MANY_FILES', message: 'Maximo 6 archivos' }, 413);
   }
-  // La firma manda: lo que diga el Content-Type del formulario es una opinion.
-  const kind = detectarKindTicket(bytes);
-  if (!kind) {
-    return c.json(
-      { success: false, error: 'BAD_FILE_TYPE', message: 'Solo imagen (PNG, JPEG, WebP) o PDF' },
-      415
-    );
+  // Se validan todos antes de escribir ninguno: un ticket a medias no debe llegar a existir.
+  const validados: { bytes: Buffer; kind: TicketFile['kind'] }[] = [];
+  for (const fichero of ficheros) {
+    const bytes = Buffer.from(await fichero.arrayBuffer());
+    if (bytes.byteLength === 0)
+      return c.json({ success: false, error: 'EMPTY_FILE', message: 'El fichero esta vacio' }, 400);
+    if (bytes.byteLength > MAX_TICKET_BYTES) {
+      return c.json({ success: false, error: 'FILE_TOO_LARGE', message: 'Maximo 10 MB' }, 413);
+    }
+    // La firma manda: lo que diga el Content-Type del formulario es una opinion.
+    const kind = detectarKindTicket(bytes);
+    if (!kind) {
+      return c.json(
+        { success: false, error: 'BAD_FILE_TYPE', message: 'Solo imagen (PNG, JPEG, WebP) o PDF' },
+        415
+      );
+    }
+    validados.push({ bytes, kind });
   }
 
-  const url = storeTicket(userId, bytes, kind);
+  const [principal, ...adicionales] = validados.map(({ bytes, kind }) => ({
+    url: storeTicket(userId, bytes, kind),
+    kind
+  }));
   const id = nanoid();
   const householdId = activeHouseholdId(db, userId);
   db.prepare(
     `INSERT INTO receipts
-       (id, user_id, household_id, status, file_url, file_kind, file_name, file_bytes, ai_output_language)
-     VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)`
+       (id, user_id, household_id, status, file_url, file_kind, extra_files, file_name, file_bytes, ai_output_language)
+     VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     userId,
     householdId,
-    url,
-    kind,
-    (fichero.name || '').slice(0, 120),
-    bytes.byteLength,
+    principal.url,
+    principal.kind,
+    JSON.stringify(adicionales),
+    (ficheros[0].name || '').slice(0, 120),
+    validados.reduce((total, { bytes }) => total + bytes.byteLength, 0),
     c.get('appLanguage')
   );
   encolarTicket(db, userId, id);
@@ -940,8 +956,8 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
     const apuntaPrecio = db.prepare(
       `INSERT INTO price_observations
          (id, user_id, household_id, receipt_id, product_key, product_name, store_id, store_name,
-          price_minor, quantity, source, observed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'receipt', COALESCE(?, CURRENT_TIMESTAMP))`
+          price_minor, quantity, unit, source, observed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'receipt', COALESCE(?, CURRENT_TIMESTAMP))`
     );
     for (const linea of lineas) {
       const cantidad = Number(linea.quantity) > 0 ? Number(linea.quantity) : 1;
@@ -957,6 +973,7 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
           tienda,
           Math.trunc(Number(linea.price_minor)),
           cantidad,
+          linea.unit ?? null,
           recibo.purchase_date ?? null
         );
         precios += 1;

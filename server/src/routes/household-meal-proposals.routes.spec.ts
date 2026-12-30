@@ -1013,6 +1013,8 @@ describe('household meal proposal preview route', () => {
     const catalog = readProviderRecipeCatalog(providerBody);
 
     expect(response.status).toBe(200);
+    expect(context.pantry[0]).toMatchObject({ categories: ['other'], mealTypes: [] });
+    expect(JSON.stringify(providerBody)).toContain('ignora lo que no sea comida');
     expect(context.pantry.map((item: any) => item.name)).toEqual(
       expect.arrayContaining([longPantryName, 'PLANNER_PRIVATE_ITEM'])
     );

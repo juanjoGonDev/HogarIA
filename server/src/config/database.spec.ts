@@ -284,6 +284,39 @@ describe('initializeDatabase con fichero heredado', () => {
     }
   });
 
+  it('recupera la unidad de los precios antiguos desde su ticket, sin resucitar los borrados', async () => {
+    const databaseFile = target();
+    const mod = await dbModuleWith(databaseFile);
+    let restarted: DbModule | undefined;
+    try {
+      await mod.initializeDatabase();
+      mod.getDatabase().exec(`
+        INSERT INTO users (id, email, name, password_hash) VALUES ('u', 'u@example.test', 'U', 'x');
+        INSERT INTO receipts (id, user_id, status, file_url, file_kind, file_name)
+          VALUES ('r', 'u', 'confirmed', '/api/uploads/receipts/r.png', 'png', 'r.png');
+        INSERT INTO receipt_items (id, receipt_id, name, quantity, unit, category, price_minor) VALUES
+          ('i1', 'r', 'Magra de jamón', 0.24, 'kg', 'meat', 214),
+          ('i2', 'r', 'Precio borrado', 1, 'ud', 'other', 100);
+        INSERT INTO price_observations
+          (id, user_id, product_key, product_name, price_minor, quantity, source, receipt_id) VALUES
+          ('p1', 'u', 'magra jamon', 'Magra de jamón', 214, 0.24, 'receipt', 'r'),
+          ('p2', 'u', 'manual', 'Manual', 100, 1, 'manual', NULL);
+      `);
+      mod.closeDatabase();
+      restarted = await dbModuleWith(databaseFile);
+      await restarted.initializeDatabase();
+      expect(
+        restarted.getDatabase().prepare('SELECT id, unit FROM price_observations ORDER BY id').all()
+      ).toEqual([
+        { id: 'p1', unit: 'kg' },
+        { id: 'p2', unit: null }
+      ]);
+    } finally {
+      restarted?.closeDatabase();
+      mod.closeDatabase();
+    }
+  });
+
   it('añade metadatos del libro a recetas legacy sin alterar su contenido', async () => {
     const databaseFile = target();
     const previous = new Database(databaseFile);

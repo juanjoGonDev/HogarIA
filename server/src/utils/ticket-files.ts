@@ -5,6 +5,19 @@
  */
 import { readUpload } from './uploads.js';
 
+export interface TicketFile {
+  url: string;
+  kind: 'png' | 'jpeg' | 'webp' | 'pdf';
+}
+
+/** Todas las fotos de un ticket, en el orden en que se hicieron. */
+export function ficherosDeTicket(recibo: Record<string, unknown>): TicketFile[] {
+  return [
+    { url: String(recibo.file_url), kind: recibo.file_kind as TicketFile['kind'] },
+    ...(JSON.parse(String(recibo.extra_files ?? '[]')) as TicketFile[])
+  ];
+}
+
 export function leerTicket(url: string): Buffer | null {
   const leido = readUpload(url);
   return leido?.body ?? null;

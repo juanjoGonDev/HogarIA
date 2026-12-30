@@ -157,6 +157,8 @@ const PRODUCT: PantryProduct = {
   barcode: null,
   notes: null,
   aliases: [],
+  extraCategories: [],
+  mealTypes: [],
   createdAt: '2026-09-01T00:00:00.000Z',
   updatedAt: '2026-09-01T00:00:00.000Z',
   impact: { listLines: 0, priceObservations: 0 }

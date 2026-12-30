@@ -51,6 +51,7 @@ export interface Receipt {
   notes: string | null;
   fileUrl: string;
   fileKind: ReceiptFileKind;
+  files: { url: string; kind: ReceiptFileKind }[];
   fileName: string | null;
   error: string | null;
   warnings: string[];

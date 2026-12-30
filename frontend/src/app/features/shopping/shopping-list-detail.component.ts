@@ -4243,7 +4243,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
 
   /** Clave de un `data-test`: los nombres de producto llevan espacios y acentos. */
   slug(value: string): string {
-    return productKeyOf(value).replace(/\s+/g, '-');
+    return productKeyOf(value).replace(/[^a-z0-9]+/g, '-');
   }
 
   isTargetSelected(name: string): boolean {

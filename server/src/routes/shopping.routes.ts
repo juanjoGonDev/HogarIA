@@ -16,6 +16,7 @@ import {
 } from '../utils/assistant-action-idempotency.js';
 import { assistantShoppingListScope } from '../utils/assistant-shopping-list-scope.js';
 import { productKeyOf } from '../utils/product-key.js';
+import { unitPrice } from '../utils/unit-price.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import { addPantryStock } from '../utils/pantry-stock.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
@@ -2001,8 +2002,8 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
 
   const insertObservation = db.prepare(
     `INSERT INTO price_observations
-       (id, user_id, household_id, product_key, product_name, store_name, price_minor, quantity, source, observed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)`
+       (id, user_id, household_id, product_key, product_name, store_name, price_minor, quantity, unit, source, observed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)`
   );
   const updatePrice = db.prepare(
     'UPDATE shopping_list_items SET price_minor = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ?'
@@ -2043,7 +2044,8 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
         entry.productName,
         entry.store || null,
         entry.paidMinor,
-        entry.unitsPaid
+        entry.unitsPaid,
+        entry.item.unit ?? null
       );
       recorded += 1;
     }
@@ -2068,7 +2070,8 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
         item.name,
         listStore || null,
         shelfMinor,
-        unitsPaid
+        unitsPaid,
+        item.unit ?? null
       );
       recorded += 1;
     }
@@ -2353,7 +2356,7 @@ shoppingRoutes.get('/prices', async (c) => {
 
   return c.json({
     success: true,
-    data: rows,
+    data: rows.map((row) => ({ ...row, ...unitPrice(row.price_minor, row.quantity, row.unit) })),
     meta: { limit: filter.limit, offset: filter.offset }
   });
 });

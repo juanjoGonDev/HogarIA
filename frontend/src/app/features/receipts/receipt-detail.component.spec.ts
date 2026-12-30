@@ -53,6 +53,7 @@ function makeReceipt(overrides: Partial<ReceiptDetail> = {}): ReceiptDetail {
     notes: null,
     fileUrl: '/synthetic/receipt.png',
     fileKind: 'png',
+    files: [{ url: '/synthetic/receipt.png', kind: 'png' }],
     fileName: 'ticket.png',
     error: null,
     warnings: [],

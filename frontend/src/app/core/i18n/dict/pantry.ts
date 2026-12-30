@@ -249,7 +249,10 @@ export const pantryEs = {
   'pantry.item_precios_vacio': 'Todavía no hay precios apuntados',
   'pantry.item_precios_vacio_texto':
     'Se aprenden al cerrar la compra («Cuánto has pagado»): apunta lo que cuesta y aquí se dibujará la historia por tienda.',
-  'pantry.item_por_unidad': 'por unidad',
+  'pantry.categorias_adicionales': 'Otras categorías',
+  'pantry.anadir_categoria': 'Añadir categoría',
+  'pantry.momentos_del_dia': 'Momento del día',
+  'pantry.momentos_ayuda': 'Opcional. La planificación lo usa para elegir en qué comida ponerlo.',
   'pantry.item_media': 'Media',
   'pantry.item_observaciones': 'observaciones',
   'pantry.item_grafica': 'Evolución del precio',
@@ -692,7 +695,10 @@ export const pantryEn: Record<keyof typeof pantryEs, string> = {
   'pantry.item_precios_vacio': 'No prices recorded yet',
   'pantry.item_precios_vacio_texto':
     'They are learned when you close a shopping trip ("How much did you pay"): note what it costs and the history by store will draw itself here.',
-  'pantry.item_por_unidad': 'per unit',
+  'pantry.categorias_adicionales': 'Other categories',
+  'pantry.anadir_categoria': 'Add category',
+  'pantry.momentos_del_dia': 'Time of day',
+  'pantry.momentos_ayuda': 'Optional. Meal planning uses it to choose which meal it goes in.',
   'pantry.item_media': 'Average',
   'pantry.item_observaciones': 'records',
   'pantry.item_grafica': 'Price history',

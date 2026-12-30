@@ -25,11 +25,14 @@ let alice: { id: string; token: string };
 
 async function makeUser(email: string) {
   const id = `u-${email.split('@')[0]}`;
-  db.prepare('INSERT INTO users (id, email, name, password_hash, household_id) VALUES (?, ?, ?, ?, ?)').run(
-    id, email, 'Cocinera', 'hash', null
-  );
+  db.prepare(
+    'INSERT INTO users (id, email, name, password_hash, household_id) VALUES (?, ?, ?, ?, ?)'
+  ).run(id, email, 'Cocinera', 'hash', null);
   const config = await import('../config/app.config.js');
-  return { id, token: jwt.sign({ sub: id, email }, config.config.auth.jwtSecret, { expiresIn: '1h' }) };
+  return {
+    id,
+    token: jwt.sign({ sub: id, email }, config.config.auth.jwtSecret, { expiresIn: '1h' })
+  };
 }
 
 async function call(method: string, path: string, body?: unknown) {
@@ -97,36 +100,63 @@ describe('GET /products', () => {
     expect(principales.payload.meta).toMatchObject({ total: 1, limit: 10, offset: 0 });
     const todas = await call('GET', '/products?filter=all');
     expect(todas.payload.meta.total).toBe(2);
-    expect(todas.payload.data.find((row: any) => row.name === 'Leche')).toMatchObject({ quantity: 2, inPantry: true });
-    expect(todas.payload.data.find((row: any) => row.name === 'Levadura')).toMatchObject({ inPantry: false });
+    expect(todas.payload.data.find((row: any) => row.name === 'Leche')).toMatchObject({
+      quantity: 2,
+      inPantry: true
+    });
+    expect(todas.payload.data.find((row: any) => row.name === 'Levadura')).toMatchObject({
+      inPantry: false
+    });
   });
 
   it('el filtro de caducidad mira el dia, no el instante', async () => {
     const manana = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10);
-    await call('POST', '/products', { name: 'Yogur', category: 'dairy', quantity: 4, unit: 'unit', expirationDate: manana });
+    await call('POST', '/products', {
+      name: 'Yogur',
+      category: 'dairy',
+      quantity: 4,
+      unit: 'unit',
+      expirationDate: manana
+    });
     await call('POST', '/products', { name: 'Arroz', category: 'grains', quantity: 1, unit: 'kg' });
     const caducas = await call('GET', '/products?filter=expiring');
     expect(caducas.payload.data.map((row: any) => row.name)).toEqual(['Yogur']);
   });
 
   it('se busca por nombre, por alias y por lo que dice la nota', async () => {
-    await call('POST', '/products', { name: 'Leche semidesnatada', category: 'dairy', aliases: ['leche del dia', 'semi'] });
-    await call('POST', '/products', { name: 'Queso curado', category: 'dairy', notes: 'El de la plaza, solo los sabados' });
+    await call('POST', '/products', {
+      name: 'Leche semidesnatada',
+      category: 'dairy',
+      aliases: ['leche del dia', 'semi']
+    });
+    await call('POST', '/products', {
+      name: 'Queso curado',
+      category: 'dairy',
+      notes: 'El de la plaza, solo los sabados'
+    });
     expect((await call('GET', '/products?q=semi')).payload.data.map((r: any) => r.name)).toEqual([
       'Leche semidesnatada'
     ]);
-    expect((await call('GET', '/products?q=sabados')).payload.data.map((r: any) => r.name)).toEqual([
-      'Queso curado'
-    ]);
+    expect((await call('GET', '/products?q=sabados')).payload.data.map((r: any) => r.name)).toEqual(
+      ['Queso curado']
+    );
     expect((await call('GET', '/products?q=nadie')).payload.data).toEqual([]);
   });
 
   it('los alias salen como lista, no como el JSON con el que se guardan', async () => {
-    const creada = await call('POST', '/products', { name: 'Tomate de colgar', category: 'vegetables', aliases: ['de rama', 'perita'] });
+    const creada = await call('POST', '/products', {
+      name: 'Tomate de colgar',
+      category: 'vegetables',
+      aliases: ['de rama', 'perita']
+    });
     expect(creada.payload.data.aliases).toEqual(['de rama', 'perita']);
   });
   it('la pagina dice cuantas hay, y el orden por nombre es por etiqueta traducible, no por clave', async () => {
-    for (let i = 0; i < 12; i++) await call('POST', '/products', { name: `Producto ${String(i).padStart(2, '0')}`, category: 'other' });
+    for (let i = 0; i < 12; i++)
+      await call('POST', '/products', {
+        name: `Producto ${String(i).padStart(2, '0')}`,
+        category: 'other'
+      });
     const primera = await call('GET', '/products?filter=staples&sort=name&limit=5');
     expect(primera.payload.data).toHaveLength(5);
     expect(primera.payload.meta.total).toBe(12);
@@ -176,7 +206,11 @@ describe('GET /products/:id (## 12ai)', () => {
 
 describe('POST /products', () => {
   it('registrar lo que la casa ya conoce no duplica la ficha: idempotente por clave de producto', async () => {
-    const primera = await call('POST', '/products', { name: 'Levadura', category: 'spices', unit: 'unit' });
+    const primera = await call('POST', '/products', {
+      name: 'Levadura',
+      category: 'spices',
+      unit: 'unit'
+    });
     expect(primera.status).toBe(201);
     const repetida = await call('POST', '/products', { name: '  levadura ', category: 'spices' });
     expect(repetida.status).toBe(200);
@@ -187,15 +221,25 @@ describe('POST /products', () => {
 
   it('un producto nuevo sin categoria cae en la reserva, y con una del catalogo se le pone', async () => {
     await call('POST', '/categories', { name: 'Frutos secos' });
-    const conCategoria = await call('POST', '/products', { name: 'Almendras', category: 'frutos secos' });
-    expect(conCategoria.payload.data).toMatchObject({ category: 'frutos secos', categoryKey: 'frutos secos' });
+    const conCategoria = await call('POST', '/products', {
+      name: 'Almendras',
+      category: 'frutos secos'
+    });
+    expect(conCategoria.payload.data).toMatchObject({
+      category: 'frutos secos',
+      categoryKey: 'frutos secos'
+    });
     const sinCategoria = await call('POST', '/products', { name: 'Pilas AA' });
     expect(sinCategoria.payload.data.category).toBe('other');
   });
 
   it('un alias que es el nombre de otro producto no se acepta: dos fichas para la misma cosa es el bug de siempre', async () => {
     await call('POST', '/products', { name: 'Leche', category: 'dairy' });
-    const liosa = await call('POST', '/products', { name: 'Bebida lactea', category: 'dairy', aliases: ['Leche'] });
+    const liosa = await call('POST', '/products', {
+      name: 'Bebida lactea',
+      category: 'dairy',
+      aliases: ['Leche']
+    });
     expect(liosa.status).toBe(409);
     expect(liosa.payload.error).toBe('PANTRY_PRODUCT_ALIAS_CLASH');
     expect(JSON.stringify(liosa.payload.details)).toContain('Leche');
@@ -217,12 +261,22 @@ describe('PATCH y borrado', () => {
   });
 
   it('la ficha edita tambien la ubicacion y el codigo de barras, y null los devuelve a su sitio (## 12ai)', async () => {
-    const producto = await crearProducto('Yogur griego', { category: 'dairy', location: 'fridge', barcode: '8480000999999' });
-    const cambiada = await call('PATCH', `/products/${producto.id}`, { location: 'counter', barcode: '1234' });
+    const producto = await crearProducto('Yogur griego', {
+      category: 'dairy',
+      location: 'fridge',
+      barcode: '8480000999999'
+    });
+    const cambiada = await call('PATCH', `/products/${producto.id}`, {
+      location: 'counter',
+      barcode: '1234'
+    });
     expect(cambiada.status).toBe(200);
     expect(cambiada.payload.data).toMatchObject({ location: 'counter', barcode: '1234' });
     // La ubicacion no tiene «ninguna»: null vuelve a la despensa. El codigo si se quita de verdad.
-    const relajada = await call('PATCH', `/products/${producto.id}`, { location: null, barcode: null });
+    const relajada = await call('PATCH', `/products/${producto.id}`, {
+      location: null,
+      barcode: null
+    });
     expect(relajada.status).toBe(200);
     expect(relajada.payload.data).toMatchObject({ location: 'pantry', barcode: null });
   });
@@ -255,7 +309,11 @@ describe('PATCH y borrado', () => {
   });
 
   it('con stock dentro no se borra desde el gestor: primero se quita de la despensa', async () => {
-    const producto = await crearProducto('Pan de molde', { category: 'grains', quantity: 1, unit: 'piece' });
+    const producto = await crearProducto('Pan de molde', {
+      category: 'grains',
+      quantity: 1,
+      unit: 'piece'
+    });
     const impacto = await call('GET', `/products/${producto.id}/delete-impact`);
     expect(impacto.payload.data).toMatchObject({ quantity: 1, canDelete: false });
     const borrado = await call('DELETE', `/products/${producto.id}`);
@@ -280,7 +338,60 @@ describe('PATCH y borrado', () => {
     expect(solo.status).toBe(200);
     expect(solo.payload.data).toMatchObject({ deleted: 1 });
     expect((await call('GET', '/products?q=Ajo')).payload.data).toHaveLength(0);
-    const enorme = await call('POST', '/products/bulk-delete', { ids: Array.from({ length: 101 }, (_, i) => `x-${i}`) });
+    const enorme = await call('POST', '/products/bulk-delete', {
+      ids: Array.from({ length: 101 }, (_, i) => `x-${i}`)
+    });
     expect(enorme.status).toBe(400);
+  });
+});
+
+describe('varias categorias y momentos del dia', () => {
+  it('guarda, filtra y cuenta un producto en todas sus categorias; lo adicional es opcional', async () => {
+    const creado = await call('POST', '/products', {
+      name: 'Yogur de prueba',
+      category: 'dairy',
+      extraCategories: ['meat', 'dairy', 'meat'],
+      mealTypes: ['breakfast', 'snack']
+    });
+    expect(creado.status).toBe(201);
+    expect(creado.payload.data).toMatchObject({
+      category: 'dairy',
+      extraCategories: ['meat'],
+      mealTypes: ['breakfast', 'snack']
+    });
+    const id = creado.payload.data.id;
+
+    for (const category of ['dairy', 'meat']) {
+      const lista = await call('GET', `/ingredients?category=${category}`);
+      const fila = lista.payload.data.ingredients.find((item: any) => item.id === id);
+      expect(fila).toMatchObject({ extraCategories: ['meat'], mealTypes: ['breakfast', 'snack'] });
+      const catalogo = await call('GET', '/categories');
+      expect(
+        catalogo.payload.data.find((item: any) => item.key === category).counts.products
+      ).toBeGreaterThan(0);
+    }
+
+    const propia = await call('POST', '/categories', { name: 'Ropa de prueba' });
+    expect(propia.status).toBe(201);
+    await call('PATCH', `/products/${id}`, { extraCategories: [propia.payload.data.key] });
+    const enUso = await call('DELETE', `/categories/${propia.payload.data.id}`);
+    expect(enUso.status).toBe(409);
+
+    const cambiado = await call('PATCH', `/products/${id}`, { extraCategories: [], mealTypes: [] });
+    expect(cambiado.payload.data).toMatchObject({ extraCategories: [], mealTypes: [] });
+    expect((await call('DELETE', `/categories/${propia.payload.data.id}`)).status).toBe(204);
+    const sinNada = await call('POST', '/products', {
+      name: 'Camiseta de prueba',
+      category: 'other'
+    });
+    expect(sinNada.payload.data).toMatchObject({ extraCategories: [], mealTypes: [] });
+  });
+
+  it('no acepta una categoria adicional que no existe ni un momento inventado', async () => {
+    const base = { name: 'Raro de prueba', category: 'dairy' };
+    expect(
+      (await call('POST', '/products', { ...base, extraCategories: ['no-existe'] })).status
+    ).toBeGreaterThanOrEqual(400);
+    expect((await call('POST', '/products', { ...base, mealTypes: ['brunch'] })).status).toBe(400);
   });
 });

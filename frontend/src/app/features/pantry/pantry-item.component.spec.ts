@@ -25,6 +25,8 @@ const PRODUCT: PantryProduct = {
   barcode: null,
   notes: null,
   aliases: [],
+  extraCategories: [],
+  mealTypes: [],
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
   impact: { listLines: 0, priceObservations: 0 }
@@ -37,6 +39,8 @@ const PRICE: PriceObservation = {
   store_name: 'Tienda sintética',
   price_minor: 275,
   quantity: 2,
+  unit_price_minor: 138,
+  price_unit: 'unit',
   observed_at: '2026-01-03T12:00:00.000Z'
 };
 
@@ -155,8 +159,9 @@ describe('PantryItemComponent', () => {
     expect(component.nombreTienda(null)).toBe('pantry.item_sin_tienda');
     expect(component.cuando('2026-01-03T12:00:00.000Z')).toContain('3 ene');
     expect(component.dinero(275)).toContain('2,75');
-    expect(component.porUnidad(PRICE)).toBe(138);
-    expect(component.porUnidad({ ...PRICE, quantity: 0 })).toBe(275);
+    expect(component.porCada('unit')).toBe('ui.unit.per_unit');
+    expect(component.porCada('kg')).toBe('/ kg');
+    expect(component.cantidad(0.275)).toBe('0,275');
 
     expect(component.estado(PRODUCT)).toBeNull();
     expect(component.estado({ ...PRODUCT, expirationDate: 'not-a-day' as any })).toBeNull();

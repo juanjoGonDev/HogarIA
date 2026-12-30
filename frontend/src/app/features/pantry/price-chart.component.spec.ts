@@ -21,6 +21,7 @@ describe('PriceChartComponent', () => {
 
   const serie = (tienda: string | null, puntos: SerieTienda['puntos']): SerieTienda => ({
     tienda,
+    unidad: 'kg',
     color: tienda === 'Tienda B' ? '#5C6BC0' : '#4CAF50',
     puntos,
     ultimo: puntos.at(-1)?.minor ?? 0,
@@ -70,11 +71,13 @@ describe('PriceChartComponent', () => {
     expect(svg.querySelectorAll('circle')).toHaveSize(1);
     expect(svg.querySelector('path.grafica__linea')).toBeNull();
     expect(svg.querySelector('circle')?.getAttribute('fill')).toBe('#4CAF50');
-    expect(svg.querySelector('circle title')?.textContent).toContain('Sin tienda');
-    expect(svg.querySelector('circle title')?.textContent).toContain(
-      formatDay(Date.UTC(2026, 0, 3, 12))
-    );
-    expect(svg.querySelector('circle title')?.textContent).toContain(formatMoney(150));
+    const nombre = fixture.nativeElement
+      .querySelector('[data-test="precio-punto"]')
+      .getAttribute('aria-label');
+    expect(svg.querySelector('title')).toBeNull();
+    expect(nombre).toContain('Sin tienda');
+    expect(nombre).toContain(formatDay(Date.UTC(2026, 0, 3, 12)));
+    expect(nombre).toContain(`${formatMoney(150)} / kg`);
     expect(i18n.t).toHaveBeenCalledWith('pantry.item_sin_tienda');
     expect(i18n.t).toHaveBeenCalledWith('pantry.item_grafica_aria', undefined);
   });
@@ -100,8 +103,35 @@ describe('PriceChartComponent', () => {
     expect(labels.length).toBeGreaterThan(0);
     expect(new Set(labels).size).toBe(labels.length);
     expect(labels.length).toBeLessThan(4);
-    expect(svg.querySelector('circle title')?.textContent).toContain('Tienda A');
+    expect(fixture.nativeElement.querySelectorAll('[data-test="precio-punto"]')).toHaveSize(3);
     expect(component.nombreDe('Tienda A')).toBe('Tienda A');
     expect(component.dinero(120)).toContain('€');
+  });
+
+  it('abre un globo al instante con raton, foco o toque y lo cierra al salir o con Escape', () => {
+    fixture.componentRef.setInput('series', [
+      serie('Tienda A', [{ ms: Date.UTC(2026, 0, 3, 12), minor: 892 }])
+    ]);
+    fixture.detectChanges();
+    const punto = fixture.nativeElement.querySelector('[data-test="precio-punto"]') as HTMLElement;
+    const globo = () => fixture.nativeElement.querySelector('[data-test="precio-globo"]');
+    const lanzar = (evento: Event) => {
+      punto.dispatchEvent(evento);
+      fixture.detectChanges();
+    };
+
+    expect(globo()).toBeNull();
+    for (const [abre, cierra] of [
+      [new MouseEvent('mouseenter'), new MouseEvent('mouseleave')],
+      [new FocusEvent('focus'), new FocusEvent('blur')],
+      [new MouseEvent('click'), new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })]
+    ]) {
+      lanzar(abre);
+      expect(globo().textContent).toContain('Tienda A');
+      expect(globo().textContent).toContain(`${formatMoney(892)} / kg`);
+      expect(globo().textContent).toContain(formatDay(Date.UTC(2026, 0, 3, 12)));
+      lanzar(cierra);
+      expect(globo()).toBeNull();
+    }
   });
 });

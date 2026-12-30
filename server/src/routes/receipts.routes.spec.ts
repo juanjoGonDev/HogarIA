@@ -244,6 +244,69 @@ describe('POST / (subir)', () => {
     }
   });
 
+  it('lee varias fotos como un solo ticket, en orden y en la misma llamada', async () => {
+    const filesBefore = archivosDeTickets();
+    let requestBody: any;
+    vi.stubGlobal('fetch', async (_input: unknown, init?: RequestInit) => {
+      requestBody = JSON.parse(String(init?.body));
+      return new Response('{}', { status: 400 });
+    });
+    db.prepare(
+      `INSERT INTO ai_configs
+        (id, user_id, name, provider, base_url, api_key, model, retry_attempts, concurrency, is_active)
+       VALUES ('multi-photo', ?, 'Synthetic', 'custom', 'https://multi.invalid/v1', 'synthetic-key', 'gpt-5', 0, 1, 1)`
+    ).run(alice.id);
+    const fotos = [1, 2, 3].map((n) => Buffer.concat([PNG_FIRMA, Buffer.from([n])]));
+    const formulario = new FormData();
+    fotos.forEach((foto, n) =>
+      formulario.append('file', new File([new Uint8Array(foto)], `${n}.png`, { type: 'image/png' }))
+    );
+    try {
+      const response = await app.request('/api/receipts', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${alice.token}` },
+        body: formulario
+      });
+      expect(response.status).toBe(201);
+      const { data } = (await response.json()) as any;
+      expect(data.files).toHaveLength(3);
+      expect(data.files[0]).toEqual({ url: data.fileUrl, kind: 'png' });
+      await esperarEstado(data.id, 'failed');
+      const contenido = requestBody.input.find((item: any) => item.role === 'user').content;
+      expect(
+        contenido
+          .filter((part: any) => part.type === 'input_image')
+          .map((part: any) => part.image_url.split(',')[1])
+      ).toEqual(fotos.map((foto) => foto.toString('base64')));
+      expect(JSON.stringify(contenido)).toContain('3 archivos');
+      expect(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()).toEqual({ n: 1 });
+    } finally {
+      db.prepare("DELETE FROM ai_configs WHERE id = 'multi-photo'").run();
+      for (const file of archivosDeTickets())
+        if (!filesBefore.includes(file))
+          deleteUpload(`/api/uploads/receipts/${file}`, uploadsRoot(':memory:'));
+    }
+  });
+
+  it.each([
+    ['un archivo que no es un ticket', [PNG_FIRMA, Buffer.from('texto')], 415],
+    ['un archivo vacio', [PNG_FIRMA, Buffer.alloc(0)], 400],
+    ['mas de seis archivos', Array(7).fill(PNG_FIRMA), 413]
+  ])('rechaza la subida entera con %s, sin guardar nada', async (_caso, archivos, estado) => {
+    const filesBefore = archivosDeTickets();
+    const formulario = new FormData();
+    for (const bytes of archivos as Buffer[])
+      formulario.append('file', new File([new Uint8Array(bytes)], 'x.png', { type: 'image/png' }));
+    const response = await app.request('/api/receipts', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${alice.token}` },
+      body: formulario
+    });
+    expect(response.status).toBe(estado);
+    expect(archivosDeTickets()).toEqual(filesBefore);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()).toEqual({ n: 0 });
+  });
+
   it('quita fallidos y parados sin borrar ticket ni diagnóstico; retry restaura el fallido', async () => {
     const receiptId = 'dismissed-receipt';
     const jobId = 'dismissed-receipt-job';
@@ -1147,6 +1210,8 @@ describe('la revision y el confirm', () => {
       store_name: 'Mercadona',
       price_minor: 390,
       quantity: 2,
+      unit: (db.prepare('SELECT unit FROM receipt_items WHERE name = ?').get('Leche entera') as any)
+        .unit,
       source: 'receipt'
     });
 

@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import Database from 'better-sqlite3';
 import { Page, expect } from '@playwright/test';
 import { test } from './fixtures';
 import { registerAndGoto } from './helpers/auth';
@@ -226,6 +227,86 @@ test.describe('la ficha del articulo de inventario', () => {
     await expect(confirmacion.locator('.modal')).toBeVisible();
     await confirmacion.getByRole('button', { name: 'Quitar', exact: true }).click();
     await expect(precios.locator('[data-test^="item-precio-"]')).toHaveCount(2);
+  });
+
+  test('el precio por kilo se ve en la ficha y el punto abre un globo al instante', async ({
+    page
+  }, testInfo) => {
+    await registerAndGoto(page, '/pantry', 'precio-kilo');
+    const token = await tokenOf(page);
+    const id = await sembrarArticulo(page, token, 'MAGRA DE JAMON');
+    await sembrarPrecio(page, token, 'MAGRA DE JAMON', 214, 'Mercadona');
+    const databasePath = resolve(process.env.E2E_RUN_DIR!, 'hogaria.sqlite');
+    expect(resolve(process.env.DATABASE_PATH!)).toBe(databasePath);
+    const database = new Database(databasePath, { fileMustExist: true });
+    try {
+      const { changes } = database
+        .prepare(
+          `UPDATE price_observations SET quantity = 0.24, unit = 'kg'
+           WHERE product_name = 'MAGRA DE JAMON'
+             AND user_id = (SELECT user_id FROM ingredients WHERE id = ?)`
+        )
+        .run(id);
+      expect(changes).toBe(1);
+    } finally {
+      database.close();
+    }
+
+    await page.goto(`/pantry/inventario/${id}?tab=precios`);
+    await expect(page.locator('[data-test="item-tienda"]')).toContainText(/8,92\s€\s*\/ kg/);
+    await expect(page.locator('[data-test^="item-precio-"]')).toContainText(/0,24 kg/);
+
+    const punto = page.locator('[data-test="precio-punto"]');
+    const globo = page.locator('[data-test="precio-globo"]');
+    await expect(globo).toHaveCount(0);
+    if (testInfo.project.name === 'mobile-chrome') await punto.click();
+    else await punto.hover();
+    await expect(globo).toContainText('Mercadona');
+    await expect(globo).toContainText(/8,92\s€ \/ kg/);
+    for (const width of [page.viewportSize()!.width, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.mouse.move(0, 0);
+      await punto.blur();
+      await punto.focus();
+      await expect(globo).toBeVisible();
+      const caja = (await globo.boundingBox())!;
+      expect(caja.x).toBeGreaterThanOrEqual(0);
+      expect(caja.x + caja.width).toBeLessThanOrEqual(width);
+      await comprobarSinDesbordamientoHorizontal(page);
+      await guardarCapturaSintetica(page, testInfo, `precio-kilo-${width}`);
+    }
+    await page.keyboard.press('Escape');
+    await expect(globo).toHaveCount(0);
+  });
+
+  test('un articulo admite varias categorias y momentos, y el inventario filtra por ellos', async ({
+    page
+  }, testInfo) => {
+    await registerAndGoto(page, '/pantry', 'varias-categorias');
+    const token = await tokenOf(page);
+    const id = await sembrarProducto(page, token, 'Yogur de prueba');
+
+    await page.goto(`/pantry/inventario/${id}/editar`);
+    await page.locator('#item-categoria-adicional').click();
+    await page.getByRole('option', { name: /Carnes/ }).click();
+    await expect(page.locator('app-tag', { hasText: 'Carnes' })).toBeVisible();
+    await expect(page.locator('#item-categoria-adicional')).toContainText('Añadir categoría');
+    await page.locator('[data-test="editar-campo-momentos"]').getByText('Desayuno').click();
+    await comprobarSinDesbordamientoHorizontal(page);
+    await guardarCapturaSintetica(page, testInfo, 'categorias-edicion');
+    await page.locator('[data-test="editar-guardar"]').click();
+
+    await expect(page.locator('[data-test="item-categorias-adicionales"]')).toContainText('Carnes');
+    await expect(page.locator('[data-test="item-momentos"]')).toHaveText('Desayuno');
+
+    const fila = page.locator(`[data-test="pantry-item-${id}"]`);
+    await page.goto('/pantry?category=meat&momento=breakfast');
+    await expect(fila).toBeVisible();
+    await comprobarSinDesbordamientoHorizontal(page);
+    await guardarCapturaSintetica(page, testInfo, 'categorias-filtro');
+    await page.goto('/pantry?momento=dinner');
+    await expect(page.locator('[data-test="pantry-filtro-momento"]')).toBeVisible();
+    await expect(fila).toHaveCount(0);
   });
 
   test('la edicion es su propia pantalla: guarda, vuelve a la ficha y lo cambiado se ve', async ({

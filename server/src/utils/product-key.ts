@@ -36,8 +36,12 @@ export function normalizeProductName(input: string | null | undefined): string {
   if (!raw) return '';
 
   let key = raw;
-  for (const pattern of NOISE) key = key.replace(pattern, ' ');
-  for (const [pattern, replacement] of UNIT_ABBREVIATIONS) key = key.replace(pattern, ` ${replacement} `);
+  for (const pattern of NOISE) {
+    key = key.replace(pattern, ' ');
+  }
+  for (const [pattern, replacement] of UNIT_ABBREVIATIONS) {
+    key = key.replace(pattern, ` ${replacement} `);
+  }
 
   // Palabras sueltas de relleno que no aportan nada a la coincidencia. Los
   // modificadores que SI cambian el producto (`sin`, `con`, `eco`, `sin gluten`)

@@ -18,6 +18,10 @@ import {
   PickerComponent,
   type PickerOption
 } from '../../shared/components/ui/picker/picker.component';
+import { ChipSelectComponent } from '../../shared/components/ui/chip-select/chip-select.component';
+import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
+import { MEAL_ORDER, type MealType } from '../../shared/models/calendar.model';
+import type { ChipOption } from '../../shared/models/taste-profile';
 import { CatalogLabelPipe } from '../../shared/pipes/catalog-label.pipe';
 import type {
   MeasurementUnit,
@@ -38,6 +42,8 @@ interface FormularioArticulo {
   barcode: string;
   notes: string;
   aliases: string[];
+  extraCategories: string[];
+  mealTypes: string[];
 }
 
 const VACIO: FormularioArticulo = {
@@ -48,7 +54,9 @@ const VACIO: FormularioArticulo = {
   expirationDate: '',
   barcode: '',
   notes: '',
-  aliases: []
+  aliases: [],
+  extraCategories: [],
+  mealTypes: []
 };
 
 /**
@@ -75,6 +83,7 @@ const VACIO: FormularioArticulo = {
     ButtonComponent,
     TagComponent,
     PickerComponent,
+    ChipSelectComponent,
     CatalogLabelPipe
   ],
   template: `
@@ -120,7 +129,7 @@ const VACIO: FormularioArticulo = {
                 class="editar__picker"
                 [options]="opcionesCategoria()"
                 [value]="formulario.category"
-                (valueChange)="formulario.category = $event ?? 'other'"
+                (valueChange)="elegirPrincipal($event)"
                 data-test="editar-campo-categoria"
               ></app-picker>
             </div>
@@ -137,6 +146,43 @@ const VACIO: FormularioArticulo = {
                 data-test="editar-campo-unidad"
               ></app-picker>
             </div>
+          </div>
+
+          <div class="editar__campo">
+            <label class="editar__etiqueta" for="item-categoria-adicional">{{
+              'pantry.categorias_adicionales' | t
+            }}</label>
+            @if (formulario.extraCategories.length > 0) {
+              <div class="editar__alias">
+                @for (clave of formulario.extraCategories; track clave) {
+                  <app-tag [removable]="true" (onRemove)="quitarCategoria(clave)">{{
+                    nombreCategoria(clave)
+                  }}</app-tag>
+                }
+              </div>
+            }
+            <app-picker
+              #adicional
+              id="item-categoria-adicional"
+              name="item-categoria-adicional"
+              class="editar__picker"
+              [options]="opcionesAdicionales()"
+              [value]="null"
+              [placeholder]="'pantry.anadir_categoria' | t"
+              (valueChange)="anadirCategoria($event); adicional.value = null"
+              data-test="editar-campo-categoria-adicional"
+            ></app-picker>
+          </div>
+
+          <div class="editar__campo" data-test="editar-campo-momentos">
+            <span class="editar__etiqueta">{{ 'pantry.momentos_del_dia' | t }}</span>
+            <p class="editar__ayuda">{{ 'pantry.momentos_ayuda' | t }}</p>
+            <app-chip-select
+              [label]="'pantry.momentos_del_dia' | t"
+              [options]="opcionesMomento()"
+              [allowCustom]="false"
+              [(value)]="formulario.mealTypes"
+            ></app-chip-select>
           </div>
 
           <div class="editar__fila">
@@ -454,6 +500,21 @@ export class PantryItemEditComponent implements OnInit {
     }));
   });
 
+  opcionesAdicionales(): PickerOption[] {
+    return this.opcionesCategoria().filter(
+      ({ value }) =>
+        value !== this.formulario.category && !this.formulario.extraCategories.includes(value)
+    );
+  }
+
+  readonly opcionesMomento = computed<ChipOption[]>(() => {
+    this.i18n.changeTick();
+    return MEAL_ORDER.map((momento) => ({
+      value: momento,
+      label: this.i18n.t(MEAL_LABEL_KEYS[momento])
+    }));
+  });
+
   readonly opcionesUnidad = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
     return pantryUnitOptions(this.articulo()?.unit, (key) => this.i18n.t(key));
@@ -493,9 +554,11 @@ export class PantryItemEditComponent implements OnInit {
       expirationDate: articulo.expirationDate ?? '',
       barcode: articulo.barcode ?? '',
       notes: articulo.notes ?? '',
-      aliases: [...articulo.aliases]
+      aliases: [...articulo.aliases],
+      extraCategories: [...articulo.extraCategories],
+      mealTypes: [...articulo.mealTypes]
     };
-    this.inicial = { ...this.formulario, aliases: [...this.formulario.aliases] };
+    this.inicial = { ...this.formulario };
   }
 
   // ── alias ──
@@ -514,6 +577,27 @@ export class PantryItemEditComponent implements OnInit {
 
   quitarAlias(alias: string): void {
     this.formulario.aliases = this.formulario.aliases.filter((existente) => existente !== alias);
+  }
+
+  // ── clasificacion ──
+
+  nombreCategoria(clave: string): string {
+    return this.opcionesCategoria().find(({ value }) => value === clave)?.label ?? clave;
+  }
+
+  elegirPrincipal(clave: string | null): void {
+    this.formulario.category = clave ?? 'other';
+    this.quitarCategoria(this.formulario.category);
+  }
+
+  anadirCategoria(clave: string | null): void {
+    if (clave) this.formulario.extraCategories = [...this.formulario.extraCategories, clave];
+  }
+
+  quitarCategoria(clave: string): void {
+    this.formulario.extraCategories = this.formulario.extraCategories.filter(
+      (existente) => existente !== clave
+    );
   }
 
   // ── acciones ──
@@ -538,7 +622,9 @@ export class PantryItemEditComponent implements OnInit {
       expirationDate: this.formulario.expirationDate || null,
       barcode: this.formulario.barcode.trim() || null,
       notes: this.formulario.notes.trim() || null,
-      aliases: this.formulario.aliases
+      aliases: this.formulario.aliases,
+      extraCategories: this.formulario.extraCategories,
+      mealTypes: this.formulario.mealTypes as MealType[]
     });
     this.guardando.set(false);
     if (!resultado.ok) {
@@ -570,8 +656,9 @@ export class PantryItemEditComponent implements OnInit {
       this.formulario.expirationDate !== this.inicial.expirationDate ||
       this.formulario.barcode.trim() !== this.inicial.barcode ||
       this.formulario.notes.trim() !== this.inicial.notes ||
-      this.formulario.aliases.length !== this.inicial.aliases.length ||
-      this.formulario.aliases.some((alias, indice) => alias !== this.inicial.aliases[indice])
+      (['aliases', 'extraCategories', 'mealTypes'] as const).some(
+        (lista) => JSON.stringify(this.formulario[lista]) !== JSON.stringify(this.inicial[lista])
+      )
     );
   }
 

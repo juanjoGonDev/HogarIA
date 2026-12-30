@@ -1320,6 +1320,8 @@ export class PantryProductsComponent implements OnInit {
         barcode: null,
         notes: null,
         aliases: [],
+        extraCategories: [],
+        mealTypes: [],
         createdAt: '',
         updatedAt: '',
         impact: { listLines: 0, priceObservations: 0 }

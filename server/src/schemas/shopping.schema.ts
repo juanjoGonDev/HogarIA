@@ -386,7 +386,7 @@ export const priceFilterSchema = z.object({
   q: formField(z.string().trim().max(120)),
   /** Los precios de una tienda concreta («cuanto cuesta aqui la leche»). */
   store: formField(z.string().trim().max(80)),
-  productKey: formField(z.string().trim().max(80)),
+  productKey: formField(z.string().trim().max(200)),
   limit: pageSize,
   offset
 });

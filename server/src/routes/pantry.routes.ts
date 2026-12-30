@@ -39,6 +39,7 @@ import {
   productoPorId
 } from '../utils/supermarket-catalog.js';
 import { productKeyOf } from '../utils/product-key.js';
+import type { MealTypeKey } from '../utils/taste-profile.js';
 import { nanoid } from 'nanoid';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
@@ -123,8 +124,9 @@ pantryRoutes.get('/ingredients', async (c) => {
     // se fabrique) muestra lo que cuelga debajo, no solo lo que tiene el padre puesto en la fila. Un boton de
     // filtro que pinta cero filas es el boton roto de la ronda 28 repetido del lado de los datos.
     const claves = clavesDeSubarbol(db, scopeDePantry(userId), filter.category);
-    conditions.push(`category IN (${claves.map(() => '?').join(', ')})`);
-    params.push(...claves);
+    const enCategoria = categoriaEn(claves);
+    conditions.push(enCategoria.clause);
+    params.push(...enCategoria.params);
   }
 
   if (filter.location) {
@@ -162,12 +164,12 @@ pantryRoutes.get('/ingredients', async (c) => {
     .prepare(
       `SELECT * FROM ingredients ${whereClause} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
     )
-    .all(...params, filter.pageSize, offset);
+    .all(...params, filter.pageSize, offset) as FilaIngrediente[];
 
   return c.json({
     success: true,
     data: {
-      ingredients,
+      ingredients: ingredients.map((fila) => ({ ...fila, ...clasificacionDe(fila) })),
       total: countResult.total,
       page: filter.page,
       pageSize: filter.pageSize,
@@ -1245,9 +1247,29 @@ type FilaIngrediente = {
   notes: string | null;
   image: string | null;
   aliases: string | null;
+  extra_categories: string;
+  meal_types: string;
   created_at: string;
   updated_at: string;
 };
+
+/** Un producto esta en su categoria principal y en todas las adicionales. */
+function categoriaEn(claves: string[]): { clause: string; params: string[] } {
+  const huecos = claves.map(() => '?').join(', ');
+  return {
+    clause: `(category IN (${huecos}) OR EXISTS (
+      SELECT 1 FROM json_each(ingredients.extra_categories) WHERE value IN (${huecos})))`,
+    params: [...claves, ...claves]
+  };
+}
+
+function clasificacionDe(fila: FilaIngrediente) {
+  const extras = JSON.parse(fila.extra_categories) as string[];
+  return {
+    extraCategories: extras.filter((clave) => clave !== fila.category),
+    mealTypes: JSON.parse(fila.meal_types) as MealTypeKey[]
+  };
+}
 
 function productoDe(fila: FilaIngrediente, nombres: Map<string, string>) {
   return {
@@ -1268,6 +1290,7 @@ function productoDe(fila: FilaIngrediente, nombres: Map<string, string>) {
     barcode: fila.barcode,
     notes: fila.notes,
     aliases: leerAliases(fila.aliases),
+    ...clasificacionDe(fila),
     createdAt: fila.created_at,
     updatedAt: fila.updated_at
   };
@@ -1380,8 +1403,9 @@ pantryRoutes.get('/products', async (c) => {
     // Subarbol igual que en la lista del inventario: el gestor y el visor prometen lo mismo por el mismo
     // precio (ver ## 12aa).
     const claves = clavesDeSubarbol(db, casa, q.category);
-    conditions.push(`category IN (${claves.map(() => '?').join(', ')})`);
-    params.push(...claves);
+    const enCategoria = categoriaEn(claves);
+    conditions.push(enCategoria.clause);
+    params.push(...enCategoria.params);
   }
   if (q.filter === 'staples') conditions.push('quantity = 0');
   if (q.filter === 'in-pantry') conditions.push('quantity > 0');
@@ -1475,8 +1499,10 @@ pantryRoutes.post('/products', async (c) => {
   const userId = c.get('userId');
   const casa = scopeDePantry(userId);
   const input = createProductSchema.parse(await c.req.json());
-  const mala = comprobarCategoria(c, db, casa, input.category);
-  if (mala) return mala;
+  for (const clave of [input.category, ...(input.extraCategories ?? [])]) {
+    const mala = comprobarCategoria(c, db, casa, clave);
+    if (mala) return mala;
+  }
   const nombres = new Map(listCategories(db, casa).map((fila) => [fila.key, fila.name]));
   const alias = normalizarAliases(input.aliases, input.name);
   const choca = buscarAliasEnCasa(db, casa, alias, input.name, null);
@@ -1512,8 +1538,8 @@ pantryRoutes.post('/products', async (c) => {
 
   const id = nanoid();
   db.prepare(
-    `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, expiration_date, location, image, barcode, notes, aliases)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+    `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, expiration_date, location, image, barcode, notes, aliases, extra_categories, meal_types)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`
   ).run(
     id,
     userId,
@@ -1526,7 +1552,9 @@ pantryRoutes.post('/products', async (c) => {
     input.location ?? 'pantry',
     input.barcode?.trim() || null,
     input.notes ?? null,
-    JSON.stringify(alias)
+    JSON.stringify(alias),
+    JSON.stringify([...new Set(input.extraCategories ?? [])]),
+    JSON.stringify([...new Set(input.mealTypes ?? [])])
   );
   const fila = db.prepare('SELECT * FROM ingredients WHERE id = ?').get(id) as FilaIngrediente;
   enqueueIngredientPhoto(db, userId, id);
@@ -1597,6 +1625,19 @@ pantryRoutes.patch('/products/:id', async (c) => {
   if (input.barcode !== undefined) {
     updates.push('barcode = ?');
     values.push(input.barcode ? String(input.barcode).trim() : null);
+  }
+  if (input.extraCategories !== undefined) {
+    const extras = [...new Set((input.extraCategories ?? []) as string[])];
+    for (const clave of extras) {
+      const mala = comprobarCategoria(c, db, casa, clave);
+      if (mala) return mala;
+    }
+    updates.push('extra_categories = ?');
+    values.push(JSON.stringify(extras));
+  }
+  if (input.mealTypes !== undefined) {
+    updates.push('meal_types = ?');
+    values.push(JSON.stringify([...new Set((input.mealTypes ?? []) as string[])]));
   }
   if (updates.length === 0)
     return falla(c, 400, 'No hay nada que actualizar', 'PANTRY_PRODUCT_NOTHING_TO_UPDATE');

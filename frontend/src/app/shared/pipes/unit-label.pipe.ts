@@ -21,6 +21,11 @@ export function unitLabel(
   return key ? t(key) : value;
 }
 
+/** «por unidad» o «/ kg», detras de un precio. */
+export function pricePerLabel(unit: string, t: (key: TranslationKey) => string): string {
+  return unit === 'unit' ? t('ui.unit.per_unit') : `/ ${unitLabel(unit, t)}`;
+}
+
 @Pipe({ name: 'unit', standalone: true, pure: false })
 export class UnitLabelPipe implements PipeTransform {
   private readonly i18n = inject(I18nService);

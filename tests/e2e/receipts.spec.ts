@@ -297,6 +297,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
       mimeType: 'image/png',
       buffer: pngDeMentira()
     });
+    await page.click('[data-test="ticket-enviar"]');
     const setupDialog = page.getByRole('dialog', { name: 'Configura la IA' });
     await expect(setupDialog).toBeVisible();
     await expect(setupDialog).toContainText('Compra y despensa');
@@ -564,6 +565,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
       mimeType: 'application/pdf',
       buffer: pdfDeMentira()
     });
+    await page.click('[data-test="ticket-enviar"]');
 
     const uploadResponse = await uploadResponsePromise;
     expect(uploadResponse.status()).toBe(201);
@@ -590,6 +592,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
       mimeType: 'image/png',
       buffer: pngDeMentira()
     });
+    await page.click('[data-test="ticket-enviar"]');
     const fallido = page.locator('[data-test="receipt-history"] [data-test="ticket-history-item"]');
     await expect(fallido).toHaveCount(1, { timeout: 20000 });
 
@@ -731,6 +734,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
       mimeType: 'image/png',
       buffer: pngDeMentira()
     });
+    await page.click('[data-test="ticket-enviar"]');
     const upload = await uploadPromise;
     expect(upload.status()).toBe(201);
     const uploaded = (await upload.json()) as { data: { id: string } };
@@ -849,6 +853,54 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     });
   });
 
+  test('un ticket largo se envia con varias fotos y nada sube hasta pulsar «Leer ticket»', async ({
+    page
+  }, testInfo) => {
+    await mockAiFunctionAvailable(page, 'shopping_pantry');
+    await registerAndGoto(page, '/receipts');
+    let subidas = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/receipts')
+        subidas += 1;
+    });
+    const buffer = await page.screenshot({ clip: { x: 0, y: 0, width: 240, height: 320 } });
+    const foto = (name: string) => ({ name, mimeType: 'image/png', buffer });
+    const input = page.locator('input[name="ticketFile"]');
+    await input.setInputFiles([foto('parte-1.png'), foto('parte-2.png')]);
+    await input.setInputFiles(foto('parte-3.png'));
+    const paginas = page.locator('[data-test="ticket-pagina"]');
+    await expect(paginas).toHaveCount(3);
+    await expect
+      .poll(() =>
+        paginas
+          .locator('img')
+          .evaluateAll((fotos) => fotos.every((img) => (img as HTMLImageElement).naturalWidth > 0))
+      )
+      .toBe(true);
+    await page.getByRole('button', { name: 'Quitar la foto 2' }).click();
+    await expect(paginas).toHaveCount(2);
+    expect(subidas).toBe(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    ).toBeLessThanOrEqual(0);
+    await page.screenshot({
+      path: resolve('.e2e-screenshots', `ticket-varias-fotos-${testInfo.project.name}.png`)
+    });
+
+    const respuesta = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/receipts' &&
+        response.request().method() === 'POST'
+    );
+    await page.click('[data-test="ticket-enviar"]');
+    const cuerpo = await (await respuesta).json();
+    expect(cuerpo.data.files).toHaveLength(2);
+    expect(subidas).toBe(1);
+    await expect(paginas).toHaveCount(0);
+    await page.goto(`/receipts/${cuerpo.data.id}`);
+    await expect(page.locator('.ficha__fichero')).toHaveText([/Foto 1/, /Foto 2/]);
+  });
+
   test('parar todo desde el icono deja los trabajos detenidos', async ({ page }) => {
     await mockAiFunctionAvailable(page, 'shopping_pantry');
     await registerAndGoto(page, '/receipts');
@@ -858,6 +910,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
       mimeType: 'image/png',
       buffer: pngDeMentira()
     });
+    await page.click('[data-test="ticket-enviar"]');
 
     // Hay DOS iconos de la cola (cabecera movil y sidebar): el visible es el del viewport.
     const icono = iconoVisibleDeCola(page);
@@ -982,6 +1035,7 @@ test.describe('metadatos e historial con zona horaria extrema', () => {
           mimeType: 'image/png',
           buffer: pngDeMentira()
         });
+        await page.click('[data-test="ticket-enviar"]');
         const uploadResult = await uploadResponse;
         expect(uploadResult.status()).toBe(201);
         const uploadedReceipt = (await uploadResult.json()) as { data: { id: string } };
@@ -1421,6 +1475,7 @@ test.describe('metadatos manuales en reintentos de tickets', () => {
         mimeType: 'image/png',
         buffer: pngDeMentira()
       });
+      await page.click('[data-test="ticket-enviar"]');
       const uploadedResponse = await uploadResponse;
       expect(uploadedResponse.status()).toBe(201);
       const uploadBody = (await uploadedResponse.json()) as { data: { id: string } };
@@ -1591,6 +1646,7 @@ test.describe('metadatos editables mientras la IA trabaja', () => {
             mimeType: 'image/png',
             buffer: pngDeMentira()
           });
+          await page.click('[data-test="ticket-enviar"]');
           const response = await uploadResponse;
           expect(response.status()).toBe(201);
           return (await response.json()).data as { id: string; status: string };
