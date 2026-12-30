@@ -643,6 +643,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
               placeholder="0"
               [(ngModel)]="formData.quantity"
               [required]="true"
+              [error]="formErrors.quantity()"
             ></app-input>
 
             <div class="form-field">
@@ -2250,9 +2251,12 @@ export class PantryComponent implements OnInit {
     this.isSaving.set(true);
     const data = { ...this.formData, expirationDate: this.formData.expirationDate || undefined };
     const editing = this.editingIngredient();
+    // Al editar, vaciar la fecha es quitarla: `undefined` diria «no la toques».
+    const expirationDate = data.expirationDate ?? null;
     const obs = editing
       ? this.pantryService.updateIngredient(editing.id, {
           ...data,
+          expirationDate,
           unit: data.unit === editing.unit ? undefined : data.unit
         })
       : this.pantryService.createIngredient(data);

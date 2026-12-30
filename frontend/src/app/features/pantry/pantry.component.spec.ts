@@ -961,7 +961,12 @@ describe('PantryComponent', () => {
     await Promise.resolve();
     expect(pantryService.updateIngredient).toHaveBeenCalledOnceWith(
       'harina',
-      jasmine.objectContaining({ name: 'Harina integral', quantity: 3, unit: undefined })
+      jasmine.objectContaining({
+        name: 'Harina integral',
+        quantity: 3,
+        unit: undefined,
+        expirationDate: null
+      })
     );
     expect(toastService.success).toHaveBeenCalledWith(
       'ai_config.actualizado',

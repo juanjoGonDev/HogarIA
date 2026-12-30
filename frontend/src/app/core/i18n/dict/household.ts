@@ -261,6 +261,13 @@ export const householdEs = {
   'household.plan_saved': 'Plano guardado.',
   'household.plan_conflict':
     'El plano cambió en otro dispositivo. Recarga la versión actual antes de seguir.',
+  'household.plan_load_current': 'Cargar la versión actual',
+  'household.plan_load_current_message':
+    'Se sustituirán tus cambios sin guardar por el plano actual.',
+  'household.unsaved_title': 'Tienes cambios sin guardar',
+  'household.unsaved_message': 'Si sigues, se pierden los cambios de Hogar sin guardar.',
+  'household.meal_proposal_slot_conflict':
+    'Esa semana ya tiene comidas confirmadas en alguno de estos turnos. Elige otra semana.',
   'household.plan_save_error':
     'No se pudo guardar el plano. Conservamos tus cambios para que puedas reintentarlo.',
   'household.plan_floor_limit': 'El plano admite hasta 12 plantas.',
@@ -860,6 +867,13 @@ export const householdEn: Record<keyof typeof householdEs, string> = {
   'household.plan_saved': 'Plan saved.',
   'household.plan_conflict':
     'The plan changed on another device. Reload the current version before continuing.',
+  'household.plan_load_current': 'Load the current version',
+  'household.plan_load_current_message':
+    'Your unsaved changes will be replaced by the current plan.',
+  'household.unsaved_title': 'You have unsaved changes',
+  'household.unsaved_message': 'If you continue, unsaved household changes will be lost.',
+  'household.meal_proposal_slot_conflict':
+    'That week already has confirmed meals in some of these slots. Choose another week.',
   'household.plan_save_error':
     'Could not save the plan. Your changes are still here so you can retry.',
   'household.plan_floor_limit': 'A plan can have up to 12 floors.',

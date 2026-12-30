@@ -1080,8 +1080,21 @@ export class RecipeCookingViewComponent implements OnChanges {
     return recipeDetailLevelLabelKey(level);
   }
 
-  selectDetailLevel(level: RecipeDetailLevel): void {
-    if (level !== this.detailLevel) this.detailLevelChange.emit(level);
+  async selectDetailLevel(level: RecipeDetailLevel): Promise<void> {
+    if (level === this.detailLevel) return;
+    const wouldLoseProgress = this.activeRecipeTimers().length || this.completedSteps().size;
+    if (
+      wouldLoseProgress &&
+      !(await this.confirmService.confirm({
+        title: this.i18n.t('recipes.cooking.change_level_title'),
+        message: this.i18n.t('recipes.cooking.change_level_message'),
+        confirmText: this.i18n.t('recipes.cooking.change_level_confirm'),
+        variant: 'danger'
+      }))
+    ) {
+      return;
+    }
+    this.detailLevelChange.emit(level);
   }
 
   @Output() exit = new EventEmitter<void>();

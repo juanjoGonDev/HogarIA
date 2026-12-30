@@ -505,8 +505,19 @@ describe('POST /test-connection', () => {
     });
 
     expect(
-      (await call(alice, 'PATCH', `/configs/${config.id}`, { timeout: 1_800_000 })).status
+      (
+        await call(alice, 'PATCH', `/configs/${config.id}`, {
+          timeout: 1_800_000,
+          retryAttempts: 0,
+          provider: 'openai'
+        })
+      ).status
     ).toBe(200);
+    expect(
+      db
+        .prepare('SELECT timeout, retry_attempts, provider FROM ai_configs WHERE id = ?')
+        .get(config.id)
+    ).toEqual({ timeout: 1_800_000, retry_attempts: 0, provider: 'openai' });
     expect(
       (await call(alice, 'PATCH', `/configs/${config.id}`, { timeout: 2_147_483_648 })).status
     ).toBe(400);

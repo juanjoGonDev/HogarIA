@@ -183,6 +183,22 @@ describe('HouseholdService', () => {
     expect(service.isAdmin()).toBeFalse();
   });
 
+  it('starts a new context when another account of the same home signs in', () => {
+    const load = (userId: string) => {
+      localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify({ id: userId }));
+      service.loadMemberships().subscribe();
+      http.expectOne(`${API_URL}/memberships`).flush({
+        success: true,
+        data: { activeHouseholdId: 'home', memberships: [{ id: 'home', name: 'Casa' }] }
+      });
+      return service.contextRevision();
+    };
+    const first = load('ana');
+    expect(load('ana')).toBe(first);
+    expect(load('bea')).toBe(first + 1);
+    expect(service.household()).toBeNull();
+  });
+
   it('defaults new dishes to active household members, excluding inactive memberships', () => {
     expect(service.defaultServings()).toBe(2);
     service.loadHousehold();

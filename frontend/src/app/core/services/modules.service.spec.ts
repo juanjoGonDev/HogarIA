@@ -31,6 +31,7 @@ describe('ModulesService', () => {
   let ensureLoadedCalls: number;
   let service: ModulesService;
   let activeHouseholdId: ReturnType<typeof signal<string | null>>;
+  let contextRevision: ReturnType<typeof signal<number>>;
 
   class FakeTasteService {
     readonly isLoaded = signal(true);
@@ -69,11 +70,12 @@ describe('ModulesService', () => {
     pending = [];
     ensureLoadedCalls = 0;
     activeHouseholdId = signal<string | null>(null);
+    contextRevision = signal(0);
 
     TestBed.configureTestingModule({
       providers: [
         { provide: TasteProfileService, useClass: FakeTasteService },
-        { provide: HouseholdService, useValue: { activeHouseholdId } }
+        { provide: HouseholdService, useValue: { activeHouseholdId, contextRevision } }
       ]
     });
 
@@ -93,6 +95,10 @@ describe('ModulesService', () => {
     activeHouseholdId.set('home-1');
     TestBed.flushEffects();
     expect(ensureLoadedCalls).toBe(1);
+
+    contextRevision.set(1);
+    TestBed.flushEffects();
+    expect(ensureLoadedCalls).toBe(2);
   });
 
   it('expone si el perfil inicial ya permite editar los modulos', () => {

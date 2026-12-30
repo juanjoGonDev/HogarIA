@@ -284,9 +284,47 @@ describe('shared meal consumption persistence', () => {
     ]);
   });
 
+  it('deducts grams from a product kept in kilos and gives them back in kilos', () => {
+    const mealId = addSharedMeal({
+      ...snapshot,
+      ingredients: [{ name: 'Arroz', quantity: 200, unit: 'g', isOptional: false }]
+    });
+    addIngredient('rice-kg', 'arroz', 'kg', 1);
+    const stock = () =>
+      (
+        db.prepare("SELECT quantity FROM ingredients WHERE id = 'rice-kg'").get() as {
+          quantity: number;
+        }
+      ).quantity;
+
+    const eaten = record(db, 'alice', request(mealId));
+    expect(eaten.warnings).toEqual([]);
+    expect(stock()).toBe(0.6);
+    expect(record(db, 'alice', request(mealId)).warnings).toEqual([]);
+    expect(stock()).toBe(0.6);
+
+    db.prepare("UPDATE ingredients SET unit = 'g' WHERE id = 'rice-kg'").run();
+    expect(() =>
+      record(
+        db,
+        'alice',
+        request(mealId, { status: 'not_realized', servings: 0, expectedVersion: 1 })
+      )
+    ).toThrow(expect.objectContaining({ code: 'INVENTORY_UNIT_CHANGED' }));
+    expect(stock()).toBe(0.6);
+    db.prepare("UPDATE ingredients SET unit = 'kg' WHERE id = 'rice-kg'").run();
+
+    record(
+      db,
+      'alice',
+      request(mealId, { status: 'not_realized', servings: 0, expectedVersion: 1 })
+    );
+    expect(stock()).toBe(1);
+  });
+
   it('does not guess when no exact household product match or multiple exact matches exist', () => {
     const missingMealId = addSharedMeal();
-    addIngredient('rice-kg', 'arroz', 'kg', 500);
+    addIngredient('rice-kg', 'arroz', 'bunch', 500);
     const missing = record(db, 'alice', request(missingMealId));
     expect(missing.warnings).toContainEqual(
       expect.objectContaining({ code: 'INGREDIENT_UNMATCHED', ingredientName: 'Arroz' })

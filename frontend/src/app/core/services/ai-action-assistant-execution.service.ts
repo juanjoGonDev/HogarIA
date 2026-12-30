@@ -72,6 +72,13 @@ export class AiActionAssistantExecutionService {
       .then(() => {
         this.rememberCompletedAction(action.id);
       })
+      .catch((error: unknown) => {
+        const firstAttempt = attemptedPayload === undefined;
+        if (firstAttempt && action.kind !== 'household.plan_meals' && this.wroteNothing(error)) {
+          this.attemptedActionPayloads.delete(action.id);
+        }
+        throw error;
+      })
       .finally(() => {
         this.executingActionIds.delete(action.id);
       });
@@ -345,11 +352,8 @@ export class AiActionAssistantExecutionService {
     }
 
     const week = await firstValueFrom(this.householdTasks.load(householdId, target.weekStart));
-    if (week.version !== target.version) throw new Error('ASSISTANT_TASK_STALE');
     const taskIndex = week.tasks.findIndex((task) => task.id === target.id);
-    if (taskIndex < 0 || !this.sameTask(week.tasks[taskIndex], target.snapshot)) {
-      throw new Error('ASSISTANT_TASK_STALE');
-    }
+    if (taskIndex < 0) throw new Error('ASSISTANT_TASK_STALE');
 
     const changes = action.payload.changes;
     const scheduledDate = changes.scheduledDate ?? target.snapshot.scheduledDate;
@@ -391,12 +395,17 @@ export class AiActionAssistantExecutionService {
       priority: changes.priority ?? target.snapshot.priority
     };
     if (this.sameTask(updated, target.snapshot)) throw new Error('ASSISTANT_TASK_NO_CHANGE');
+    // Un reintento tras perder la respuesta encuentra la tarea ya cambiada.
+    if (this.sameTask(week.tasks[taskIndex], updated)) return;
+    if (!this.sameTask(week.tasks[taskIndex], target.snapshot)) {
+      throw new Error('ASSISTANT_TASK_STALE');
+    }
 
     await firstValueFrom(
       this.householdTasks.save(
         householdId,
         target.weekStart,
-        target.version,
+        week.version,
         week.tasks.map((task, index) => (index === taskIndex ? updated : task)),
         action.id,
         { operation: 'update_task', targetId: target.id, before: target.snapshot }
@@ -720,6 +729,13 @@ export class AiActionAssistantExecutionService {
       left.priority === right.priority &&
       left.completed === right.completed
     );
+  }
+
+  /** Un rechazo claro permite corregir la accion; un resultado incierto, no. */
+  private wroteNothing(error: unknown): boolean {
+    if (error instanceof Error && /^ASSISTANT_\w+_NOT_UNIQUE$/.test(error.message)) return true;
+    const status = (error as { status?: unknown } | null)?.status;
+    return typeof status === 'number' && status >= 400 && status < 500 && status !== 408;
   }
 
   private rememberAttempt(id: string, payloadSnapshot: string): void {

@@ -335,6 +335,31 @@ describe('HouseholdPlanningAutomationComponent', () => {
     expect(service.save).not.toHaveBeenCalled();
   });
 
+  it('keeps an unsaved schedule when retrying and lets a running plan be refreshed', () => {
+    savedConfig = {
+      ...DEFAULT_CONFIG,
+      version: 12,
+      lastRun: {
+        occurrenceKey: 'synthetic-occurrence',
+        targetWeekStart: '2026-10-19',
+        status: 'review_required',
+        failureCode: null,
+        updatedAt: '2026-10-18T18:30:00.000Z'
+      }
+    };
+    fixture.detectChanges();
+    component.draft = { ...component.draft, localTime: '07:45' };
+
+    component.retryLastRun();
+    fixture.detectChanges();
+
+    expect(component.draft.localTime).toBe('07:45');
+    expect(component.lastRun?.status).toBe('in_progress');
+    expect(
+      fixture.nativeElement.querySelector('[data-test="planning-automation-refresh-run"]')
+    ).not.toBeNull();
+  });
+
   it('shows sanitized last-run metadata and retries only the review-required occurrence', () => {
     savedConfig = {
       ...DEFAULT_CONFIG,

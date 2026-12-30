@@ -98,7 +98,30 @@ export function approveHouseholdMealShopping(
       )
       .get(householdId, input.previewId, requestHash) as
       { list_id: string | null; version: number | null } | undefined;
-    if (priorApproval) {
+    const priorItems = priorApproval?.list_id
+      ? (db
+          .prepare(
+            `SELECT i.name, i.unit, i.quantity, i.checked FROM shopping_list_items i
+             JOIN shopping_lists l ON l.id = i.list_id
+             WHERE i.list_id = ? AND i.source = 'meal_plan' AND i.deleted_at IS NULL
+               AND (i.checked = 1 OR l.status = 'active')`
+          )
+          .all(priorApproval.list_id) as Array<{
+          name: string;
+          unit: string | null;
+          quantity: number;
+          checked: number;
+        }>)
+      : [];
+    const bought = new Set(priorItems.filter((item) => item.checked).map(ingredientKey));
+    const pending = new Map(
+      priorItems.filter((item) => !item.checked).map((item) => [ingredientKey(item), item.quantity])
+    );
+    // Approved lines may have been deleted or changed since: then they are applied again.
+    const stillApplied = [...requested].every(
+      ([key, item]) => bought.has(key) || pending.get(key) === item.quantity
+    );
+    if (priorApproval && stillApplied) {
       return {
         listId: priorApproval.list_id,
         version: priorApproval.version,
@@ -149,6 +172,7 @@ export function approveHouseholdMealShopping(
     for (const [key, requestedItem] of requested) {
       const existing = activeByKey.get(key)?.[0];
       if (!existing) {
+        if (bought.has(key)) continue;
         insertMealPlanItem(db, list.id, requestedItem, userId);
         added += 1;
         continue;
@@ -185,7 +209,7 @@ export function approveHouseholdMealShopping(
     }
 
     db.prepare(
-      `INSERT INTO household_meal_shopping_approvals
+      `INSERT OR REPLACE INTO household_meal_shopping_approvals
          (household_id, preview_id, request_hash, list_id, version)
        VALUES (?, ?, ?, ?, ?)`
     ).run(householdId, input.previewId, requestHash, list.id, list.version);

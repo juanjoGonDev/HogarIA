@@ -61,6 +61,7 @@ type HouseholdMealProposalStep = 'prepare' | 'review' | 'shopping';
 interface ShoppingDraftLine extends HouseholdMealShoppingIngredient {
   key: string;
   optional: boolean;
+  selectable: boolean;
   included: boolean;
   addQuantity: number;
 }
@@ -407,6 +408,10 @@ export class HouseholdMealPlannerComponent implements OnChanges, OnDestroy {
 
   openShoppingReview(): void {
     if (!this.canViewShopping || !this.householdId || this.shoppingLoading()) return;
+    if (this.shoppingSaving()) {
+      this.activeMealStep.set('shopping');
+      return;
+    }
     this.shoppingReturnStep.set(this.activeMealStep() === 'prepare' ? 'prepare' : 'review');
     const householdId = this.householdId;
     const startDate = new Date().toISOString().slice(0, 10);
@@ -454,7 +459,7 @@ export class HouseholdMealPlannerComponent implements OnChanges, OnDestroy {
   setShoppingIncluded(key: string, included: boolean): void {
     if (this.shoppingSaving() || this.shoppingApproval()) return;
     this.shoppingLines.update((lines) =>
-      lines.map((line) => (line.key === key ? { ...line, included } : line))
+      lines.map((line) => (line.key === key && line.selectable ? { ...line, included } : line))
     );
   }
 
@@ -782,6 +787,8 @@ export class HouseholdMealPlannerComponent implements OnChanges, OnDestroy {
       }
       case 'MEAL_PLAN_NO_SAFE_MEALS':
         return 'household.meal_proposal_no_safe_meals';
+      case 'SLOT_CONFLICT':
+        return 'household.meal_proposal_slot_conflict';
       case 'MEAL_PROPOSAL_RECIPE_CHANGED':
         return 'household.meal_proposal_recipe_changed';
       case 'MEAL_PROPOSAL_SLOT_COVERAGE_INVALID':
@@ -846,14 +853,15 @@ function makeShoppingDraftLine(
     ingredient.missingQuantity !== null && ingredient.missingQuantity > 0
       ? ingredient.missingQuantity
       : ingredient.quantity;
+  const selectable =
+    ingredient.status === 'not_found' ||
+    (ingredient.status === 'matched' && (ingredient.missingQuantity ?? 0) > 0);
   return {
     ...ingredient,
     key: JSON.stringify([normalizeShoppingName(ingredient.name), ingredient.unit]),
     optional,
-    included:
-      !optional &&
-      (ingredient.status === 'not_found' ||
-        (ingredient.status === 'matched' && (ingredient.missingQuantity ?? 0) > 0)),
+    selectable,
+    included: !optional && selectable,
     addQuantity: defaultQuantity
   };
 }

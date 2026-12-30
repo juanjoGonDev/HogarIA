@@ -57,6 +57,10 @@ export const recipesEs = {
   'recipes.cooking.step_navigation': 'Navegación de pasos',
   'recipes.cooking.previous_step': 'Paso anterior',
   'recipes.cooking.next_step': 'Siguiente paso',
+  'recipes.cooking.change_level_title': '¿Cambiar de nivel?',
+  'recipes.cooking.change_level_message':
+    'Los pasos cambian: se paran sus temporizadores y se desmarca lo hecho.',
+  'recipes.cooking.change_level_confirm': 'Cambiar de nivel',
   'recipes.cooking.step_done': 'Paso listo',
   'recipes.cooking.step_completed': 'Paso hecho',
   'recipes.cooking.timer_pill_open': 'Abrir los temporizadores',
@@ -462,6 +466,10 @@ export const recipesEn: Record<keyof typeof recipesEs, string> = {
   'recipes.cooking.step_navigation': 'Step navigation',
   'recipes.cooking.previous_step': 'Previous step',
   'recipes.cooking.next_step': 'Next step',
+  'recipes.cooking.change_level_title': 'Change level?',
+  'recipes.cooking.change_level_message':
+    'The steps change: their timers stop and completed steps are cleared.',
+  'recipes.cooking.change_level_confirm': 'Change level',
   'recipes.cooking.step_done': 'Step done',
   'recipes.cooking.step_completed': 'Step completed',
   'recipes.cooking.timer_pill_open': 'Open timers',

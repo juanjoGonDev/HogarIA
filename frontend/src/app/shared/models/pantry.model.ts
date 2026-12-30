@@ -284,7 +284,7 @@ export interface UpdateIngredientInput {
   category?: PantryCategoryKey;
   quantity?: number;
   unit?: MeasurementUnit;
-  expirationDate?: Date | string;
+  expirationDate?: Date | string | null;
   location?: StorageLocation;
   image?: string;
   barcode?: string;

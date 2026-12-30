@@ -392,6 +392,26 @@ describe('RecipeEditComponent', () => {
     expect(router.navigate).toHaveBeenCalled();
   });
 
+  it('asks the same question when the route changes and lets a saved recipe leave', async () => {
+    const fixture = TestBed.createComponent(RecipeEditComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const editor = fixture.componentInstance;
+    expect(editor.confirmLeave()).toBeTrue();
+    editor.draft!.name = 'Tortilla modificada';
+
+    const stay = editor.confirmLeave();
+    expect(editor.confirmDiscard).toBeTrue();
+    editor.keepEditing();
+    expect(await stay).toBeFalse();
+    const leave = editor.confirmLeave();
+    editor.confirmDiscardChanges();
+    expect(await leave).toBeTrue();
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(editor.confirmLeave()).toBeTrue();
+  });
+
   it('retains the draft and shows recoverable feedback when PATCH fails', async () => {
     recipeService.updateRecipe.and.returnValue(throwError(() => new Error('offline')));
     const fixture = TestBed.createComponent(RecipeEditComponent);

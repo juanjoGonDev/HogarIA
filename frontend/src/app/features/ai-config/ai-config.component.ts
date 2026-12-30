@@ -976,7 +976,7 @@ export class AiConfigComponent implements OnInit {
       temperature: config.temperature,
       maxTokens: config.maxTokens,
       timeout: config.timeout || 30000,
-      retryAttempts: config.retryAttempts || 3,
+      retryAttempts: config.retryAttempts ?? 3,
       concurrency: config.concurrency ?? 0
     };
     this.isModalOpen.set(true);
@@ -1073,6 +1073,18 @@ export class AiConfigComponent implements OnInit {
       this.toastService.warning(
         this.i18n.t('ai_config.test'),
         this.i18n.t('ai_config.faltan_datos_para_probar')
+      );
+      return;
+    }
+    if (
+      useSavedConfig &&
+      (baseUrl.trim() !== savedConfig!.baseUrl ||
+        model.trim() !== savedConfig!.model ||
+        timeout !== (savedConfig!.timeout || 30000))
+    ) {
+      this.toastService.warning(
+        this.i18n.t('ai_config.test'),
+        this.i18n.t('ai_config.guarda_antes_de_probar')
       );
       return;
     }

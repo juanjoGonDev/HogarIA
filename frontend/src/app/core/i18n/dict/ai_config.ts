@@ -11,6 +11,8 @@ export const aiConfigEs = {
   'ai_config.configuracion_desactivada': 'Configuración desactivada',
   'ai_config.comprobando': 'Comprobando…',
   'ai_config.faltan_datos_para_probar': 'Escribe la URL, la API key y el modelo antes de probar.',
+  'ai_config.guarda_antes_de_probar':
+    'Has cambiado la configuración: guárdala o escribe la API key para probarla.',
   'ai_config.test': 'Test',
   'ai_config.probando': 'Probando...',
   'ai_config.test_interrupted': 'Interrumpida',
@@ -163,6 +165,8 @@ export const aiConfigEn: Record<keyof typeof aiConfigEs, string> = {
   'ai_config.configuracion_desactivada': 'Configuration disabled',
   'ai_config.comprobando': 'Checking…',
   'ai_config.faltan_datos_para_probar': 'Fill in the URL, API key and model before testing.',
+  'ai_config.guarda_antes_de_probar':
+    'You changed the settings: save them or enter the API key to test them.',
   'ai_config.test': 'Test',
   'ai_config.probando': 'Testing…',
   'ai_config.test_interrupted': 'Interrupted',

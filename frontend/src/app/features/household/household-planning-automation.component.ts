@@ -415,7 +415,11 @@ export class HouseholdPlanningAutomationComponent implements OnChanges {
       .subscribe({
         next: (response) => {
           if (!this.isCurrent(requestId, householdId)) return;
-          this.acceptResponse(response);
+          if (this.response && this.configurationDirty) {
+            this.response = { ...this.response, lastRun: response.lastRun };
+          } else {
+            this.acceptResponse(response);
+          }
           this.retrying = false;
           this.retryNeedsRefresh = false;
           if (retryAccepted) this.retryNoticeKey = 'household.automation.retry_accepted';

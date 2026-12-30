@@ -263,6 +263,10 @@ export class HouseholdMealSettingsComponent implements OnChanges {
       });
   }
 
+  hasUnsavedChanges(): boolean {
+    return this.buildPatch() !== null;
+  }
+
   private buildPatch(): HouseholdMealPlanningPatch | null {
     if (!this.baseline) return null;
     const patch: HouseholdMealPlanningPatch = {};

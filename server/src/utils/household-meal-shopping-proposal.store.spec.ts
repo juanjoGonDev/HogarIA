@@ -127,7 +127,7 @@ describe('read-only shopping preview from an unconfirmed meal proposal', () => {
       ingredients: [
         { id: 'milk-1', name: 'leche', quantity: 2, unit: 'l' },
         { id: 'milk-2', name: 'LECHE', quantity: 1, unit: 'l' },
-        { id: 'flour-1', name: 'Harina', quantity: 20, unit: 'kg' }
+        { id: 'flour-1', name: 'Harina', quantity: 20, unit: 'bunch' }
       ]
     });
     const ambiguousPreview = readHouseholdMealShoppingPreviewForProposedMeals(

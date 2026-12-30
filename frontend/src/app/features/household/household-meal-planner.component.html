@@ -703,7 +703,12 @@
               <input
                 type="checkbox"
                 [checked]="line.included"
-                [disabled]="!canViewShopping || shoppingSaving() || shoppingApproval() !== null"
+                [disabled]="
+                  !line.selectable ||
+                  !canViewShopping ||
+                  shoppingSaving() ||
+                  shoppingApproval() !== null
+                "
                 [attr.aria-label]="'household.meal_shopping_include' | t: { name: line.name }"
                 (change)="setShoppingIncluded(line.key, $any($event.target).checked)"
                 data-test="meal-shopping-include"
@@ -759,7 +764,12 @@
               <input
                 type="checkbox"
                 [checked]="line.included"
-                [disabled]="!canViewShopping || shoppingSaving() || shoppingApproval() !== null"
+                [disabled]="
+                  !line.selectable ||
+                  !canViewShopping ||
+                  shoppingSaving() ||
+                  shoppingApproval() !== null
+                "
                 [attr.aria-label]="'household.meal_shopping_include' | t: { name: line.name }"
                 (change)="setShoppingIncluded(line.key, $any($event.target).checked)"
                 data-test="meal-shopping-include"
