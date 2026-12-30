@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
+import { authMiddleware } from '../middleware/auth.middleware.js';
 import type { AppEnv } from '../types/hono-env.js';
 import { addLog, getLogs, totalLogs, clearLogs, onLogEntry, LogEntry } from '../utils/log-store.js';
 
@@ -28,7 +29,7 @@ onLogEntry((entry) => {
 // ese MIME en la nariz (el visor se quedaba en «Reintentando» para siempre). `streamSSE` pone
 // `text/event-stream` y las cabeceras de no-cache por si solas. En desarrollo nadie lo vio porque la
 // suite de desarrollo no mira esta pantalla: es exactamente lo que caza el job full-stack.
-logRoutes.get('/stream', (c) => {
+logRoutes.get('/stream', authMiddleware, (c) => {
   // nginx (el contenedor) rebotaria el stream sin esto; el resto de cabeceras las pone `streamSSE`.
   c.header('X-Accel-Buffering', 'no');
   return streamSSE(c, async (stream) => {
@@ -67,7 +68,7 @@ logRoutes.get('/stream', (c) => {
   });
 });
 
-// POST /api/logs - Receive browser console logs
+// POST /api/logs - Receive browser console logs. Public: the sign-in screen reports its errors too.
 logRoutes.post('/', async (c) => {
   try {
     const body = await c.req.json();
@@ -90,7 +91,7 @@ logRoutes.post('/', async (c) => {
 });
 
 // GET /api/logs - Get recent logs (supports ?limit, ?level, ?source, ?since)
-logRoutes.get('/', (c) => {
+logRoutes.get('/', authMiddleware, (c) => {
   const limit = Number(c.req.query('limit')) || 500;
   const level = c.req.query('level');
   const source = c.req.query('source');
@@ -108,7 +109,7 @@ logRoutes.get('/', (c) => {
 });
 
 // DELETE /api/logs - Clear logs
-logRoutes.delete('/', (c) => {
+logRoutes.delete('/', authMiddleware, (c) => {
   clearLogs();
   return c.json({ success: true, message: 'Logs cleared' });
 });

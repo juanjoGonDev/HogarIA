@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { AuthService } from './auth.service';
 import { LogEntry, LogService } from './log.service';
 
 const LOGS_API = '/api/logs';
@@ -59,6 +60,19 @@ describe('LogService', () => {
     service.disconnect();
     http.verify({ ignoreCancelled: true });
   });
+
+  it('opens every live attempt with the current session', fakeAsync(() => {
+    const opened = (window as any).EventSource as jasmine.Spy;
+    const token = spyOn(TestBed.inject(AuthService), 'getToken').and.returnValue('old&token');
+    service.connect();
+    http.expectOne((request) => request.url.startsWith(LOGS_API)).flush({ data: { logs: [] } });
+    expect(opened.calls.mostRecent().args[0]).toBe(`${LOGS_API}/stream?access_token=old%26token`);
+    token.and.returnValue('renewed');
+    source.emitError();
+    tick(1000);
+    expect(opened.calls.mostRecent().args[0]).toBe(`${LOGS_API}/stream?access_token=renewed`);
+    service.disconnect();
+  }));
 
   it('starts with empty data and neutral filters', () => {
     expect(service.logs()).toEqual([]);
