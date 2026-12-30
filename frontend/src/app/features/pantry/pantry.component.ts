@@ -1,4 +1,4 @@
-import { unitLabel } from '../../shared/pipes/unit-label.pipe';
+import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, DestroyRef, inject, OnInit, computed, signal, viewChild } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -61,6 +61,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
   standalone: true,
   imports: [
     TranslatePipe,
+    UnitLabelPipe,
 
     CommonModule,
     FormsModule,
@@ -653,6 +654,9 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
                 <option value="cup">{{ 'pantry.tazas' | t }}</option>
                 <option value="tbsp">{{ 'pantry.cucharadas' | t }}</option>
                 <option value="tsp">{{ 'pantry.cucharaditas' | t }}</option>
+                @if (editingCustomUnit(); as unit) {
+                  <option [value]="unit">{{ unit | unit }}</option>
+                }
               </select>
             </div>
           </div>
@@ -1493,6 +1497,12 @@ export class PantryComponent implements OnInit {
 
   isIngredientModalOpen = signal(false);
   editingIngredient = signal<Ingredient | null>(null);
+  readonly editingCustomUnit = computed(() => {
+    const unit = this.editingIngredient()?.unit;
+    return unit && !['g', 'kg', 'ml', 'l', 'unit', 'cup', 'tbsp', 'tsp'].includes(unit)
+      ? unit
+      : null;
+  });
   isSaving = signal(false);
   utensilsLoading = signal(true);
   formErrors = { name: signal(''), quantity: signal('') };
@@ -2233,8 +2243,12 @@ export class PantryComponent implements OnInit {
     }
     this.isSaving.set(true);
     const data = { ...this.formData, expirationDate: this.formData.expirationDate || undefined };
-    const obs = this.editingIngredient()
-      ? this.pantryService.updateIngredient(this.editingIngredient()!.id, data)
+    const editing = this.editingIngredient();
+    const obs = editing
+      ? this.pantryService.updateIngredient(editing.id, {
+          ...data,
+          unit: data.unit === editing.unit ? undefined : data.unit
+        })
       : this.pantryService.createIngredient(data);
     obs.subscribe({
       next: () => {

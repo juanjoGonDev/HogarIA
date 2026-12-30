@@ -101,7 +101,7 @@ interface FilterOption<T extends string> {
             (onClick)="logService.togglePause()"
           >
             <app-icon [name]="logService.paused() ? 'play_arrow' : 'pause'" [size]="16" [label]="null" />
-            {{ (logService.paused() ? 'ui.reanudar' : 'ui.pausar') | t }}
+            <span class="logs-action-label">{{ (logService.paused() ? 'ui.reanudar' : 'ui.pausar') | t }}</span>
           </app-button>
 
           <app-button
@@ -112,34 +112,18 @@ interface FilterOption<T extends string> {
             {{ 'logs.autoscroll_estado' | t:{state: logService.autoScroll() ? 'ON' : 'OFF'} }}
           </app-button>
 
-          <app-button
-            variant="ghost"
-            size="sm"
-            (onClick)="copyVisible()"
-          >
-            <app-icon name="content_copy" [size]="16" [label]="null" />
-            {{ hasSelection() ? ('logs.copiar_seleccionado' | t:{n: selectedCount()}) : ('logs.copiar_todo' | t) }}
-          </app-button>
-
-          <app-button
-            *ngIf="hasSelection()"
-            variant="ghost"
-            size="sm"
-            (onClick)="clearSelection()"
-          >
-            <app-icon name="close" [size]="16" [label]="null" />
-            {{ 'logs.limpiar_seleccion' | t }}
-          </app-button>
-
-          <app-button
-            variant="ghost"
-            size="sm"
-            (onClick)="clearLogs()"
-          >
-            <app-icon name="delete_sweep" [size]="16" [label]="null" />
-            {{ 'logs.limpiar' | t }}
-          </app-button>
+          @if (!hasSelection()) {
+            <app-button variant="ghost" size="sm" (onClick)="copyVisible()">
+              <app-icon name="content_copy" [size]="16" [label]="null" />
+              <span class="logs-action-label">{{ 'logs.copiar_todo' | t }}</span>
+            </app-button>
+          }
           </div>
+
+          <app-button class="logs-clear" variant="ghost" size="sm" (onClick)="clearLogs()">
+            <app-icon name="delete_sweep" [size]="16" [label]="null" />
+            <span class="logs-action-label">{{ 'logs.limpiar' | t }}</span>
+          </app-button>
         </div>
       </div>
 
@@ -156,22 +140,7 @@ interface FilterOption<T extends string> {
 
       <!-- Terminal -->
       <div class="terminal" #terminalEl>
-        <div class="terminal__header">
-          <div class="terminal__controls">
-            <span class="terminal__dot terminal__dot--red"></span>
-            <span class="terminal__dot terminal__dot--yellow"></span>
-            <span class="terminal__dot terminal__dot--green"></span>
-          </div>
-          <div class="terminal__title">
-            {{
-              hasSelection()
-                ? ('logs.seleccion_en_el_terminal' | t:{n: selectedCount()})
-                : ('logs.terminal_de' | t)
-            }}
-          </div>
-          <div class="terminal__spacer"></div>
-        </div>
-        <div class="terminal__body" #bodyEl>
+        <div class="terminal__body" [class.terminal__body--selecting]="hasSelection()" #bodyEl>
           <div
             *ngFor="let entry of filtered(); trackBy: trackByEntry; let i = index"
             class="terminal__line"
@@ -194,6 +163,22 @@ interface FilterOption<T extends string> {
             {{ 'logs.waiting' | t }}
           </div>
         </div>
+        @if (hasSelection()) {
+          <div class="logs-selection" data-test="logs-selection">
+            <app-button size="sm" (onClick)="copyVisible()">
+              <app-icon name="content_copy" [size]="16" [label]="null" />
+              {{ 'logs.copiar_seleccionado' | t:{n: selectedCount()} }}
+            </app-button>
+            <app-button variant="ghost" size="sm" (onClick)="selectAll()">
+              <app-icon name="select_all" [size]="16" [label]="null" />
+              <span class="logs-action-label">{{ 'logs.seleccionar_todo' | t }}</span>
+            </app-button>
+            <app-button variant="ghost" size="sm" (onClick)="clearSelection()">
+              <app-icon name="close" [size]="16" [label]="null" />
+              <span class="logs-action-label">{{ 'logs.limpiar_seleccion' | t }}</span>
+            </app-button>
+          </div>
+        }
       </div>
     </div>
   `,
@@ -263,20 +248,15 @@ interface FilterOption<T extends string> {
     .logs-runtime {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-2);
+      gap: var(--space-1) var(--space-4);
       margin: 0;
     }
 
     .logs-runtime__item {
       display: flex;
-      flex: 1 1 15rem;
       align-items: baseline;
       gap: var(--space-2);
       min-width: 0;
-      padding: var(--space-2) var(--space-3);
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-md);
-      background: var(--bg-secondary);
       font-size: var(--text-xs);
     }
 
@@ -414,46 +394,20 @@ interface FilterOption<T extends string> {
       display: flex;
       flex-direction: column;
       background: #0b1021;
-      border-radius: var(--radius-xl);
+      position: relative;
+      border-radius: var(--radius-md);
       overflow: hidden;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
-      border: 1px solid rgba(255,255,255,0.05);
       min-height: 300px;
     }
 
-    .terminal__header {
+    .logs-selection {
+      position: absolute;
+      inset: auto 0 0;
       display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      padding: var(--space-2) var(--space-3);
-      background: rgba(255,255,255,0.04);
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-    }
-
-    .terminal__controls {
-      display: flex;
-      gap: 6px;
-    }
-
-    .terminal__dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      &--red    { background: #ff5f57; }
-      &--yellow { background: #febc2e; }
-      &--green  { background: #28c840; }
-    }
-
-    .terminal__title {
-      flex: 1;
-      text-align: center;
-      font-size: var(--text-xs);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: rgba(255,255,255,0.6);
-    }
-
-    .terminal__spacer {
-      width: 54px;
+      gap: var(--space-1);
+      padding: var(--space-2);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-default);
     }
 
     .terminal__body {
@@ -464,6 +418,10 @@ interface FilterOption<T extends string> {
       font-size: 12.5px;
       line-height: 1.5;
       color: #e6edf3;
+
+      &--selecting {
+        padding-bottom: calc(var(--button-control-height) + var(--space-6));
+      }
     }
 
     .terminal__empty {
@@ -532,6 +490,8 @@ interface FilterOption<T extends string> {
       color: rgba(255,255,255,0.5);
       font-size: 11px;
       margin: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
       padding-left: var(--space-2);
       border-left: 2px solid rgba(255,107,107,0.4);
     }
@@ -541,31 +501,37 @@ interface FilterOption<T extends string> {
         width: 100%;
       }
       .logs-select {
-        flex: 1 1 0;
+        flex: 1 1 auto;
         min-width: 0;
         min-height: 44px;
       }
       .logs-toolbar__rail {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: var(--space-1);
+        order: 1;
         width: 100%;
-        overflow-x: auto;
-        overscroll-behavior-inline: contain;
-        scrollbar-width: none;
-        white-space: nowrap;
-
-        > * {
-          flex: 0 0 auto;
-        }
       }
-      .logs-runtime__item {
-        flex: 1 1 0;
-        flex-direction: column;
-        gap: 0;
+      .logs-only-errors {
+        padding-inline: 0;
+      }
+      .logs-action-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .terminal {
+        margin-inline: calc(-1 * var(--container-padding));
+        border-radius: 0;
+      }
+      .terminal__body {
+        padding: var(--space-2);
       }
       .terminal__line {
         grid-template-columns: auto auto 1fr;
+        row-gap: 0;
         padding-block: var(--space-1);
       }
       .terminal__msg,
@@ -678,7 +644,7 @@ export class LogsComponent implements OnInit, OnDestroy, AfterViewChecked {
     if (textSelection && !textSelection.isCollapsed && !event.shiftKey) return;
 
     const key = this.keyOf(entry);
-    const add = event.ctrlKey || event.metaKey;
+    const add = event.ctrlKey || event.metaKey || window.matchMedia('(pointer: coarse)').matches;
 
     if (event.shiftKey && this.anchorIndex >= 0) {
       const from = Math.min(this.anchorIndex, index);
@@ -705,6 +671,10 @@ export class LogsComponent implements OnInit, OnDestroy, AfterViewChecked {
     const onlyThis = this.selection().size === 1 && this.selection().has(key);
     this.selection.set(onlyThis ? new Set<string>() : new Set([key]));
     this.anchorIndex = index;
+  }
+
+  selectAll(): void {
+    this.selection.set(new Set(this.filtered().map((entry) => this.keyOf(entry))));
   }
 
   clearSelection(): void {
@@ -790,7 +760,7 @@ export class LogsComponent implements OnInit, OnDestroy, AfterViewChecked {
     if (!this.bodyEl) return;
     const el = this.bodyEl.nativeElement;
     const logs = this.logService.logs();
-    if (this.logService.autoScroll() && logs.length !== this.lastLen) {
+    if (this.logService.autoScroll() && !this.hasSelection() && logs.length !== this.lastLen) {
       requestAnimationFrame(() => {
         if (el) el.scrollTop = el.scrollHeight;
       });

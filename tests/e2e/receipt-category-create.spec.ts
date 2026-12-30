@@ -96,10 +96,51 @@ for (const beforeHousehold of [false, true]) {
     await page.locator('[data-test="confirmar-ticket"] button').click();
     await expect(page.locator('[data-test="ticket-confirmed"]')).toBeVisible();
     await page.goto('/pantry');
-    const products = await api(page, '/api/pantry/ingredients');
-    const rows = Array.isArray(products) ? products : (products.items ?? products.ingredients);
-    expect(rows.find((row: { name: string }) => row.name === 'Pienso QA').category).toBe(
-      'mascotas'
-    );
+    const product = async () => {
+      const products = await api(page, '/api/pantry/ingredients');
+      const rows = Array.isArray(products) ? products : (products.items ?? products.ingredients);
+      return rows.find((item: { name: string }) => item.name.startsWith('Pienso QA'));
+    };
+    expect((await product()).category).toBe('mascotas');
+
+    const row = page.locator('tr.ingredient-item').filter({ hasText: 'Pienso QA' });
+    await row.locator('[data-test^="pantry-editar-"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('#pantry-ingredient-unit')).toHaveValue('ud');
+    await dialog.locator('[data-test="pantry-picker-categoria"] button').first().click();
+    await page.getByRole('option', { name: /Panadería/ }).click();
+    await page.screenshot({
+      path: join(folder, `${testInfo.project.name}-unit.png`),
+      animations: 'disabled'
+    });
+    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(await product()).toMatchObject({ category: 'bakery', unit: 'ud' });
+
+    await page.goto(`/pantry/inventario/${(await product()).id}/editar`);
+    const unit = page.locator('[data-test="editar-campo-unidad"] button').first();
+    await expect(unit).toContainText('ud');
+    await page.locator('[data-test="editar-campo-categoria"] button').first().click();
+    await page.getByRole('option', { name: /Mascotas/ }).click();
+    await page.getByRole('button', { name: /^Guardar/ }).click();
+    await page.waitForURL(/\/pantry\/inventario\/[^/]+$/);
+    expect(await product()).toMatchObject({ category: 'mascotas', unit: 'ud' });
+
+    const longName = `Pienso QA ${'x'.repeat(130)}`;
+    const database = new Database(process.env.DATABASE_PATH!);
+    database
+      .prepare('UPDATE ingredients SET name = ? WHERE id = ?')
+      .run(longName, (await product()).id);
+    database.close();
+    await page.goto(`/pantry/inventario/${(await product()).id}/editar`);
+    await unit.click();
+    await page.getByRole('option', { name: /Unidades/ }).click();
+    await page.getByRole('button', { name: /^Guardar/ }).click();
+    await page.waitForURL(/\/pantry\/inventario\/[^/]+$/);
+    expect(await product()).toMatchObject({
+      name: longName,
+      category: 'mascotas',
+      unit: 'unit'
+    });
   });
 }
