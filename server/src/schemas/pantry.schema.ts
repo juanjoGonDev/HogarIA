@@ -10,6 +10,7 @@ import {
   requiredText
 } from './form.js';
 import { canonicalPantryUnit } from '../utils/pantry-unit.js';
+import { MEAL_TYPE_KEYS } from '../utils/taste-profile.js';
 
 const pantryUnitSchema = z
   .string()
@@ -136,7 +137,9 @@ export const createProductSchema = z.object({
   // semantico: la ubicacion y el codigo de barras tambien viajan por aqui. `null` en la ubicacion
   // no significa «sin ubicacion» sino la de siempre (despensa), y en el codigo si es «quitar».
   location: formField(storageLocationEnum),
-  barcode: formField(z.string().trim().max(32))
+  barcode: formField(z.string().trim().max(32)),
+  extraCategories: formField(z.array(pantryCategoryKeySchema).max(60)),
+  mealTypes: formField(z.array(z.enum(MEAL_TYPE_KEYS)).max(MEAL_TYPE_KEYS.length))
 });
 
 export const updateProductSchema = formPartial(createProductSchema);

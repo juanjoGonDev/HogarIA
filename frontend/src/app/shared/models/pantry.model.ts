@@ -1,5 +1,9 @@
+import type { MealType } from './calendar.model';
+
 export interface Ingredient {
   id: string;
+  extraCategories?: PantryCategoryKey[];
+  mealTypes?: MealType[];
   name: string;
   // Desde la ## 12x esto es una clave del catalogo de la casa, no las doce palabras del codigo: la casa puede
   // anadir las suyas desde el gestor. `IngredientCategory` se queda como el tipo de las de fabrica (las que
@@ -86,6 +90,9 @@ export interface PantryProduct {
   notes: string | null;
   /** Como llama la familia a esto. Sirve para buscar y para pintar la ficha; nada mas. */
   aliases: string[];
+  /** Opcionales: ademas de la principal, y en que comidas se usa. */
+  extraCategories: PantryCategoryKey[];
+  mealTypes: MealType[];
   createdAt: string;
   updatedAt: string;
   impact: { listLines: number; priceObservations: number };
@@ -117,6 +124,8 @@ export interface PantryProductInput {
   expirationDate?: string | null;
   notes?: string | null;
   aliases?: string[] | null;
+  extraCategories?: PantryCategoryKey[];
+  mealTypes?: MealType[];
   /** La ficha del articulo (## 12ai) edita tambien donde vive y su codigo de barras. */
   location?: StorageLocation | null;
   barcode?: string | null;

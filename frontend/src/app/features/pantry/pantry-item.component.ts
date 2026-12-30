@@ -1,4 +1,5 @@
-import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
+import { UnitLabelPipe, pricePerLabel } from '../../shared/pipes/unit-label.pipe';
+import { MEAL_LABEL_KEYS, pantryCategoryLabel } from '../../core/i18n/labels';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -20,7 +21,7 @@ import { ModalComponent } from '../../shared/components/ui/modal/modal.component
 import { TooltipComponent } from '../../shared/components/ui/tooltip/tooltip.component';
 import { CatalogLabelPipe } from '../../shared/pipes/catalog-label.pipe';
 import { syncTabWithUrl } from '../../core/utils/tab-url';
-import { daysUntil, formatDateTime, formatDay, toDayKey } from '../../core/time';
+import { dateLocale, daysUntil, formatDateTime, formatDay, toDayKey } from '../../core/time';
 import {
   productKeyOf,
   formatMoney,
@@ -161,6 +162,24 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
                   {{ etiquetaCategoria(art) }}
                 </dd>
               </div>
+              @if (art.extraCategories.length > 0) {
+                <div class="item__rasgo">
+                  <dt class="item__rasgo-etq">{{ 'pantry.categorias_adicionales' | t }}</dt>
+                  <dd class="item__rasgo-val">
+                    <span class="item__alias" data-test="item-categorias-adicionales">
+                      @for (nombre of adicionales(art); track nombre) {
+                        <app-tag>{{ nombre }}</app-tag>
+                      }
+                    </span>
+                  </dd>
+                </div>
+              }
+              @if (art.mealTypes.length > 0) {
+                <div class="item__rasgo">
+                  <dt class="item__rasgo-etq">{{ 'pantry.momentos_del_dia' | t }}</dt>
+                  <dd class="item__rasgo-val" data-test="item-momentos">{{ momentos(art) }}</dd>
+                </div>
+              }
               <div class="item__rasgo">
                 <dt class="item__rasgo-etq">{{ 'pantry.unidad' | t }}</dt>
                 <dd class="item__rasgo-val">{{ art.unit | unit }}</dd>
@@ -245,14 +264,14 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
               </div>
             } @else {
               <ul class="item__tiendas">
-                @for (serie of series(); track serie.tienda ?? '') {
+                @for (serie of series(); track $index) {
                   <li class="item__tienda" data-test="item-tienda">
                     <span class="item__tienda-muestra" [style.background]="serie.color"></span>
                     <div class="item__tienda-cuerpo">
                       <p class="item__tienda-nombre">{{ nombreTienda(serie.tienda) }}</p>
                       <p class="item__tienda-cifras">
                         <span class="item__tienda-precio">{{ dinero(serie.ultimo) }}</span>
-                        <span class="item__tienda-por">{{ 'pantry.item_por_unidad' | t }}</span>
+                        <span class="item__tienda-por">{{ porCada(serie.unidad) }}</span>
                       </p>
                       <p class="item__tienda-meta">
                         {{ 'pantry.item_media' | t }} {{ dinero(serie.media) }} ·
@@ -285,9 +304,10 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
                       }}</span>
                       <span class="item__fila--fin item__fila-pago">
                         {{ dinero(obs.price_minor) }}
-                        @if (obs.quantity > 1) {
+                        @if (obs.unit_price_minor !== obs.price_minor) {
                           <span class="item__fila-pack"
-                            >× {{ obs.quantity }} = {{ dinero(porUnidad(obs)) }}</span
+                            >{{ cantidad(obs.quantity) }} {{ obs.unit | unit }} ·
+                            {{ dinero(obs.unit_price_minor) }} {{ porCada(obs.price_unit) }}</span
                           >
                         }
                       </span>
@@ -933,8 +953,23 @@ export class PantryItemComponent implements OnInit {
     return formatMoney(minor);
   }
 
-  porUnidad(observacion: PriceObservation): number {
-    return Math.round(Number(observacion.price_minor) / (Number(observacion.quantity) || 1));
+  cantidad(valor: number): string {
+    return valor.toLocaleString(dateLocale(), { maximumFractionDigits: 3 });
+  }
+
+  porCada(unidad: string): string {
+    return pricePerLabel(unidad, (key) => this.i18n.t(key));
+  }
+
+  adicionales(articulo: PantryProduct): string[] {
+    return articulo.extraCategories.map((clave) => {
+      const categoria = this.categoriasPorClave().get(clave);
+      return categoria ? pantryCategoryLabel(categoria, (key) => this.i18n.t(key)) : clave;
+    });
+  }
+
+  momentos(articulo: PantryProduct): string {
+    return articulo.mealTypes.map((momento) => this.i18n.t(MEAL_LABEL_KEYS[momento])).join(', ');
   }
 
   /** El mismo semaforo de la tabla de la despensa, contado aqui una sola vez. */

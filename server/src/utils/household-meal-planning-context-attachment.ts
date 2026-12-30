@@ -39,6 +39,8 @@ export interface MealPlanningContextAttachmentInput {
     quantity: number;
     unit: string;
     expirationDate: string | null;
+    categories: string[];
+    mealTypes: string[];
   }>;
   utensils: Array<{
     name: string;

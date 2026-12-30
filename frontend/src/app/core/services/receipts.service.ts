@@ -168,9 +168,9 @@ export class ReceiptsService {
   }
 
   /** Sube un ticket (imagen o PDF, ≤10 MB): entra en la cola y vuelve ya con su id. */
-  upload(file: File): Promise<Receipt | null> {
+  upload(files: readonly File[]): Promise<Receipt | null> {
     const body = new FormData();
-    body.append('file', file, file.name);
+    for (const file of files) body.append('file', file, file.name);
     return this.first<Receipt>(
       this.http.post<{ data: Receipt }>(this.apiUrl, body).pipe(map((response) => response.data))
     );

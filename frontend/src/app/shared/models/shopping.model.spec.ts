@@ -323,9 +323,10 @@ describe('productKeyOf (la clave con la que se enlaza un producto)', () => {
     expect(productKeyOf('  JAMON  SERRANO ')).toBe('jamon serrano');
   });
 
-  it('los simbolos se convierten en espacios, no en basura: «1/2 pieza» sigue siendo legible', () => {
+  it('quita articulos y ruido igual que el server, o los precios guardados no se encuentran', () => {
     expect(productKeyOf('Leche 1L')).toBe('leche 1l');
-    expect(productKeyOf('Pan de molde (grande)')).toBe('pan de molde grande');
+    expect(productKeyOf('MAGRA DE JAMÓN')).toBe('magra jamon');
+    expect(productKeyOf('Pan de molde x2')).toBe('pan molde');
   });
 
   it('lo vacio es clave vacia: «sin enlace» tiene que ser distinguishle de «el nombre raro»', () => {

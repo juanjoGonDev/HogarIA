@@ -52,6 +52,8 @@ export interface TasteResponse {
 /** Opción de un selector de chips: lo que se guarda es el propio texto. */
 export interface ChipOption {
   value: string;
+  /** Texto visible cuando el valor es una clave y no el propio texto. */
+  label?: string;
   icon?: string;
 }
 

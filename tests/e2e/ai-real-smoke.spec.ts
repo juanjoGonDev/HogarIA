@@ -1340,6 +1340,7 @@ test('procesa solo los tickets reales seleccionados y verifica la revisión sin 
       mimeType: ticket.mimeType,
       buffer: ticket.buffer
     });
+    await page.click('[data-test="ticket-enviar"]');
     const uploaded = await uploadResponse;
     expect(uploaded.status()).toBe(201);
     const uploadedBody = (await uploaded.json()) as { data?: { id?: string } };
@@ -1917,6 +1918,7 @@ test('recorre los ocho AiJobKind con WebAPI real y ticket sintético editable', 
     mimeType: 'image/png',
     buffer: await syntheticReceiptPng(page)
   });
+  await page.click('[data-test="ticket-enviar"]');
   const upload = await uploadResponse;
   expect(upload.status()).toBe(201);
   const uploadBody = (await upload.json()) as { data?: { id?: string } };
@@ -2036,6 +2038,7 @@ test('recorre los ocho AiJobKind con WebAPI real y ticket sintético editable', 
       mimeType: 'image/jpeg',
       buffer: realTicketBytes
     });
+    await page.click('[data-test="ticket-enviar"]');
     const realUpload = await realUploadResponse;
     expect(realUpload.status()).toBe(201);
     const realUploadBody = (await realUpload.json()) as { data?: { id?: string } };

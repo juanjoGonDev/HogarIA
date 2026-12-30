@@ -135,6 +135,8 @@ export const ingredients = sqliteTable('ingredients', {
   image: text('image'),
   barcode: text('barcode'),
   notes: text('notes'),
+  extraCategories: text('extra_categories').notNull().default('[]'),
+  mealTypes: text('meal_types').notNull().default('[]'),
   createdAt: text('created_at').default('CURRENT_TIMESTAMP'),
   updatedAt: text('updated_at').default('CURRENT_TIMESTAMP')
 });

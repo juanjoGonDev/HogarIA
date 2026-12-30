@@ -18,7 +18,8 @@ function observacion(
   tienda: string | null,
   minor: number,
   dias: number,
-  cantidad = 1
+  cantidad = 1,
+  unidad = 'unit'
 ): PriceObservation {
   return {
     id: `${tienda ?? 'sin'}-${dias}-${minor}`,
@@ -27,6 +28,8 @@ function observacion(
     store_name: tienda,
     price_minor: minor,
     quantity: cantidad,
+    unit_price_minor: Math.round(minor / cantidad),
+    price_unit: unidad,
     observed_at: new Date(Date.UTC(2026, 0, 1 + dias, 10, 30)).toISOString(),
     observations: 1
   };
@@ -82,6 +85,18 @@ describe('seriesPorTienda (## 12ai)', () => {
     expect(series[0].observaciones).toBe(1);
   });
 
+  it('no mezcla en una linea el precio por kilo con el de la unidad en la misma tienda', () => {
+    const series = seriesPorTienda([
+      observacion('Lidl', 214, 0, 0.24, 'kg'),
+      observacion('Lidl', 150, 1),
+      observacion('Lidl', 465, 2, 0.5, 'kg')
+    ]);
+    expect(series.map(({ unidad, puntos }) => [unidad, puntos.map(({ minor }) => minor)])).toEqual([
+      ['kg', [892, 930]],
+      ['unit', [150]]
+    ]);
+  });
+
   it('sin observaciones no hay series: el vacio lo pone la pantalla, no la grafica', () => {
     expect(seriesPorTienda([])).toEqual([]);
   });
@@ -90,6 +105,7 @@ describe('seriesPorTienda (## 12ai)', () => {
 describe('geometria (## 12ai)', () => {
   const serie = (puntos: PuntoPrecio[], tienda = 'Mercadona'): SerieTienda => ({
     tienda,
+    unidad: 'unit',
     color: '#000',
     puntos,
     ultimo: puntos.at(-1)?.minor ?? 0,
@@ -158,6 +174,7 @@ describe('caminoDe (## 12ai)', () => {
     ];
     const serie: SerieTienda = {
       tienda: 'Lidl',
+      unidad: 'unit',
       color: '#000',
       puntos,
       ultimo: 110,

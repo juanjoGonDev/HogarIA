@@ -25,6 +25,7 @@ const RECEIPT: Receipt = {
   notes: null,
   fileUrl: '/uploads/receipt-1.pdf',
   fileKind: 'pdf',
+  files: [],
   fileName: 'ticket.pdf',
   error: null,
   warnings: [],
@@ -160,7 +161,7 @@ describe('ReceiptsService', () => {
   it('settles an upload that the missing-provider notice stopped', async () => {
     spyOn(TestBed.inject(HttpClient), 'post').and.returnValue(EMPTY);
 
-    await expectAsync(service.upload(new File(['x'], 'ticket.png'))).toBeResolvedTo(null);
+    await expectAsync(service.upload([new File(['x'], 'ticket.png')])).toBeResolvedTo(null);
     await expectAsync(service.retryJob(RECEIPT.id)).toBeResolvedTo(null);
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -239,7 +240,7 @@ describe('ReceiptsService', () => {
     const file = new File(['%PDF-1.4 synthetic test receipt'], 'ticket.pdf', {
       type: 'application/pdf'
     });
-    const pending = service.upload(file);
+    const pending = service.upload([file]);
     const request = http.expectOne(API);
     expect(request.request.method).toBe('POST');
     expect(request.request.body instanceof FormData).toBeTrue();
@@ -250,6 +251,16 @@ describe('ReceiptsService', () => {
 
     request.flush({ success: true, data: RECEIPT });
     expect(await pending).toEqual(RECEIPT);
+  });
+
+  it('sends every photo of one receipt in a single request, in order', async () => {
+    const files = ['a.png', 'b.png'].map((name) => new File(['x'], name, { type: 'image/png' }));
+    const pending = service.upload(files);
+    const request = http.expectOne(API);
+    const sent = (request.request.body as FormData).getAll('file') as File[];
+    expect(sent.map(({ name }) => name)).toEqual(['a.png', 'b.png']);
+    request.flush({ success: true, data: RECEIPT });
+    await pending;
   });
 
   it('unwraps queue/detail refreshes and turns poll errors into null without a toast', () => {

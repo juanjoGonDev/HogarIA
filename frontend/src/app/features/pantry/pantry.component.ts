@@ -47,6 +47,8 @@ import {
 } from '../../shared/models/pantry.model';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { CatalogLabelPipe } from '../../shared/pipes/catalog-label.pipe';
+import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
+import { MEAL_ORDER } from '../../shared/models/calendar.model';
 import { PantryCategoryLabelPipe } from '../../shared/pipes/pantry-category-label.pipe';
 import {
   PickerComponent,
@@ -193,6 +195,16 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
               [label]="'pantry.categoria' | t"
               data-test="pantry-filtro-categoria"
               (valueChange)="elegirCategoria($event)"
+            />
+          </div>
+          <div class="pantry__filtro-cat">
+            <app-picker
+              [options]="opcionesFiltroMomento()"
+              [value]="filtroMomento()"
+              [placeholder]="'pantry.categoria_todos' | t"
+              [label]="'pantry.momentos_del_dia' | t"
+              data-test="pantry-filtro-momento"
+              (valueChange)="elegirMomento($event)"
             />
           </div>
         </div>
@@ -1502,6 +1514,7 @@ export class PantryComponent implements OnInit {
   /** Busqueda instantanea sobre lo cargado (## 12ab): signal + URL, ya no se llama al server por tecla. */
   searchTerm = signal('');
   filtroCategoria = signal('');
+  filtroMomento = signal('');
   sugerenciasAbiertas = signal(false);
   inventoryLoadError = signal(false);
   /** La seleccion del lote es de esta visita: no viaja en la URL (igual que en el gestor de productos). */
@@ -1554,6 +1567,17 @@ export class PantryComponent implements OnInit {
     return clavesSubarbolDe(this.pantryService.categories(), raiz);
   }
 
+  private coincideClasificacion(articulo: Ingredient, claves: Set<string> | null): boolean {
+    const momento = this.filtroMomento();
+    return (
+      (!claves ||
+        [articulo.category ?? 'other', ...(articulo.extraCategories ?? [])].some((clave) =>
+          claves.has(clave)
+        )) &&
+      (!momento || !!articulo.mealTypes?.some((propio) => propio === momento))
+    );
+  }
+
   /** Las filas del inventario: cantidad > 0 y con la busqueda y el subarbol puestos (el server ya no filtra). */
   filasInventario = computed(() => {
     const claves = this.clavesFiltro();
@@ -1561,7 +1585,7 @@ export class PantryComponent implements OnInit {
       (i) =>
         (i.quantity ?? 0) > 0 &&
         this.coincideBusqueda(i.name) &&
-        (!claves || claves.has(i.category ?? 'other'))
+        this.coincideClasificacion(i, claves)
     );
   });
 
@@ -1578,7 +1602,7 @@ export class PantryComponent implements OnInit {
       (i) =>
         (i.quantity ?? 0) <= 0 &&
         this.coincideBusqueda(i.name) &&
-        (!claves || claves.has(i.category ?? 'other'))
+        this.coincideClasificacion(i, claves)
     );
   });
 
@@ -1699,6 +1723,17 @@ export class PantryComponent implements OnInit {
   });
 
   /** El filtro de categorias minimizado: un picker del sistema con cuentas y color, no un riel con scroll. */
+  opcionesFiltroMomento = computed<PickerOption[]>(() => {
+    this.i18n.changeTick();
+    return [
+      { value: '', label: this.i18n.t('pantry.categoria_todos') },
+      ...MEAL_ORDER.map((momento) => ({
+        value: momento,
+        label: this.i18n.t(MEAL_LABEL_KEYS[momento])
+      }))
+    ];
+  });
+
   opcionesFiltroCategoria = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
     const catalogo = this.pantryService.categories();
@@ -2015,6 +2050,7 @@ export class PantryComponent implements OnInit {
     if (busqueda) this.searchTerm.set(busqueda);
     const categoria = query.get('category');
     if (categoria) this.filtroCategoria.set(categoria);
+    this.filtroMomento.set(query.get('momento') ?? '');
     void this.recargarInventario();
     void this.loadUtensils();
   }
@@ -2045,6 +2081,11 @@ export class PantryComponent implements OnInit {
     void this.escribirUrl();
   }
 
+  elegirMomento(valor: string | null): void {
+    this.filtroMomento.set(valor ?? '');
+    void this.escribirUrl();
+  }
+
   alternarSugerencias(): void {
     this.sugerenciasAbiertas.update((abierto) => !abierto);
   }
@@ -2057,12 +2098,14 @@ export class PantryComponent implements OnInit {
     const busqueda = this.searchTerm().trim();
     if (busqueda) queryParams['buscar'] = busqueda;
     if (this.filtroCategoria()) queryParams['category'] = this.filtroCategoria();
+    if (this.filtroMomento()) queryParams['momento'] = this.filtroMomento();
 
     const actual = this.route.snapshot.queryParamMap;
     const mismo =
       (actual.get('tab') ?? '') === (queryParams['tab'] ?? '') &&
       (actual.get('buscar') ?? '') === (queryParams['buscar'] ?? '') &&
-      (actual.get('category') ?? '') === (queryParams['category'] ?? '');
+      (actual.get('category') ?? '') === (queryParams['category'] ?? '') &&
+      (actual.get('momento') ?? '') === (queryParams['momento'] ?? '');
     if (mismo) return;
 
     await this.router.navigate(['/pantry'], { queryParams, replaceUrl: true });

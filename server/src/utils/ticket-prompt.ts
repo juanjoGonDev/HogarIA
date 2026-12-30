@@ -46,7 +46,11 @@ export function buildInventarioJson(inventario: InventarioParaPrompt): string {
   return JSON.stringify(inventario);
 }
 
-export function buildTicketPrompt(input: { esPdf: boolean; language?: AiOutputLanguage }): {
+export function buildTicketPrompt(input: {
+  esPdf: boolean;
+  paginas?: number;
+  language?: AiOutputLanguage;
+}): {
   system: string;
   user: string;
 } {
@@ -81,9 +85,11 @@ export function buildTicketPrompt(input: { esPdf: boolean; language?: AiOutputLa
     'El fichero inventario.json esta adjunto al mismo mensaje. Abrelo y usa su contenido; no digas que falta ni busques otro archivo.',
     'Usa las tiendas conocidas, categorias y productos registrados en ese fichero para clasificar. Si el producto aparece en el catalogo, respeta su categoria vigente y no lo propongas como nuevo. Para categorias propuestas nuevas, crea solo familias estables que puedan agrupar varios productos, no una categoria por producto.',
     '',
-    input.esPdf
-      ? 'El ticket llega como PDF: lee sus lineas directamente del documento.'
-      : 'El ticket llega como imagen: lee sus lineas directamente de la foto.',
+    (input.paginas ?? 1) > 1
+      ? `El ticket llega en ${input.paginas} archivos, en orden de arriba abajo. Son partes de un UNICO ticket y pueden solaparse: une sus lineas en un solo resultado sin repetir la misma linea impresa. La cabecera suele estar en el primero y el total en el ultimo.`
+      : input.esPdf
+        ? 'El ticket llega como PDF: lee sus lineas directamente del documento.'
+        : 'El ticket llega como imagen: lee sus lineas directamente de la foto.',
     '',
     'Contesta con este objeto exacto, con tantas lineas `lines` como productos compre la persona:',
     TICKET_SHAPE

@@ -30,6 +30,7 @@ function ticket(id: string, status: ReceiptStatus = 'review'): Receipt {
     notes: null,
     fileUrl: `/api/receipts/${id}/file`,
     fileKind: 'png',
+    files: [{ url: '/synthetic/receipt.png', kind: 'png' }],
     fileName: `${id}.png`,
     error: null,
     warnings: [],
@@ -260,13 +261,16 @@ describe('ReceiptsComponent', () => {
 
     component.elegir({ target: input } as unknown as Event);
     expect(input.value).toBe('');
+    expect(service.upload).not.toHaveBeenCalled();
+    void component.enviar();
     expect(component.subiendo()).toBeTrue();
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(service.upload).toHaveBeenCalledOnceWith(file);
+    expect(service.upload).toHaveBeenCalledOnceWith([file]);
     expect(component.subiendo()).toBeFalse();
     expect(component.errorSubida()).toBe('receipts.no_se_ha_podido');
+    expect(component.paginas().map((pagina) => pagina.file)).toEqual([file]);
     expect(fixture.nativeElement.querySelector('[data-test="ticket-upload-error"]')).not.toBeNull();
     expect(service.loadReceipts).toHaveBeenCalledTimes(1);
   });
@@ -286,14 +290,53 @@ describe('ReceiptsComponent', () => {
     component.alSoltar(event);
     expect(component.arrastrando()).toBeFalse();
     expect(preventDefault).toHaveBeenCalledTimes(2);
-    await fixture.whenStable();
+    expect(service.upload).not.toHaveBeenCalled();
+    await component.enviar();
+    expect(component.paginas()).toEqual([]);
 
-    expect(service.upload).toHaveBeenCalledOnceWith(file);
+    expect(service.upload).toHaveBeenCalledOnceWith([file]);
     expect(service.loadReceipts).toHaveBeenCalledTimes(2);
     expect(service.loadHistory).toHaveBeenCalledTimes(2);
     expect(service.refreshQueue).toHaveBeenCalledTimes(1);
     expect(component.errorSubida()).toBeNull();
     expect(component.subiendo()).toBeFalse();
+  });
+
+  it('collects several photos of one receipt, lets one go and sends the rest together', async () => {
+    fixture.detectChanges();
+    const revoke = spyOn(URL, 'revokeObjectURL').and.callThrough();
+    const photos = ['a', 'b', 'c'].map(
+      (name) => new File([name], `${name}.png`, { type: 'image/png' })
+    );
+    const choose = (files: File[]) =>
+      component.elegir({ target: { files, value: 'x' } } as unknown as Event);
+    choose([photos[0], photos[1]]);
+    choose([photos[2]]);
+    fixture.detectChanges();
+    const pages = () => fixture.nativeElement.querySelectorAll('[data-test="ticket-pagina"]');
+    expect(pages()).toHaveSize(3);
+
+    pages()[1].querySelector('button').click();
+    fixture.detectChanges();
+    expect(pages()).toHaveSize(2);
+    expect(revoke).toHaveBeenCalledTimes(1);
+
+    service.upload.and.resolveTo(ticket('new-receipt', 'queued'));
+    await component.enviar();
+    expect(service.upload).toHaveBeenCalledOnceWith([photos[0], photos[2]]);
+    expect(revoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps at most six files and never sends an empty receipt', async () => {
+    await component.enviar();
+    expect(service.upload).not.toHaveBeenCalled();
+    const files = Array.from(
+      { length: 7 },
+      (_, n) => new File(['x'], `${n}.png`, { type: 'image/png' })
+    );
+    component.elegir({ target: { files, value: 'x' } } as unknown as Event);
+    expect(component.paginas()).toHaveSize(6);
+    expect(component.errorSubida()).toBe('receipts.demasiadas_fotos');
   });
 
   it('clears drag state on drag leave and ignores a drop without files', () => {

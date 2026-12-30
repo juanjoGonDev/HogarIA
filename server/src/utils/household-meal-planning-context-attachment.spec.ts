@@ -41,7 +41,16 @@ describe('createMealPlanningContextFilePart', () => {
           eligibleParticipants: ['P1']
         }
       ],
-      pantry: [{ name: 'Lentejas', quantity: 400, unit: 'g', expirationDate: '2026-12-01' }],
+      pantry: [
+        {
+          name: 'Lentejas',
+          quantity: 400,
+          unit: 'g',
+          expirationDate: '2026-12-01',
+          categories: ['grains'],
+          mealTypes: ['lunch']
+        }
+      ],
       utensils: [{ name: 'Olla a presión', category: 'cocción' }],
       previousConfirmedPlan: {
         weekStart: '2026-10-05',

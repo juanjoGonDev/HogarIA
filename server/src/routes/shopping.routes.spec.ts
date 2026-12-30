@@ -1413,6 +1413,16 @@ describe('precios y estimacion', () => {
     expect(filas.map((fila: any) => fila.price_minor)).toEqual([180, 175]);
   });
 
+  it('devuelve el precio por kilo de una linea pesada en gramos', async () => {
+    db.prepare(
+      `INSERT INTO price_observations
+         (id, user_id, product_key, product_name, price_minor, quantity, unit, observed_at)
+       VALUES ('magra', ?, 'magra jamon', 'MAGRA DE JAMON', 214, 240, 'g', '2026-09-25')`
+    ).run(alice.id);
+    const filas = await data(await call(alice, 'GET', '/prices?productKey=magra%20jamon'));
+    expect(filas).toMatchObject([{ price_minor: 214, unit_price_minor: 892, price_unit: 'kg' }]);
+  });
+
   describe('PATCH /prices/:id', () => {
     function seedPrice(id: string, observedAt: string, receiptId: string | null = null): void {
       db.prepare(

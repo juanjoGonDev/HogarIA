@@ -20,6 +20,8 @@ export interface PuntoPrecio {
 /** Una tienda y su historia de precios: lo que pinta una linea de la grafica. */
 export interface SerieTienda {
   tienda: string | null;
+  /** De que es el precio: kilos y unidades sueltas no comparten linea. */
+  unidad: string;
   color: string;
   puntos: PuntoPrecio[];
   /** Lo ultimo que costo alla, por unidad. */
@@ -47,30 +49,36 @@ export const PALETA_GRAFICA: readonly string[] = [
 
 /**
  * Las observaciones de una clave de producto, repartidas por tienda. El precio que se compara
- * es el de POR UNIDAD (`price_minor / quantity`): un ticket de «2x 3,40 €» no es mas caro que
+ * es el de POR UNIDAD (lo calcula el server): un ticket de «2x 3,40 €» no es mas caro que
  * uno de «1x 1,70 €», y pintarlos tal cual dibujaria montanas que no existen.
  */
 export function seriesPorTienda(observaciones: PriceObservation[]): SerieTienda[] {
-  const porTienda = new Map<string | null, PriceObservation[]>();
+  const porTienda = new Map<
+    string,
+    { tienda: string | null; unidad: string; filas: PriceObservation[] }
+  >();
   for (const observacion of observaciones) {
     const tienda = observacion.store_name?.trim() || null;
-    const cubo = porTienda.get(tienda) ?? [];
-    cubo.push(observacion);
-    porTienda.set(tienda, cubo);
+    const unidad = observacion.price_unit;
+    const clave = JSON.stringify([tienda, unidad]);
+    const cubo = porTienda.get(clave) ?? { tienda, unidad, filas: [] };
+    cubo.filas.push(observacion);
+    porTienda.set(clave, cubo);
   }
   // Orden estable y legible: las tiendas con nombre por alfabeto, y «sin tienda» al final —
   // que el color de una tienda no dependa de en que orden llegaron las filas del server.
-  const tiendas = [...porTienda.entries()].sort(([a], [b]) => {
-    if (a === null) return 1;
-    if (b === null) return -1;
-    return a.localeCompare(b, 'es', { sensitivity: 'base' });
+  const tiendas = [...porTienda.values()].sort((a, b) => {
+    if (a.tienda === b.tienda) return a.unidad.localeCompare(b.unidad);
+    if (a.tienda === null) return 1;
+    if (b.tienda === null) return -1;
+    return a.tienda.localeCompare(b.tienda, 'es', { sensitivity: 'base' });
   });
   return tiendas
-    .map(([tienda, filas], indice) => {
+    .map(({ tienda, unidad, filas }, indice) => {
       const puntos = filas
         .map((fila, orden) => ({
           ms: parseInstant(fila.observed_at)?.getTime() ?? NaN,
-          minor: Math.round(Number(fila.price_minor) / (Number(fila.quantity) || 1)),
+          minor: Number(fila.unit_price_minor),
           orden
         }))
         .filter((punto) => Number.isFinite(punto.ms) && Number.isFinite(punto.minor))
@@ -81,6 +89,7 @@ export function seriesPorTienda(observaciones: PriceObservation[]): SerieTienda[
         .map(({ ms, minor }) => ({ ms, minor }));
       return {
         tienda,
+        unidad,
         color: PALETA_GRAFICA[indice % PALETA_GRAFICA.length],
         puntos,
         ultimo: puntos.length ? puntos[puntos.length - 1].minor : 0,

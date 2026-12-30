@@ -166,6 +166,7 @@ export class ChipSelectComponent {
 
   /** El valor del catalogo, traducido; lo que escribio la persona, tal cual. */
   labelDe(option: ChipOption): string {
+    if (option.label) return option.label;
     const clave = tasteLabelKey(option.value);
     return clave ? this.i18n.t(clave) : option.value;
   }

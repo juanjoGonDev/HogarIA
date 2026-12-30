@@ -17,7 +17,7 @@ import type { ReceiptStatus } from '../../shared/models/receipt.model';
  * La bandeja de tickets (HOGARIA-SPEC ## 12aj).
  *
  * Subir es lo primero: un recuadro grande que acepta arrastrar o elegir —imagen o PDF, que
- * la firma la valida el server— y al soltar el ticket YA está en la cola local de IA; la
+ * la firma la valida el server—. Las fotos de un mismo ticket se juntan y se envían a la vez; la
  * bandeja lo enseña con su estado del pipeline y el icono de la cabecera empieza a girar.
  * El resto (líneas, tienda, confirmar) vive en la ficha.
  */
@@ -33,6 +33,9 @@ const ESTADO_VARIANTE: Record<
   failed: 'error',
   stopped: 'neutral'
 };
+
+/** El mismo techo que el server. */
+const MAX_PAGINAS = 6;
 
 @Component({
   selector: 'app-receipts',
@@ -68,6 +71,7 @@ const ESTADO_VARIANTE: Record<
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp,application/pdf"
+          multiple
           name="ticketFile"
           [disabled]="subiendo()"
           (change)="elegir($event)"
@@ -77,14 +81,62 @@ const ESTADO_VARIANTE: Record<
           @if (subiendo()) {
             {{ 'receipts.subiendo' | t }}
           } @else {
-            {{ 'receipts.suelta_el_ticket_aqui' | t }} — {{ 'receipts.o_elige_el_fichero' | t }}
+            @if (paginas().length > 0) {
+              {{ 'receipts.anadir_foto' | t }}
+            } @else {
+              {{ 'receipts.suelta_el_ticket_aqui' | t }} — {{ 'receipts.o_elige_el_fichero' | t }}
+            }
           }
         </span>
         <span class="tickets__drop-hint">{{ 'receipts.formatos_y_tamano' | t }}</span>
       </label>
 
       @if (errorSubida()) {
-        <p class="tickets__error" data-test="ticket-upload-error">{{ errorSubida() }}</p>
+        <p class="tickets__error" role="alert" data-test="ticket-upload-error">
+          {{ errorSubida() }}
+        </p>
+      }
+
+      @if (paginas().length > 0) {
+        <section class="tickets__envio" data-test="ticket-paginas">
+          <p class="tickets__subtitle">{{ 'receipts.mismo_ticket' | t }}</p>
+          <ol class="tickets__paginas">
+            @for (pagina of paginas(); track pagina.url) {
+              <li class="tickets__pagina" data-test="ticket-pagina">
+                @if (pagina.file.type === 'application/pdf') {
+                  <span class="tickets__miniatura">
+                    <app-icon name="description" [size]="28" [label]="pagina.file.name" />
+                  </span>
+                } @else {
+                  <img
+                    class="tickets__miniatura"
+                    [src]="pagina.url"
+                    [alt]="'receipts.ver_foto' | t: { n: $index + 1 }"
+                  />
+                }
+                <button
+                  type="button"
+                  class="tickets__quitar"
+                  [disabled]="subiendo()"
+                  [attr.aria-label]="'receipts.quitar_foto' | t: { n: $index + 1 }"
+                  (click)="quitarPagina(pagina.url)"
+                >
+                  <app-icon name="close" [size]="18" [label]="null" />
+                </button>
+              </li>
+            }
+          </ol>
+          <app-button
+            variant="primary"
+            type="button"
+            [touchTarget]="true"
+            [loading]="subiendo()"
+            (onClick)="enviar()"
+            data-test="ticket-enviar"
+          >
+            {{ 'receipts.leer_ticket' | t }}
+          </app-button>
+        </section>
       }
 
       @if (
@@ -321,6 +373,65 @@ const ESTADO_VARIANTE: Record<
         color: var(--text-tertiary, #9aa1ab);
       }
 
+      .tickets__envio,
+      .tickets__paginas {
+        display: grid;
+        gap: var(--space-3, 12px);
+      }
+
+      .tickets__envio app-button {
+        justify-self: start;
+      }
+
+      .tickets__paginas {
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .tickets__pagina {
+        position: relative;
+      }
+
+      .tickets__miniatura {
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        width: 100%;
+        aspect-ratio: 3 / 4;
+        object-fit: cover;
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-md, 10px);
+        background: var(--bg-tertiary);
+        color: var(--text-secondary);
+      }
+
+      .tickets__quitar {
+        position: absolute;
+        top: 0;
+        right: 0;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: none;
+        border-radius: var(--radius-md, 10px);
+        background: var(--color-neutral-800);
+        color: var(--text-inverse);
+        cursor: pointer;
+      }
+
+      .tickets__quitar:hover:not(:disabled) {
+        background: var(--color-neutral-700);
+      }
+
+      .tickets__quitar:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+
       .tickets__error {
         margin: 0;
         padding: var(--space-2, 8px) var(--space-3, 12px);
@@ -483,6 +594,7 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
 
   readonly arrastrando = signal(false);
   readonly subiendo = signal(false);
+  readonly paginas = signal<{ file: File; url: string }[]>([]);
   readonly errorSubida = signal<string | null>(null);
 
   constructor() {
@@ -499,6 +611,7 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.vaciarPaginas();
     this.service.unwatch();
   }
 
@@ -526,46 +639,58 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
   alSoltar(event: DragEvent): void {
     event.preventDefault();
     this.arrastrando.set(false);
-    const fichero = event.dataTransfer?.files?.[0];
-    if (fichero) void this.subir(fichero);
+    this.anadir(event.dataTransfer?.files);
   }
 
   elegir(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const fichero = input.files?.[0];
-    if (fichero) void this.subir(fichero);
+    this.anadir(input.files);
     input.value = '';
   }
 
-  private async subir(fichero: File): Promise<void> {
+  private anadir(ficheros: ArrayLike<File> | null | undefined): void {
     this.errorSubida.set(null);
-    if (!/^(image\/(png|jpe?g|webp)|application\/pdf)$/.test(fichero.type)) {
-      this.errorSubida.set(this.translate('receipts.eso_no_es_un_ticket'));
-      return;
+    for (const file of Array.from(ficheros ?? [])) {
+      if (!/^(image\/(png|jpe?g|webp)|application\/pdf)$/.test(file.type)) {
+        this.errorSubida.set(this.i18n.t('receipts.eso_no_es_un_ticket'));
+      } else if (file.size > 10 * 1024 * 1024) {
+        this.errorSubida.set(this.i18n.t('receipts.pesa_demasiado'));
+      } else if (this.paginas().length >= MAX_PAGINAS) {
+        this.errorSubida.set(this.i18n.t('receipts.demasiadas_fotos', { n: MAX_PAGINAS }));
+      } else {
+        const url = URL.createObjectURL(file);
+        this.paginas.update((lista) => [...lista, { file, url }]);
+      }
     }
-    if (fichero.size > 10 * 1024 * 1024) {
-      this.errorSubida.set(this.translate('receipts.pesa_demasiado'));
-      return;
-    }
+  }
+
+  quitarPagina(url: string): void {
+    URL.revokeObjectURL(url);
+    this.paginas.update((lista) => lista.filter((pagina) => pagina.url !== url));
+  }
+
+  private vaciarPaginas(): void {
+    for (const { url } of this.paginas()) URL.revokeObjectURL(url);
+    this.paginas.set([]);
+  }
+
+  async enviar(): Promise<void> {
+    if (this.subiendo() || this.paginas().length === 0) return;
+    this.errorSubida.set(null);
     this.subiendo.set(true);
-    const subido = await this.service.upload(fichero);
+    const subido = await this.service.upload(this.paginas().map(({ file }) => file));
     this.subiendo.set(false);
     if (subido) {
+      this.vaciarPaginas();
       this.service.loadReceipts();
       // La primera lectura de la cola puede llegar cuando el trabajo ya está creado y no
       // dispara el efecto de cambios; recarga también el historial tras aceptar el fichero.
       this.service.loadHistory();
       void this.service.refreshQueue().subscribe(() => undefined);
     } else {
-      this.errorSubida.set(this.translate('receipts.no_se_ha_podido'));
+      this.errorSubida.set(this.i18n.t('receipts.no_se_ha_podido'));
     }
   }
 
   private readonly i18n = inject(I18nService);
-
-  private translate(
-    key: 'receipts.eso_no_es_un_ticket' | 'receipts.pesa_demasiado' | 'receipts.no_se_ha_podido'
-  ): string {
-    return this.i18n.t(key);
-  }
 }

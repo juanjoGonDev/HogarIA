@@ -91,6 +91,7 @@ test('arrastrar un PNG a la zona visible lo acepta una sola vez', async ({ page 
     delete window.__receiptDropTransfer;
   });
   await expect(dropZone).not.toHaveClass(/tickets__drop--over/);
+  await page.click('[data-test="ticket-enviar"]');
 
   const uploadResponse = await uploadResponsePromise;
   expect(uploadResponse.status()).toBe(201);

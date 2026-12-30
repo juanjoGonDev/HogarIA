@@ -88,6 +88,8 @@ function makePrice(id: string, overrides: Partial<PriceObservation> = {}): Price
     store_name: 'Tienda',
     price_minor: 125,
     quantity: 1,
+    unit_price_minor: 125,
+    price_unit: 'unit',
     observed_at: '2026-01-01T00:00:00.000Z',
     ...overrides
   };

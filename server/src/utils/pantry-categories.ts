@@ -366,13 +366,13 @@ export function listCategories(
 ): PantryCategoryRow[] {
   const todas = selectAll(db, scope);
   const { clause, params } = scopeClause(scope);
-  const porClave = new Map<string, number>();
+  const porClave = new Map<string, string[]>();
   for (const fila of db
-    .prepare(
-      `SELECT category AS key, COUNT(*) AS count FROM ingredients WHERE ${clause} GROUP BY category`
-    )
-    .all(...params) as { key: string; count: number }[]) {
-    porClave.set(fila.key, fila.count);
+    .prepare(`SELECT id, category, extra_categories AS extras FROM ingredients WHERE ${clause}`)
+    .all(...params) as { id: string; category: string; extras: string }[]) {
+    for (const clave of new Set([fila.category, ...(JSON.parse(fila.extras) as string[])])) {
+      porClave.set(clave, [...(porClave.get(clave) ?? []), fila.id]);
+    }
   }
 
   const búsqueda = options.q ? pantryCategoryKey(options.q) : '';
@@ -381,11 +381,12 @@ export function listCategories(
     // nivel, que es lo que hace falta para decir cuantos articones se quedan colgando de una rama entera.
     const directos = todas.filter((otra) => otra.parentKey === category.key).length;
     const nietos = descendantsOf(todas, category.key);
-    const products = porClave.get(category.key) ?? 0;
-    const descendantProducts = nietos.reduce(
-      (total, hijo) => total + (porClave.get(hijo.key) ?? 0),
-      products
-    );
+    const propios = porClave.get(category.key) ?? [];
+    const products = propios.length;
+    const descendantProducts = new Set([
+      ...propios,
+      ...nietos.flatMap((hijo) => porClave.get(hijo.key) ?? [])
+    ]).size;
     const counts: CategoryCounts = { products, children: directos, descendantProducts };
     const protegida = category.key === PROTECTED_PANTRY_KEY;
     return {

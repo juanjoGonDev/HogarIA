@@ -1062,6 +1062,8 @@ async function runMigrations(db: Database.Database): Promise<void> {
   );
   addColumnIfMissing('receipts', 'purchase_date', 'TEXT');
   addColumnIfMissing('receipts', 'purchase_date_manual', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing('receipts', 'extra_files', "TEXT NOT NULL DEFAULT '[]'");
+  addColumnIfMissing('price_observations', 'unit', 'TEXT');
   db.exec(`
     UPDATE price_observations
     SET observed_at = (SELECT r.purchase_date FROM receipts r WHERE r.id = price_observations.receipt_id)
@@ -1080,7 +1082,16 @@ async function runMigrations(db: Database.Database): Promise<void> {
       WHERE r.id = price_observations.receipt_id
         AND r.store_id IS NOT NULL
         AND r.store_id IS NOT price_observations.store_id
+    );
+    UPDATE price_observations
+    SET unit = (
+      SELECT i.unit FROM receipt_items i
+      WHERE i.receipt_id = price_observations.receipt_id
+        AND i.name = price_observations.product_name
+        AND i.quantity = price_observations.quantity
+      ORDER BY i.position LIMIT 1
     )
+    WHERE unit IS NULL AND receipt_id IS NOT NULL
   `);
   addColumnIfMissing('household_members', 'permissions', "TEXT DEFAULT '{}'");
   // Recurrencia de las sueltas (HOGARIA-SPEC 12t-R). En una base con filas no se puede anadir el CHECK
@@ -1117,6 +1128,8 @@ async function runMigrations(db: Database.Database): Promise<void> {
   // registrada: lo que la IA dijo para ESTE producto concreto. El catalogo de bolsillo de
   // `caducidades.ts` no se guarda —se consulta—, y la fecha registrada siempre manda.
   addColumnIfMissing('ingredients', 'estimated_shelf_days', 'INTEGER');
+  addColumnIfMissing('ingredients', 'extra_categories', "TEXT NOT NULL DEFAULT '[]'");
+  addColumnIfMissing('ingredients', 'meal_types', "TEXT NOT NULL DEFAULT '[]'");
   addColumnIfMissing('shopping_list_items', 'promo_buy', 'INTEGER');
   addColumnIfMissing('shopping_list_items', 'promo_take', 'INTEGER');
   // La concurrencia máxima de IA es por configuración (por proveedor): default 0 = ilimitada, y se

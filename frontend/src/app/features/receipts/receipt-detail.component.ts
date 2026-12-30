@@ -187,14 +187,20 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
               <span class="ficha__fecha"
                 >{{ 'receipts.subido' | t }}: {{ t.createdAt | date: 'short' }}</span
               >
-              <a class="ficha__fichero" [href]="t.fileUrl" target="_blank" rel="noopener">
-                <app-icon
-                  [name]="t.fileKind === 'pdf' ? 'description' : 'receipt_long'"
-                  [size]="14"
-                  [label]="null"
-                />
-                {{ 'receipts.ver_el_fichero' | t }}
-              </a>
+              @for (fichero of t.files; track fichero.url) {
+                <a class="ficha__fichero" [href]="fichero.url" target="_blank" rel="noopener">
+                  <app-icon
+                    [name]="fichero.kind === 'pdf' ? 'description' : 'receipt_long'"
+                    [size]="14"
+                    [label]="null"
+                  />
+                  {{
+                    t.files.length === 1
+                      ? ('receipts.ver_el_fichero' | t)
+                      : ('receipts.ver_foto' | t: { n: $index + 1 })
+                  }}
+                </a>
+              }
             </div>
           </div>
 

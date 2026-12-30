@@ -113,19 +113,49 @@ export type ShoppingLocationSelection =
     }
   | { source: 'manual'; name: string; address: string | null };
 
+const UNIT_ABBREVIATIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(?:kilogramos?|kilos?|kgs?)\b/g, 'kg'],
+  [/\b(?:gramos?|grs?)\b/g, 'g'],
+  [/\b(?:litros?|lts?|ls)\b/g, 'l'],
+  [/\b(?:mililitros?|mls?)\b/g, 'ml'],
+  [/\b(?:unidades?|uds?|pzas?)\b/g, 'ud'],
+  [/\b(?:packs?|paquetes?)\b/g, 'pack'],
+  [/\b(?:botellas?|botellines?)\b/g, 'botella'],
+  [/\b(?:botes?|tarros?|frascos?)\b/g, 'bote']
+];
+
+const NOISE = [/\bx\s*\d+\b/g, /\(\d+(?:[.,]\d+)?\s*[a-zç-ž]*\)/g, /[.,;:!?]+/g];
+
 /**
- * Clave de producto, igual que en el server (`utils/product-key.ts`): acentos fuera,
- * mayusculas fuera, simbolos  espacios, y se compara por esa clave. Se duplica el criterio
- * a proposito en una linea —lo que no se puede duplicar es que la pantalla crea que «Jamón»
- * y «jamon» son dos productos—, y por eso vive aqui y no en cada componente.
+ * Clave de producto, copia de `server/src/utils/product-key.ts`: el server guarda los precios por ella
+ * y una diferencia los hace invisibles. `product-key-mirror.spec.ts` vigila que no se separen.
  */
-export function productKeyOf(name: string | null | undefined): string {
-  return String(name ?? '')
+export function productKeyOf(input: string | null | undefined): string {
+  const raw = (input ?? '')
     .normalize('NFD')
+    // Los diacríticos se quitan aparte: `normalize('NFD')` los separa en
+    // combinaciones U+0300..U+036F, que es lo que borra este regex.
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+  if (!raw) return '';
+
+  let key = raw;
+  for (const pattern of NOISE) {
+    key = key.replace(pattern, ' ');
+  }
+  for (const [pattern, replacement] of UNIT_ABBREVIATIONS) {
+    key = key.replace(pattern, ` ${replacement} `);
+  }
+
+  // Palabras sueltas de relleno que no aportan nada a la coincidencia. Los
+  // modificadores que SI cambian el producto (`sin`, `con`, `eco`, `sin gluten`)
+  // se quedan: quitar `sin` juntaba «leche sin lactosa» con «leche con lactosa»,
+  // y dos cosas con precios distintos no pueden compartir clave.
+  key = key.replace(/\b(?:de|del|la|el|los|las)\b/g, ' ');
+
+  return key.replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -252,6 +282,10 @@ export interface PriceObservation {
   store_name: string | null;
   price_minor: number;
   quantity: number;
+  unit?: string | null;
+  /** Calculados por el server: el precio de una unidad, y de cual (los gramos salen por kilo). */
+  unit_price_minor: number;
+  price_unit: string;
   observed_at: string;
   receipt_id?: string | null;
   observations?: number;
