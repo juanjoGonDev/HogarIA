@@ -37,6 +37,7 @@ const KIND_KEYS: Record<string, TranslationKey> = {
   weekly_plan: 'ai_config.queue_kind_weekly_plan',
   shopping_photo: 'ai_config.queue_kind_shopping_photo',
   expiry_estimate: 'ai_config.queue_kind_expiry_estimate',
+  product_scan: 'ai_config.queue_kind_product_scan',
   connection_test: 'ai_config.queue_kind_connection_test'
 };
 

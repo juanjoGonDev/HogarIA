@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '../fixtures';
-import { registerAndGoto } from '../helpers/auth';
+import { readAccessToken, registerAndGoto } from '../helpers/auth';
 
 test.describe('filtro independiente Solo errores en Logs', () => {
   test('combina fuente y nivel sin reemplazarlos, también por teclado y en móvil', async ({
@@ -14,6 +14,7 @@ test.describe('filtro independiente Solo errores en Logs', () => {
 
     for (const level of ['error', 'warn', 'info'] as const) {
       const response = await page.request.post('/api/logs', {
+        headers: { authorization: `Bearer ${await readAccessToken(page)}` },
         data: { level, message: `${tag}-${level}`, url: 'e2e' }
       });
       expect(response.ok()).toBeTruthy();

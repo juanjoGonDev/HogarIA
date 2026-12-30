@@ -17,6 +17,7 @@ import {
 import { assistantShoppingListScope } from '../utils/assistant-shopping-list-scope.js';
 import { productKeyOf } from '../utils/product-key.js';
 import { unitPrice } from '../utils/unit-price.js';
+import { priceComparer } from '../utils/product-catalog.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import { addPantryStock } from '../utils/pantry-stock.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
@@ -88,7 +89,7 @@ import {
 } from '../utils/household-meal-shopping-approval.store.js';
 import { canViewSharedMeals } from '../utils/shared-meal-calendar.store.js';
 import { distanceMeters, NearbyStoreLocator } from '../utils/store-locator.js';
-import { canonicalPantryUnit } from '../utils/pantry-unit.js';
+import { canonicalPantryUnit, convertPantryQuantity } from '../utils/pantry-unit.js';
 import { findStore, normalizeStoreAddress } from '../utils/store-geocoder.js';
 import {
   necesidadesDelPlan,
@@ -1737,7 +1738,8 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
     )
     .all(list.id) as any[];
 
-  const observationSql = `SELECT price_minor, quantity, store_name, observed_at FROM price_observations
+  const compare = priceComparer(db, c.get('userId'));
+  const observationSql = `SELECT price_minor, quantity, unit, store_name, observed_at FROM price_observations
      WHERE product_key = ? AND (user_id = ? OR (household_id IS NOT NULL AND household_id = ?))`;
   // Primero el precio DE LA TIENDA de la lista, y solo si alli no hay dato, el ultimo de
   // cualquier otra. «El ultimo precio» a secas era un bug con muy buena pinta: ponía la
@@ -1793,12 +1795,28 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
       | {
           price_minor: number;
           quantity: number;
+          unit: string | null;
           store_name: string | null;
           observed_at: string;
           __otherStore?: boolean;
         }
       | undefined;
     if (!found) {
+      const soldAlike = compare(item.name, key).offers.filter(
+        (offer) => offer.soldBy === canonicalPantryUnit(item.unit)
+      );
+      const offer = soldAlike.find(({ store }) => store === listStore) ?? soldAlike[0];
+      if (offer) {
+        priced.push({
+          item,
+          unitMinor: offer.paidMinor,
+          source: 'observed',
+          store: offer.store,
+          observedAt: offer.observedAt,
+          otherStore: Boolean(listStore) && offer.store !== listStore
+        });
+        continue;
+      }
       priced.push({ item, unitMinor: null, source: 'unpriced', store: null, observedAt: null });
       continue;
     }
@@ -1806,7 +1824,12 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
     // precio que nadie anoto. Se redondea una vez, aqui.
     priced.push({
       item,
-      unitMinor: roundMinor(found.price_minor / (found.quantity || 1)),
+      unitMinor: roundMinor(
+        found.price_minor /
+          (convertPantryQuantity(found.quantity, found.unit ?? '', item.unit ?? '') ||
+            found.quantity ||
+            1)
+      ),
       source: 'observed',
       store: found.store_name,
       observedAt: found.observed_at,
@@ -1836,7 +1859,11 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
       name: entry.item.name,
       units: entry.item.quantity ?? 1,
       paidUnits: line?.paidUnits ?? entry.item.quantity ?? 1,
-      ...(offer ? { offer } : {})
+      ...(offer ? { offer } : {}),
+      cheapest: compare(
+        entry.item.name,
+        String(entry.item.product_key || productKeyOf(entry.item.name))
+      ).cheapest
     };
     if (entry.source === 'unpriced')
       return { ...base, source: 'unpriced' as const, lineTotalMinor: null };
@@ -2346,7 +2373,10 @@ shoppingRoutes.get('/prices', async (c) => {
     .prepare(
       `SELECT p.*, COUNT(o.id) AS observations
        FROM price_observations p
-       LEFT JOIN price_observations o ON o.product_key = p.product_key AND o.observed_at >= datetime(p.observed_at, '-180 days')
+       LEFT JOIN price_observations o ON o.product_key = p.product_key
+         AND (o.household_id = p.household_id
+           OR (o.household_id IS NULL AND p.household_id IS NULL AND o.user_id = p.user_id))
+         AND o.observed_at >= datetime(p.observed_at, '-180 days')
        ${where}
        GROUP BY p.id
        ORDER BY p.observed_at DESC, p.rowid DESC
@@ -2382,7 +2412,7 @@ shoppingRoutes.get('/prices/products', async (c) => {
 
   const rows = db
     .prepare(
-      `SELECT p.product_key, p.product_name, p.store_name, p.price_minor, p.quantity, p.observed_at
+      `SELECT p.product_key, p.product_name, p.store_name, p.price_minor, p.quantity, p.unit, p.observed_at
        FROM price_observations p
        WHERE ${conditions.join(' AND ')}
        ORDER BY p.observed_at DESC
@@ -2401,7 +2431,7 @@ shoppingRoutes.get('/prices/products', async (c) => {
     }
   >();
   for (const row of rows) {
-    const unitMinor = roundMinor(Number(row.price_minor) / (Number(row.quantity) || 1));
+    const unitMinor = unitPrice(row.price_minor, row.quantity, row.unit).unit_price_minor;
     const entry = byKey.get(row.product_key) ?? {
       productKey: row.product_key,
       name: row.product_name,
@@ -2418,7 +2448,7 @@ shoppingRoutes.get('/prices/products', async (c) => {
     // Una variante por tienda: la ultima vez que se comprando alli es el dato que interesa
     // («aqui cuesta 0,85»), y las anteriores se quedan en /prices para quien las quiera.
     const storeName = String(row.store_name ?? '').trim();
-    const seen = entry.variants.find((variant) => variant.store === storeName);
+    const seen = entry.variants.find((variant) => variant.store === (storeName || null));
     if (!seen) {
       entry.variants.push({
         store: storeName || null,
@@ -2443,8 +2473,8 @@ shoppingRoutes.post('/prices', async (c) => {
   const id = nanoid();
   db.prepare(
     `INSERT INTO price_observations
-       (id, user_id, household_id, product_key, product_name, store_name, price_minor, quantity, source, observed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)`
+       (id, user_id, household_id, product_key, product_name, store_name, price_minor, quantity, unit, source, observed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)`
   ).run(
     id,
     userId,
@@ -2453,7 +2483,8 @@ shoppingRoutes.post('/prices', async (c) => {
     body.productName,
     body.store ?? null,
     body.priceMinor,
-    body.quantity ?? 1
+    body.quantity ?? 1,
+    body.unit ?? null
   );
 
   return c.json(
@@ -2640,12 +2671,27 @@ function cuerpoDeSugerencia(db: ReturnType<typeof getDatabase>, userId: string) 
        ORDER BY name ASC`
     )
     .all(userId, casa?.hid ?? null) as { name: string; category: string; unit: string | null }[];
+  const compare = priceComparer(db, userId);
   return sugerenciasDeCompra({
     caducidades,
     sinStock,
     compras: comprasDeLaCasa(db, userId),
     precios: preciosDeLaCasa(db, userId),
     plan: necesidadesDelPlan(db, userId, hoy())
+  }).map((fila) => {
+    const { cheapest } = compare(fila.name);
+    if (!cheapest?.store) return fila;
+    const samePackaging = cheapest.soldBy === canonicalPantryUnit(fila.unit);
+    return {
+      ...fila,
+      mejorTienda: cheapest.store,
+      ...(samePackaging
+        ? {
+            precioUnitarioMinor: cheapest.paidMinor,
+            precioEstimadoMinor: Math.round(cheapest.paidMinor * fila.quantity)
+          }
+        : {})
+    };
   });
 }
 

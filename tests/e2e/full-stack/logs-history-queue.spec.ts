@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { registerAndGoto } from '../helpers/auth';
+import { readAccessToken, registerAndGoto } from '../helpers/auth';
 
 type HistoryLog = {
   timestamp: string;
@@ -110,6 +110,7 @@ test.describe('cola de historial del visor de Logs', () => {
     const timeOrigin = await page.evaluate(() => performance.timeOrigin);
     const marker = `${tag}-live-after-scroll-off`;
     const response = await page.request.post('/api/logs', {
+      headers: { authorization: `Bearer ${await readAccessToken(page)}` },
       data: { level: 'warn', message: marker, url: 'e2e' }
     });
     expect(response.ok()).toBeTruthy();

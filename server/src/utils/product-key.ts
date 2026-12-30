@@ -5,10 +5,8 @@
  *
  * Reglas: minúsculas, sin acentos (un «Lechuga» y un «lechuga» son la misma
  * línea de la compra), espacios colapsados, puntuación de sobra fuera y
- * unidades abreviadas reconocidas. Cuando llegue `canonical_products`, esta
- * funcion pasa a ser el `alias` que se escribe en `product_aliases`: el clave
- * normalizada ya esta guardada en las observaciones, asi que no hay migracion
- * de datos, solo una columna nueva.
+ * unidades abreviadas reconocidas. A que producto y formato corresponde cada
+ * clave lo guarda `product_names` (utils/product-catalog.ts).
  */
 const UNIT_ABBREVIATIONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:kilogramos?|kilos?|kgs?)\b/g, 'kg'],

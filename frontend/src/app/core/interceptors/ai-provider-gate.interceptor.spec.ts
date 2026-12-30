@@ -15,6 +15,7 @@ describe('aiFunctionForRequest', () => {
       ['POST', '/api/household/meal-planning/proposal', 'planning'],
       ['POST', '/api/ai/plan-week', 'planning'],
       ['POST', '/api/pantry/expiry/estimate', 'shopping_pantry'],
+      ['POST', '/api/pending-actions/scan-products', 'shopping_pantry'],
       ['POST', '/api/shopping/lists/synthetic-list/photo/analyze', 'shopping_pantry'],
       ['POST', '/api/receipts', 'shopping_pantry'],
       ['POST', '/api/receipts/synthetic-receipt/retry', 'shopping_pantry']

@@ -1,3 +1,4 @@
+import { ProductOffersComponent } from '../../shared/components/product-offers.component';
 import { UnitLabelPipe, pricePerLabel } from '../../shared/pipes/unit-label.pipe';
 import { MEAL_LABEL_KEYS, pantryCategoryLabel } from '../../core/i18n/labels';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
@@ -51,6 +52,7 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
   selector: 'app-pantry-item',
   standalone: true,
   imports: [
+    ProductOffersComponent,
     UnitLabelPipe,
     CommonModule,
     RouterLink,
@@ -254,14 +256,17 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
           />
         } @else {
           <section class="item__precios" data-test="item-precios">
+            <app-product-offers #offers [name]="art.name" />
             @if (preciosCargando()) {
               <p class="item__cargando">{{ 'pantry.item_cargando_precios' | t }}</p>
             } @else if (series().length === 0) {
-              <div class="item__vacio" data-test="item-precios-vacio">
-                <app-icon name="receipt_long" [size]="28" [label]="null" />
-                <p class="item__vacio-titulo">{{ 'pantry.item_precios_vacio' | t }}</p>
-                <p class="item__vacio-texto">{{ 'pantry.item_precios_vacio_texto' | t }}</p>
-              </div>
+              @if (!offers.comparison()?.offers?.length) {
+                <div class="item__vacio" data-test="item-precios-vacio">
+                  <app-icon name="receipt_long" [size]="28" [label]="null" />
+                  <p class="item__vacio-titulo">{{ 'pantry.item_precios_vacio' | t }}</p>
+                  <p class="item__vacio-texto">{{ 'pantry.item_precios_vacio_texto' | t }}</p>
+                </div>
+              }
             } @else {
               <ul class="item__tiendas">
                 @for (serie of series(); track $index) {

@@ -6,6 +6,7 @@ import { ModulesService } from '../../core/services/modules.service';
 import { TasteProfileService } from '../../core/services/taste-profile.service';
 import { AiProviderAvailabilityService } from '../../core/services/ai-provider-availability.service';
 import { HouseholdService } from '../../core/services/household.service';
+import { PendingActionsService } from '../../core/services/pending-actions.service';
 import { of, Subject } from 'rxjs';
 import { MainLayoutComponent } from './main-layout.component';
 
@@ -21,6 +22,8 @@ describe('MainLayoutComponent mobile drawer keyboard behavior', () => {
   let activeHouseholdId: ReturnType<typeof signal<string | null>>;
   let membershipsFailed: ReturnType<typeof signal<boolean>>;
   let household: ReturnType<typeof signal<any | null>>;
+
+  let refreshPendingActions: jasmine.Spy;
 
   beforeEach(async () => {
     mobileViewport = spyOn(window, 'matchMedia').and.returnValue({
@@ -44,6 +47,7 @@ describe('MainLayoutComponent mobile drawer keyboard behavior', () => {
     activeHouseholdId = signal<string | null>(null);
     membershipsFailed = signal(false);
     household = signal<any | null>(null);
+    refreshPendingActions = jasmine.createSpy('refreshCount').and.resolveTo();
     isPathVisible = jasmine
       .createSpy('isPathVisible')
       .and.callFake((path: string) => path !== '/calendar');
@@ -71,6 +75,10 @@ describe('MainLayoutComponent mobile drawer keyboard behavior', () => {
             ensureMemberships: jasmine.createSpy('ensureMemberships').and.returnValue(of([])),
             ensureHousehold: jasmine.createSpy('ensureHousehold')
           }
+        },
+        {
+          provide: PendingActionsService,
+          useValue: { pending: signal(0), refreshCount: refreshPendingActions }
         },
         { provide: ModulesService, useValue: { isPathVisible } }
       ]
@@ -116,6 +124,28 @@ describe('MainLayoutComponent mobile drawer keyboard behavior', () => {
       memberships.set([{ id: 'home-1' }, { id: 'home-2' }]);
       expect(fixture.componentInstance.hasMultipleHouseholds()).toBeTrue();
     });
+  });
+
+  it('offers the logs only to an administrator of the active home', () => {
+    createFixture();
+    const paths = () => fixture.componentInstance.visibleNavItems().map(({ path }) => path);
+    expect(paths()).not.toContain('/logs');
+    memberships.set([
+      { id: 'home-1', role: 'member' },
+      { id: 'home-2', role: 'admin' }
+    ]);
+    activeHouseholdId.set('home-1');
+    expect(paths()).not.toContain('/logs');
+    activeHouseholdId.set('home-2');
+    expect(paths()).toContain('/logs');
+  });
+
+  it('counts the pending actions of each home that becomes active', () => {
+    createFixture();
+    expect(refreshPendingActions).not.toHaveBeenCalled();
+    activeHouseholdId.set('home-1');
+    fixture.detectChanges();
+    expect(refreshPendingActions).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing when the mobile drawer is already closed', () => {

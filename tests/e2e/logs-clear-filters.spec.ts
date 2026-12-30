@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from './fixtures';
-import { registerAndGoto } from './helpers/auth';
+import { readAccessToken, registerAndGoto } from './helpers/auth';
 
 test.describe('filtros y borrado de Logs', () => {
   test('filtra por nivel y solo borra tras confirmar un DELETE exitoso', async ({ page }) => {
@@ -16,6 +16,7 @@ test.describe('filtros y borrado de Logs', () => {
     const tag = `e2e-log-level-${Date.now()}`;
     for (const level of ['error', 'warn', 'info'] as const) {
       const response = await page.request.post('/api/logs', {
+        headers: { authorization: `Bearer ${await readAccessToken(page)}` },
         data: { level, message: `${tag}-${level}`, url: 'e2e' }
       });
       expect(response.ok()).toBeTruthy();

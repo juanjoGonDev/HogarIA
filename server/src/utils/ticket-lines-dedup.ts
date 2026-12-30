@@ -9,6 +9,7 @@ type ReceiptLineIdentity = {
   confidence?: number | null;
   note?: string | null;
   category?: string | null;
+  product?: unknown;
 };
 
 type DuplicateGroup<T> = {
@@ -171,6 +172,7 @@ function mergeRepeatedLine<T extends ReceiptLineIdentity>(left: T, right: T): T 
     priceMinor: knownNumber(left.priceMinor) ?? knownNumber(right.priceMinor),
     confidence: Math.max(knownNumber(left.confidence) ?? 0, knownNumber(right.confidence) ?? 0),
     note: nonEmpty(left.note) ?? nonEmpty(right.note) ?? null,
+    product: preferred.product ?? left.product ?? right.product ?? null,
     offer: left.offer ?? right.offer ?? null
   } as T;
 }

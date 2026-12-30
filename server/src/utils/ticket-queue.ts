@@ -64,6 +64,8 @@ import {
 import { deduplicateTicketLines } from './ticket-lines-dedup.js';
 import { isFuturePurchaseDate, ticketAnswerSchema } from '../schemas/receipts.schema.js';
 import { RECEIPT_RESPONSE_FORMAT } from '../schemas/ai-generated-output.schema.js';
+import { runWithHouseholdLogs } from './log-store.js';
+import { listProductNames } from './product-catalog.js';
 import { ficherosDeTicket, leerTicket } from './ticket-files.js';
 import { aiJobLeaseSeconds } from './ai-timeout.js';
 import { findStore, normalizeStoreAddress, type StoreGeocodeResult } from './store-geocoder.js';
@@ -426,7 +428,7 @@ function despertarWorker(): void {
   estado.despertador = setTimeout(() => {
     if (trabajador !== estado) return;
     estado.despertador = null;
-    paso();
+    runWithHouseholdLogs(null, paso);
   }, 0);
   estado.despertador.unref?.();
 }
@@ -782,7 +784,10 @@ export function ensureWorker(): Trabajador {
   if (trabajador) return trabajador;
   barrerArranque();
   const estado: Trabajador = {
-    temporizador: setInterval(paso, QUEUE_RECONCILIATION_INTERVAL_MS),
+    temporizador: setInterval(
+      () => runWithHouseholdLogs(null, paso),
+      QUEUE_RECONCILIATION_INTERVAL_MS
+    ),
     despertador: null,
     corriendo: new Set(),
     señales: new Map()
@@ -1294,6 +1299,14 @@ function reclamarTrabajo(db: SqlDb, jobId: string, leaseSeconds: number): number
 }
 
 function lanzar(db: SqlDb, jobId: string, userId: string, claimGeneration: number): void {
+  const job = db.prepare('SELECT household_id FROM ai_jobs WHERE id = ?').get(jobId) as
+    { household_id: string | null } | undefined;
+  runWithHouseholdLogs(job?.household_id ?? null, () =>
+    lanzarEnSuHogar(db, jobId, userId, claimGeneration)
+  );
+}
+
+function lanzarEnSuHogar(db: SqlDb, jobId: string, userId: string, claimGeneration: number): void {
   const estado = ensureWorker();
   estado.corriendo.add(jobId);
   const señal = new AbortController();
@@ -1816,8 +1829,8 @@ function insertarLinea(
     `INSERT INTO receipt_items
        (id, receipt_id, name, quantity, unit, category, price_minor, offer_buy, offer_take,
         discount_kind, discount_value_minor, discount_percent_bps, discount_units,
-        note, confidence, position)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        note, confidence, position, product_proposal)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     nanoid(),
     receiptId,
@@ -1836,7 +1849,8 @@ function insertarLinea(
     descuento?.units ?? null,
     linea.note ? String(linea.note) : null,
     Number.isFinite(Number(linea.confidence)) ? Number(linea.confidence) : null,
-    posicion
+    posicion,
+    linea.product ? JSON.stringify(linea.product) : null
   );
 }
 
@@ -1987,7 +2001,12 @@ export function inventarioDeLaCasa(
       .all(householdId, userId) as { name: string; category: string; unit: string }[]
   ).map((fila) => ({ categoria: fila.category, nombre: fila.name, unidad: fila.unit }));
 
-  return { tiendas, categorias, productos };
+  return {
+    tiendas,
+    categorias,
+    productos,
+    productosGenericos: listProductNames(db, userId, householdId)
+  };
 }
 
 /** Registrar una tienda que no existe: la deteccion de un ticket la deja escrita. */

@@ -1,12 +1,16 @@
+import { BadgeComponent } from '../../shared/components/ui/badge/badge.component';
+import { PendingActionsService } from '../../core/services/pending-actions.service';
 import {
   Component,
   computed,
+  effect,
   HostListener,
   OnDestroy,
   OnInit,
   NgZone,
   inject,
-  signal
+  signal,
+  untracked
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -53,6 +57,7 @@ interface AppBar {
   selector: 'app-main-layout',
   standalone: true,
   imports: [
+    BadgeComponent,
     CommonModule,
     RouterOutlet,
     RouterLink,
@@ -160,6 +165,14 @@ interface AppBar {
           >
             <app-icon class="sidebar__icon" [name]="item.icon" [size]="20" [label]="null" />
             <span class="sidebar__label">{{ item.labelKey | t }}</span>
+            @if (item.path === '/pending-actions' && pendingActions.pending() > 0) {
+              <app-badge
+                variant="primary"
+                size="sm"
+                [attr.aria-label]="'nav.pending_actions_n' | t: { n: pendingActions.pending() }"
+                >{{ pendingActions.pending() }}</app-badge
+              >
+            }
           </a>
         </nav>
 
@@ -650,6 +663,7 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
     { path: '/calendar', labelKey: 'nav.calendar', icon: 'calendar_today' },
     { path: '/shopping', labelKey: 'nav.shopping', icon: 'shopping_cart' },
     { path: '/receipts', labelKey: 'nav.receipts', icon: 'receipt_long' },
+    { path: '/pending-actions', labelKey: 'nav.pending_actions', icon: 'done_all' },
     { path: '/household', labelKey: 'nav.household', icon: 'group' },
     { path: '/preferences', labelKey: 'nav.preferences', icon: 'person' },
     { path: '/logs', labelKey: 'nav.logs', icon: 'description' }
@@ -657,6 +671,20 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
 
   /** La foto de la persona, si la tiene; si no, `app-avatar` saca la inicial del nombre. */
   readonly userAvatar = computed(() => this.authService.currentUser()?.avatar || undefined);
+
+  readonly pendingActions = inject(PendingActionsService);
+  private readonly countPendingActions = effect(() => {
+    if (this.householdService.activeHouseholdId()) {
+      untracked(() => void this.pendingActions.refreshCount());
+    }
+  });
+
+  readonly isHouseholdAdmin = computed(
+    () =>
+      this.householdService
+        .memberships()
+        .find(({ id }) => id === this.householdService.activeHouseholdId())?.role === 'admin'
+  );
 
   /** La cola está asociada al hogar y no debe consultar datos antes de pertenecer a uno. */
   readonly hasActiveHousehold = computed(() => Boolean(this.householdService.activeHouseholdId()));
@@ -683,7 +711,10 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
    * Configuracion se repinta sola, sin recargar la pagina.
    */
   readonly visibleNavItems = computed(() =>
-    this.navItems.filter((item) => this.modules.isPathVisible(item.path))
+    this.navItems.filter(
+      (item) =>
+        this.modules.isPathVisible(item.path) && (item.path !== '/logs' || this.isHouseholdAdmin())
+    )
   );
   toggleSidebar(event: MouseEvent): void {
     const opening = !this.isSidebarOpen();

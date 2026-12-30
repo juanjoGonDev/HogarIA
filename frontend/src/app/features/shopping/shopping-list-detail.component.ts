@@ -1,3 +1,5 @@
+import { ComparablePricePipe } from '../../shared/pipes/product-size.pipe';
+import type { ProductOffer } from '../../shared/models/product-catalog.model';
 import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -124,6 +126,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
   selector: 'app-shopping-list-detail',
   standalone: true,
   imports: [
+    ComparablePricePipe,
     UnitLabelPipe,
     TranslatePipe,
 
@@ -467,7 +470,19 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
                           [label]="null"
                         />
                       </button>
-                      <span class="detail__name">{{ item.name | catalog }}</span>
+                      <span class="detail__name"
+                        >{{ item.name | catalog }}
+                        @if (cheapestOf(item); as offer) {
+                          <span class="detail__cheapest" data-test="line-cheapest">{{
+                            'product_catalog.mas_barato_en'
+                              | t
+                                : {
+                                    store: offer.store,
+                                    price: offer.comparable | unitprice
+                                  }
+                          }}</span>
+                        }
+                      </span>
                       @if (qtyOf(item)) {
                         <span class="detail__qty">{{ qtyOf(item) }}</span>
                       }
@@ -2307,6 +2322,11 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         color: var(--text-primary);
         overflow-wrap: anywhere;
       }
+      .detail__cheapest {
+        display: block;
+        font-size: var(--text-xs);
+        color: var(--color-success-700);
+      }
       .detail__row--checked .detail__name {
         color: var(--text-tertiary);
         text-decoration: line-through;
@@ -3879,6 +3899,15 @@ export class ShoppingListDetailComponent implements OnDestroy {
 
   async unlinkProduct(item: ShoppingListItem): Promise<void> {
     await this.shopping.updateItemSync(item.list_id, item, { productKey: null });
+  }
+
+  private readonly cheapestById = computed(
+    () => new Map(this.estimate()?.lines.map((line) => [line.itemId, line.cheapest]))
+  );
+
+  cheapestOf(item: ShoppingListItem): ProductOffer | null {
+    const offer = item.checked ? null : this.cheapestById().get(item.id);
+    return offer?.store ? offer : null;
   }
 
   sourceLabel(source: 'manual' | 'observed' | 'unpriced'): string {

@@ -3,6 +3,8 @@
  * so they appear in the terminal output.
  */
 
+import { STORAGE_KEYS } from '../services/storage.service';
+
 const API_URL = '/api/logs';
 
 interface LogEntry {
@@ -16,27 +18,38 @@ interface LogEntry {
 
 function sendToServer(entry: LogEntry): void {
   try {
-    const blob = new Blob([JSON.stringify(entry)], { type: 'application/json' });
-    navigator.sendBeacon(API_URL, blob);
+    // The session tells the server which household the line belongs to; a beacon cannot carry it.
+    const token = localStorage.getItem(STORAGE_KEYS.authToken);
+    void fetch(API_URL, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify(entry)
+    }).catch(() => undefined);
   } catch {
     // Silently fail - don't create infinite loops
   }
 }
 
 function formatArgs(args: unknown[]): string {
-  return args.map(arg => {
-    if (arg instanceof Error) {
-      return arg.message + (arg.stack ? '\n' + arg.stack : '');
-    }
-    if (typeof arg === 'object') {
-      try {
-        return JSON.stringify(arg, null, 2);
-      } catch {
-        return String(arg);
+  return args
+    .map((arg) => {
+      if (arg instanceof Error) {
+        return arg.message + (arg.stack ? '\n' + arg.stack : '');
       }
-    }
-    return String(arg);
-  }).join(' ');
+      if (typeof arg === 'object') {
+        try {
+          return JSON.stringify(arg, null, 2);
+        } catch {
+          return String(arg);
+        }
+      }
+      return String(arg);
+    })
+    .join(' ');
 }
 
 export function installConsoleForwarder(): void {
@@ -52,7 +65,7 @@ export function installConsoleForwarder(): void {
     const entry: LogEntry = {
       level: 'error',
       message,
-      stack: args.find(a => a instanceof Error)?.stack,
+      stack: args.find((a) => a instanceof Error)?.stack,
       url: window.location.href,
       timestamp: new Date().toISOString(),
       userAgent: navigator.userAgent

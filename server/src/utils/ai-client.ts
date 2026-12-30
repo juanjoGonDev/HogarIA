@@ -45,6 +45,7 @@ export type AiJobKind =
   | 'weekly_plan'
   | 'shopping_photo'
   | 'expiry_estimate'
+  | 'product_scan'
   | 'household_plan'
   | 'assistant'
   | 'product_image_search'

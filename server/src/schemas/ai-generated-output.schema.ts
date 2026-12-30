@@ -1,3 +1,4 @@
+import { productScanAnswerSchema } from './product-catalog.schema.js';
 import { z } from 'zod';
 import { mealReplacementResponseSchema } from './ai.schema.js';
 import { generatedRecipeCandidateSchema } from './generated-recipe.schema.js';
@@ -80,6 +81,10 @@ export const SHOPPING_PHOTO_RESPONSE_FORMAT = createAiResponseFormat(
 export const EXPIRY_ESTIMATE_RESPONSE_FORMAT = createAiResponseFormat(
   'expiry_estimate',
   shelfAnswerSchema
+);
+export const PRODUCT_SCAN_RESPONSE_FORMAT = createAiResponseFormat(
+  'product_scan',
+  productScanAnswerSchema
 );
 
 export function createRecommendationsResponseFormat(count: number) {

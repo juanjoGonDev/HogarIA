@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { formDefault, formField, formPartial } from './form.js';
+import { aiProductSchema } from './product-catalog.schema.js';
 
 /**
  * Los esquemas de la lectura de tickets por IA (HOGARIA-SPEC ## 12aj).
@@ -109,7 +110,8 @@ export const ticketAnswerSchema = z.object({
           offer: offerTicket,
           discount: formField(receiptDiscount),
           confidence: formDefault(z.coerce.number().min(0).max(1), 0.5),
-          note: formField(z.string().trim())
+          note: formField(z.string().trim()),
+          product: formField(aiProductSchema)
         })
         .refine((line) => line.name.trim().length > 1, { message: 'NombreVacio' })
         .superRefine(validateLinePromotion)

@@ -8,6 +8,7 @@ export type AiQueueJobKind =
   | 'weekly_plan'
   | 'shopping_photo'
   | 'expiry_estimate'
+  | 'product_scan'
   | 'connection_test';
 
 export type AiJobDiagnosticTraceStage =

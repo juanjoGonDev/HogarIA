@@ -1094,7 +1094,8 @@ test.describe('metadatos e historial con zona horaria extrema', () => {
         expect(inventory).toEqual({
           tiendas: expect.any(Array),
           categorias: expect.any(Array),
-          productos: expect.any(Array)
+          productos: expect.any(Array),
+          productosGenericos: []
         });
 
         const history = page.locator('[data-test="receipt-history"]');

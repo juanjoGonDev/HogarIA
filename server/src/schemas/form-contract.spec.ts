@@ -107,6 +107,7 @@ import {
   updateReceiptItemSchema,
   updateReceiptSchema
 } from './receipts.schema.js';
+import { productLinkSchema, productNameSchema } from './product-catalog.schema.js';
 import {
   aiFunctionProviderAssignmentSchema,
   applyWeeklyPlanSchema,
@@ -1039,7 +1040,14 @@ const ROWS: Row[] = [
     note: 'Una linea escrita a mano durante la revision solo exige el nombre: el resto (categoria, precio, oferta) se puede dejar para despues o para la IA.'
   },
   { name: 'updateReceiptItemSchema', schema: updateReceiptItemSchema },
-  { name: 'updateReceiptSchema', schema: updateReceiptSchema }
+  { name: 'updateReceiptSchema', schema: updateReceiptSchema },
+  {
+    name: 'productLinkSchema',
+    schema: productLinkSchema,
+    required: { name: 'AGUA MIN', product: 'Agua mineral' },
+    note: 'Marca y tamaño pueden no estar impresos; el tamaño va con su unidad o no va.'
+  },
+  { name: 'productNameSchema', schema: productNameSchema, required: { name: 'AGUA MIN' } }
 ];
 
 /** Los demas: se listan con el motivo, y la regla del final no deja esconder un formulario aqui. */
@@ -1053,6 +1061,9 @@ const EXEMPT: Record<string, string> = {
     'cambio de la fecha de un precio: su unico campo es obligatorio, vacio no significa nada',
   createPriceSchema:
     'alta de precios desde el cierre de lista: los cuatro campos son obligatorios por contrato de negocio',
+  productScanAnswerSchema: 'respuesta del modelo al clasificar nombres, no es un formulario',
+  pendingActionsQuerySchema: 'filtro y pagina de la bandeja, sin cuerpo de formulario',
+  resolvePendingActionsSchema: 'seleccion y decision obligatorias, sin campos que dejar vacios',
   shelfAnswerSchema:
     'la respuesta del modelo al pedirle vidas utiles (## 12ak): la escribe la IA, no un formulario de la interfaz',
   mealReplacementCandidateSchema:

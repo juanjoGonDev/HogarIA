@@ -3,6 +3,8 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/app.config.js';
 import { getDatabase } from '../config/database.js';
 import type { AppEnv } from '../types/hono-env.js';
+import { readActiveHouseholdId } from '../utils/household-context.js';
+import { claimRequestLogs } from '../utils/log-store.js';
 import { resolveAiOutputLanguage } from '../utils/ai-output-language.js';
 
 /**
@@ -99,6 +101,7 @@ async function authenticate(
       )
       .get(payload.sub) as
       { household_id: string | null; membership_active: number | null } | undefined;
+    claimRequestLogs(selection?.membership_active === 1 ? selection.household_id : null);
     const activeMemberships = db
       .prepare(
         'SELECT COUNT(*) AS count FROM household_members WHERE user_id = ? AND is_active = 1'
@@ -181,6 +184,7 @@ export async function optionalAuthMiddleware(c: Context, next: Next) {
       if (payload.type !== 'refresh') {
         c.set('userId', payload.sub);
         c.set('userEmail', payload.email);
+        claimRequestLogs(readActiveHouseholdId(getDatabase(), payload.sub));
       }
     } catch {
       // Token invalid, but continue without auth

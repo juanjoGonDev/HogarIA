@@ -14,6 +14,8 @@ import { storeTicket, detectarKindTicket } from '../utils/uploads.js';
 import { ficherosDeTicket, type TicketFile } from '../utils/ticket-files.js';
 import { ensureDefaultCategories as ensurePantryCategories } from '../utils/pantry-categories.js';
 import { productKeyOf } from '../utils/product-key.js';
+import { isProductNameLinked } from '../utils/product-catalog.js';
+import { proposeAction } from '../utils/pending-actions.js';
 import { activeHouseholdId } from '../utils/household-context.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
 import {
@@ -953,6 +955,7 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
         })
       : null;
     db.prepare('UPDATE receipts SET store_id = ? WHERE id = ?').run(storeId, recibo.id);
+    const yaClasificado = isProductNameLinked(db, userId);
     const apuntaPrecio = db.prepare(
       `INSERT INTO price_observations
          (id, user_id, household_id, receipt_id, product_key, product_name, store_id, store_name,
@@ -991,6 +994,14 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
       );
       if (entrada.outcome === 'merged') pantryMerged += 1;
       else pantryMoved += 1;
+      const propuesta = JSON.parse(linea.product_proposal ?? 'null');
+      if (propuesta && !yaClasificado(linea.name, tienda)) {
+        proposeAction(db, userId, {
+          kind: 'product_link',
+          payload: { ...propuesta, name: linea.name, store: tienda },
+          source: 'receipt'
+        });
+      }
       productosParaBuscarImagen.add(entrada.id);
     }
 

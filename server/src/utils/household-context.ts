@@ -71,6 +71,19 @@ export function needsActiveHouseholdSelection(db: Database, userId: string): boo
   return !activeHouseholdId(db, userId) && hasActiveHouseholdMemberships(db, userId);
 }
 
+/** The active household of a user who administers it, or null. */
+export function administeredHouseholdId(db: Database, userId: string): string | null {
+  const householdId = readActiveHouseholdId(db, userId);
+  if (!householdId) return null;
+  const member = db
+    .prepare(
+      `SELECT role FROM household_members
+        WHERE household_id = ? AND user_id = ? AND is_active = 1`
+    )
+    .get(householdId, userId) as { role: string } | undefined;
+  return member?.role === 'admin' ? householdId : null;
+}
+
 /** Only members with the existing household `settings` permission can manage AI providers. */
 export function canManageHouseholdAiSettings(db: Database, userId: string): boolean {
   const householdId = activeHouseholdId(db, userId);

@@ -24,6 +24,7 @@ const JOB_FUNCTION: Readonly<Record<string, AiFunctionKey>> = {
   receipt: 'shopping_pantry',
   shopping_photo: 'shopping_pantry',
   expiry_estimate: 'shopping_pantry',
+  product_scan: 'shopping_pantry',
   product_image_search: 'shopping_pantry'
 };
 

@@ -1,3 +1,4 @@
+import { PendingActionsService } from '../../core/services/pending-actions.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { signal } from '@angular/core';
@@ -131,6 +132,7 @@ describe('ReceiptDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ReceiptDetailComponent],
       providers: [
+        { provide: PendingActionsService, useValue: { refreshCount: async () => undefined } },
         { provide: ReceiptsService, useValue: service },
         { provide: PantryService, useValue: pantry },
         { provide: ToastService, useValue: toast },

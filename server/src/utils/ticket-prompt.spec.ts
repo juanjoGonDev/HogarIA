@@ -52,6 +52,15 @@ describe('buildTicketPrompt (## 12aj)', () => {
     expect(system).toContain('No uses `other`');
   });
 
+  it('cabe en el tope de instrucciones del proveedor y pide producto y formato', () => {
+    for (const language of ['es', 'en'] as const) {
+      const { system, user } = buildTicketPrompt({ esPdf: false, language });
+      expect(system.length).toBeLessThanOrEqual(4000);
+      expect(user).toContain('`packCount`');
+    }
+    expect(TICKET_SHAPE).toContain('"product"');
+  });
+
   it('la forma prometida tiene todo lo que el esquema va a validar', () => {
     expect(TICKET_SHAPE).toContain('"store"');
     expect(TICKET_SHAPE).toContain('"storeAddress"');

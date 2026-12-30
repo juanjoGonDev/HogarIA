@@ -8,6 +8,7 @@ import { aiConfigEs, aiConfigEn } from './dict/ai_config';
 import { avatarEditorEs, avatarEditorEn } from './dict/avatar_editor';
 import { accountEs, accountEn } from './dict/account';
 import { authEs, authEn } from './dict/auth';
+import { productCatalogEs, productCatalogEn } from './dict/product_catalog';
 import { caducidadesEs, caducidadesEn } from './dict/caducidades';
 import { shoppingSuggestedEs, shoppingSuggestedEn } from './dict/shopping_suggested';
 import { calendarEs, calendarEn } from './dict/calendar';
@@ -47,6 +48,7 @@ describe('diccionario simetrico', () => {
     ...avatarEditorEs,
     ...accountEs,
     ...authEs,
+    ...productCatalogEs,
     ...caducidadesEs,
     ...shoppingSuggestedEs,
     ...calendarEs,
@@ -73,6 +75,7 @@ describe('diccionario simetrico', () => {
     ...avatarEditorEn,
     ...accountEn,
     ...authEn,
+    ...productCatalogEn,
     ...caducidadesEn,
     ...shoppingSuggestedEn,
     ...calendarEn,
