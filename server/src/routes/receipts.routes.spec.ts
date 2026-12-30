@@ -1437,7 +1437,8 @@ describe('la revision y el confirm', () => {
       `member-${Math.random().toString(36).slice(2)}@test.local`,
       householdId
     );
-
+    const other = await ticketEnRevision();
+    await call('POST', `/${other}/confirm`);
     await call('POST', `/${id}/confirm`);
 
     const updated = await call(
@@ -1448,6 +1449,19 @@ describe('la revision y el confirm', () => {
     );
 
     expect(observedDates(id)).toEqual(['2024-02-29', '2024-02-29']);
+    expect(
+      db
+        .prepare(
+          `SELECT DISTINCT p.store_name, p.store_id = r.store_id AS linked
+           FROM price_observations p JOIN receipts r ON r.id = p.receipt_id WHERE r.id = ?`
+        )
+        .all(id)
+    ).toEqual([{ store_name: 'Tienda del hogar', linked: 1 }]);
+    expect(
+      db
+        .prepare('SELECT DISTINCT store_name FROM price_observations WHERE receipt_id = ?')
+        .all(other)
+    ).toEqual([{ store_name: 'Mercadona' }]);
 
     expect(updated.status).toBe(200);
     expect(updated.payload.data).toMatchObject({
@@ -1456,6 +1470,58 @@ describe('la revision y el confirm', () => {
     });
     const sharedHistory = await call('GET', '?scope=history', undefined, member.token);
     expect(sharedHistory.payload.data.map((receipt: any) => receipt.id)).toContain(id);
+  });
+
+  it('un ticket sin hogar entra en la casa activa al confirmarlo, con sus categorias y su stock', async () => {
+    const id = await ticketEnRevision();
+    const householdId = 'house-adopts-receipt';
+    db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
+      householdId,
+      'Casa sintética',
+      'invite-adopts-receipt'
+    );
+    db.prepare(
+      `INSERT INTO household_members (id, household_id, user_id, role, permissions)
+       VALUES ('adopts-receipt-member', ?, ?, 'admin', '{}')`
+    ).run(householdId, alice.id);
+    db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(householdId, alice.id);
+    db.prepare(
+      `INSERT INTO pantry_categories (id, user_id, household_id, key, name, color, position)
+       VALUES ('house-pets', ?, ?, 'mascotas', 'Mascotas', '#123456', 50)`
+    ).run(alice.id, householdId);
+    db.prepare(
+      `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit)
+       VALUES ('house-milk', ?, ?, 'Leche entera', 'dairy', 10, 'ud')`
+    ).run(alice.id, householdId);
+    await call('POST', `/${id}/items`, { name: 'Pienso', category: 'mascotas', priceMinor: 450 });
+
+    expect((await call('POST', `/${id}/confirm`)).status).toBe(200);
+
+    expect(
+      db
+        .prepare('SELECT name, category, quantity, household_id FROM ingredients ORDER BY name')
+        .all()
+    ).toEqual([
+      { name: 'Leche entera', category: 'dairy', quantity: 12, household_id: householdId },
+      { name: 'Pan de pueblo', category: 'other', quantity: 1, household_id: householdId },
+      { name: 'Pienso', category: 'mascotas', quantity: 1, household_id: householdId }
+    ]);
+    for (const table of ['receipts', 'price_observations', 'ai_jobs']) {
+      expect(db.prepare(`SELECT DISTINCT household_id FROM ${table}`).all(), table).toEqual([
+        { household_id: householdId }
+      ]);
+    }
+  });
+
+  it('sin casa activa el ticket confirmado sigue siendo personal', async () => {
+    const id = await ticketEnRevision();
+    expect((await call('POST', `/${id}/confirm`)).status).toBe(200);
+    expect(db.prepare('SELECT DISTINCT household_id FROM ingredients').all()).toEqual([
+      { household_id: null }
+    ]);
+    expect(db.prepare('SELECT household_id FROM receipts WHERE id = ?').get(id)).toEqual({
+      household_id: null
+    });
   });
 
   it('confirmar de nuevo con stock existente SUMA unidades en vez de duplicar la ficha', async () => {

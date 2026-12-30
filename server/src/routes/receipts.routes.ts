@@ -637,8 +637,8 @@ receiptsRoutes.patch('/:id', async (c) => {
     if (recibo.status === 'confirmed' && storeChanged) {
       db.prepare(
         `UPDATE price_observations SET store_id = ?, store_name = ?
-         WHERE receipt_id = ? AND user_id = ? AND household_id IS ? AND source = 'receipt'`
-      ).run(storeId, store, recibo.id, userId, householdId);
+         WHERE receipt_id = ? AND source = 'receipt'`
+      ).run(storeId, store, recibo.id);
     }
     if (recibo.status === 'confirmed' && input.purchaseDate !== undefined) {
       syncReceiptPriceDates(db, String(recibo.id));
@@ -898,7 +898,8 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
   }
 
   const tienda = String(recibo.store ?? '').trim() || null;
-  const householdId = typeof recibo.household_id === 'string' ? recibo.household_id : null;
+  const householdId =
+    typeof recibo.household_id === 'string' ? recibo.household_id : activeHouseholdId(db, userId);
   let storeId: string | null = null;
   let precios = 0;
   let pantryMoved = 0;
@@ -907,6 +908,13 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
   const productosParaBuscarImagen = new Set<string>();
 
   db.transaction(() => {
+    if (householdId !== recibo.household_id) {
+      db.prepare('UPDATE receipts SET household_id = ? WHERE id = ?').run(householdId, recibo.id);
+      db.prepare('UPDATE ai_jobs SET household_id = ? WHERE receipt_id = ?').run(
+        householdId,
+        recibo.id
+      );
+    }
     ensurePantryCategories(db, userId, householdId);
     storeId = tienda
       ? registrarTienda(db, userId, tienda, householdId, {

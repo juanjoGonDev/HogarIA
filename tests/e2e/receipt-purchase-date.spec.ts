@@ -165,3 +165,44 @@ test('a receipt without a date warns before confirming and can be dated later', 
     '2026-01-05'
   ]);
 });
+
+test('another household member can correct the store of confirmed prices', async ({
+  page,
+  browser
+}, testInfo) => {
+  await registerAndGoto(page, '/receipts', 'receipt-store-owner');
+  const user = await api(page, 'GET', '/api/auth/profile');
+  const id = seedReceipt(user.id, '2026-01-05');
+  await api(page, 'POST', `/api/receipts/${id}/confirm`);
+  const household = await api(page, 'GET', '/api/household');
+
+  const context = await browser.newContext({
+    locale: 'es-ES',
+    viewport: page.viewportSize(),
+    isMobile: testInfo.project.use.isMobile,
+    hasTouch: testInfo.project.use.hasTouch
+  });
+  try {
+    const member = await context.newPage();
+    await registerAndGoto(member, '/household', 'receipt-store-member');
+    await api(member, 'POST', '/api/household/join', { inviteCode: household.inviteCode });
+    await member.goto(`/receipts/${id}`);
+    const store = member.getByLabel('Tienda', { exact: true });
+    await expect(store).toHaveValue('Mercado QA');
+    await store.fill('Tienda corregida QA');
+    await member.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+    await expect(
+      member.getByRole('button', { name: 'Guardar cambios', exact: true })
+    ).toBeDisabled();
+  } finally {
+    await context.close();
+  }
+
+  await page.goto(`/pantry/inventario/${await productId(page, 'Leche QA')}?tab=precios`);
+  const row = page.locator('[data-test^="item-precio-"]');
+  await expect(row).toContainText('Tienda corregida QA');
+  await expect(row).not.toContainText('Mercado QA');
+  await row.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'store-corrected');
+  await expectNoOverflow(page);
+});
