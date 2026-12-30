@@ -965,11 +965,13 @@ export class ShoppingService {
     );
   }
 
-  deletePrice(id: string): Promise<unknown> {
+  async deletePrice(id: string): Promise<unknown> {
     this.prices.update((prices) => prices.filter((price) => price.id !== id));
-    return this.request<unknown>(() =>
+    const deleted = await this.request<unknown>(() =>
       this.http.delete(`${this.apiUrl}/prices/${id}`).pipe(tap(() => this.loadPrices()))
     );
+    if (deleted === null) this.loadPrices();
+    return deleted;
   }
 
   // ---------------------------------------------------------------- infra
@@ -1048,7 +1050,8 @@ export class ShoppingService {
         try {
           await firstValue(entry.send());
           discardEntry();
-        } catch (error) {
+        } catch (caught) {
+          const error = originalHttpError(caught);
           // Si la selección cambió mientras el envío estaba en vuelo, su resultado no prueba
           // que la escritura se aceptara en el hogar de origen. Se conserva para reintentar allí.
           if (this.household.contextRevision() !== attemptRevision) continue;
@@ -1076,6 +1079,9 @@ export class ShoppingService {
             break;
           }
           discardEntry();
+          // Lo pintado ya no es verdad: el server no lo ha aceptado.
+          const listId = this.list()?.id;
+          if (listId) this.loadList(listId);
         }
       }
     } finally {
@@ -1090,7 +1096,7 @@ export class ShoppingService {
       return await firstValue(this.track(factory()));
     } catch (error) {
       const failure = reportFailure ? originalHttpError(error) : error;
-      if (isConflict(failure)) {
+      if (isConflict(originalHttpError(error))) {
         const listId = this.list()?.id;
         this.toast.warning(
           this.i18n.t('ui.la_lista_cambio_en'),

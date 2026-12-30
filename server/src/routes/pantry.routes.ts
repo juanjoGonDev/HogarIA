@@ -258,12 +258,10 @@ pantryRoutes.get('/ingredients/:id', async (c) => {
   const id = c.req.param('id');
   const db = getDatabase();
   const scope = getUserScope(userId);
-  const ownerClause = 'user_id = ? AND (household_id = ? OR household_id IS NULL)';
-  const ownerParams = [userId, scope.householdId];
 
   const ingredient = db
-    .prepare(`SELECT * FROM ingredients WHERE id = ? AND ${ownerClause}`)
-    .get(id, ...ownerParams);
+    .prepare(`SELECT * FROM ingredients WHERE id = ? AND ${scope.userClause}`)
+    .get(id, ...scope.userParams);
 
   if (!ingredient) {
     return c.json(
@@ -371,13 +369,11 @@ pantryRoutes.patch('/ingredients/:id', async (c) => {
 
   const db = getDatabase();
   const scope = getUserScope(userId);
-  const ownerClause = 'user_id = ? AND (household_id = ? OR household_id IS NULL)';
-  const ownerParams = [userId, scope.householdId];
 
   // Check if ingredient exists and belongs to user
   const existing = db
-    .prepare(`SELECT id FROM ingredients WHERE id = ? AND ${ownerClause}`)
-    .get(id, ...ownerParams);
+    .prepare(`SELECT id FROM ingredients WHERE id = ? AND ${scope.userClause}`)
+    .get(id, ...scope.userParams);
 
   if (!existing) {
     return c.json(
@@ -446,16 +442,16 @@ pantryRoutes.patch('/ingredients/:id', async (c) => {
 
   if (updates.length > 0) {
     updates.push('updated_at = CURRENT_TIMESTAMP');
-    values.push(id, ...ownerParams);
+    values.push(id, ...scope.userParams);
 
-    db.prepare(`UPDATE ingredients SET ${updates.join(', ')} WHERE id = ? AND ${ownerClause}`).run(
-      ...values
-    );
+    db.prepare(
+      `UPDATE ingredients SET ${updates.join(', ')} WHERE id = ? AND ${scope.userClause}`
+    ).run(...values);
   }
 
   const ingredient = db
-    .prepare(`SELECT * FROM ingredients WHERE id = ? AND ${ownerClause}`)
-    .get(id, ...ownerParams);
+    .prepare(`SELECT * FROM ingredients WHERE id = ? AND ${scope.userClause}`)
+    .get(id, ...scope.userParams);
 
   return c.json({
     success: true,
@@ -670,11 +666,8 @@ pantryRoutes.delete('/ingredients/:id', async (c) => {
   const scope = getUserScope(userId);
 
   const result = db
-    .prepare(
-      `DELETE FROM ingredients WHERE id = ? AND user_id = ?
-       AND (household_id = ? OR household_id IS NULL)`
-    )
-    .run(id, userId, scope.householdId);
+    .prepare(`DELETE FROM ingredients WHERE id = ? AND ${scope.userClause}`)
+    .run(id, ...scope.userParams);
 
   if (result.changes === 0) {
     return c.json(

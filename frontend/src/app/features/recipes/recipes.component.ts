@@ -2089,7 +2089,8 @@ export class RecipesComponent implements OnInit {
         tags: recipe.tags ?? []
       })
       .subscribe({
-        next: () => {
+        next: (saved) => {
+          if (!saved) return; // el interceptor ya ha contado el fallo; la receta sigue aqui
           this.toastService.success(
             this.i18n.t('recipes.guardada'),
             this.i18n.t('recipes.la_receta_se_ha')

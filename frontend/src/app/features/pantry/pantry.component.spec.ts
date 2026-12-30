@@ -629,16 +629,16 @@ describe('PantryComponent', () => {
     expect(toastService.success).toHaveBeenCalledOnceWith('pantry.lote_vaciados');
   });
 
-  it('deletes valid selected rows despite a failed delete and reports one batch result', async () => {
+  it('deletes valid selected rows and only counts the ones that were deleted', async () => {
     const component = createComponent();
     component.inventarioSeleccion.set([
       ingredient('Tomate', 2, 'vegetables'),
+      ingredient('Apio', 2, 'vegetables'),
       { ...ingredient('Missing ID', 1, 'vegetables'), id: '' }
     ]);
     confirmService.confirm.and.resolveTo(true);
-    pantryService.deleteIngredient.and.callFake((id) =>
-      id === 'tomate' ? throwError(() => new Error('synthetic failure')) : of(true)
-    );
+    pantryService.deleteIngredient.and.callFake((id) => of(id !== 'tomate'));
+    const translate = spyOn(TestBed.inject(I18nService), 't').and.callThrough();
 
     await batchActions(component).loteBorrar();
 
@@ -647,9 +647,21 @@ describe('PantryComponent', () => {
       message: 'pantry.lote_pregunta_borrar',
       confirmText: 'pantry.lote_borrar'
     });
-    expect(pantryService.deleteIngredient).toHaveBeenCalledOnceWith('tomate');
+    expect(pantryService.deleteIngredient.calls.allArgs()).toEqual([['tomate'], ['apio']]);
+    expect(translate).toHaveBeenCalledWith('pantry.lote_borrados', { n: 1 });
     expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
     expect(toastService.success).toHaveBeenCalledOnceWith('pantry.lote_borrados');
+  });
+
+  it('never announces a deletion the server rejected', async () => {
+    const component = createComponent();
+    const tomato = ingredient('Tomate', 2, 'vegetables');
+    confirmService.confirm.and.resolveTo(true);
+    pantryService.deleteIngredient.and.returnValue(of(false));
+    await component.deleteIngredient(tomato);
+    component.inventarioSeleccion.set([tomato]);
+    await batchActions(component).loteBorrar();
+    expect(toastService.success).not.toHaveBeenCalled();
   });
 
   it('does not confirm an empty delete batch or write after its confirmation is cancelled', async () => {

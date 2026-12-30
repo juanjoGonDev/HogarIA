@@ -1071,6 +1071,13 @@ describe('RecipesComponent', () => {
     expect(toast.success).toHaveBeenCalledWith('recipes.guardada', 'recipes.la_receta_se_ha');
     expect(component.isAiModalOpen()).toBeFalse();
 
+    toast.success.calls.reset();
+    component.isAiModalOpen.set(true);
+    recipes.createRecipe.and.returnValue(of(null));
+    component.saveGeneratedRecipe(multi, 'basic');
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(component.isAiModalOpen()).toBeTrue();
+
     recipes.createRecipe.and.returnValue(throwError(() => new Error('synthetic')));
     component.saveGeneratedRecipe(multi, 'basic');
     expect(toast.error).toHaveBeenCalledWith('ui.error', 'recipes.no_se_pudo_guardar');

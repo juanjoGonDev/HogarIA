@@ -300,7 +300,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       const now = Date.now();
       const last = recentlyShown.get(error.status) ?? 0;
       const throttleMs = error.status === 429 || error.status === 401 ? 30_000 : 4_000;
-      const silent = req.context?.get(SILENT_TOAST) === true;
+      // El conflicto de version lo explica la lista al recargarse; aqui solo saldria el codigo crudo.
+      const silent =
+        req.context?.get(SILENT_TOAST) === true || error.error?.message === 'LIST_VERSION_CONFLICT';
       // Un 401 contra el propio login NO se cuenta aqui: esa pantalla ya dice su mensaje al lado
       // del campo, yrepetirlo es un mensaje que se desconfia de si mismo.
       const authAttempt = /^\/api\/auth\/(login|register|refresh|me)$/.test(req.url);
