@@ -90,5 +90,4 @@ en oscuro los tintes y los textos se invierten desde los tokens. El movimiento r
 
 E2E: batería completa en `mobile-chrome` con 511 pasadas y 7 fallidas. Seis se corrigieron (tonos
 esperados, breakpoint sin registrar y desborde del calendario a 393 px) y pasan en ambos proyectos. La
-séptima, `recipe-favorites.spec.ts:59`, no se reprodujo en 8 repeticiones: queda anotada como
-intermitente. La batería completa de `chromium` y la full-stack las ejecuta el CI.
+séptima, `recipe-favorites.spec.ts:59`, no se reprodujo en 8 repeticiones: era una carrera del propio test, corregida (60 de 60 repeticiones). La batería completa de `chromium` y la full-stack las ejecuta el CI.

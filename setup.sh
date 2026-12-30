@@ -34,12 +34,12 @@ echo -e "${GREEN}✅ Volta $(volta -v)${NC}"
 # Check Node.js version
 if ! command -v node &> /dev/null; then
     echo -e "${YELLOW}⚠️  Node.js not found. Installing via Volta...${NC}"
-    volta install node@20.18.1
+    volta install node@22
 fi
 
 NODE_VERSION=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
-if [ "$NODE_VERSION" -lt 18 ]; then
-    echo -e "${RED}❌ Node.js version must be >= 18. Current: $(node -v)${NC}"
+if [ "$NODE_VERSION" -lt 22 ]; then
+    echo -e "${RED}❌ Node.js version must be >= 22. Current: $(node -v)${NC}"
     exit 1
 fi
 echo -e "${GREEN}✅ Node.js $(node -v)${NC}"

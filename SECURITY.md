@@ -41,7 +41,7 @@ We use [Volta](https://volta.sh/) instead of nvm for cross-platform version mana
 ```json
 // package.json
 "volta": {
-  "node": "20.18.1",
+  "node": "22",
   "pnpm": "12.4.1"
 }
 ```
@@ -185,7 +185,7 @@ jobs:
 
 ```dockerfile
 # Use specific Node.js version
-FROM node:20.18.1-alpine
+FROM node:22-alpine
 
 # Run as non-root user
 RUN addgroup -g 1001 -S nodejs
