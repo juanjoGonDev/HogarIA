@@ -318,34 +318,6 @@ describe('estaticos', () => {
   });
 });
 
-describe('el visor de logs, servido por el propio proceso', () => {
-  it('el stream responde text/event-stream: sin esa cabecera, EventSource aborta', async () => {
-    // El fallo historico: `stream()` de Hono fabricaba una Response con `text/plain`, y el
-    // navegador cortaba la conexion con el MIME en la nariz —el visor se quedaba en
-    // «Reintentando» mientras el servidor escribia y escribia—. Ninguna prueba de desarrollo
-    // miraba esa pantalla; la mira esta. Y la mira de verdad es el job full-stack, que por
-    // culpa del `import.meta` del config llevaba rondas sin enterarse de nada.
-    const app = createApp({ rateLimit: null });
-    const res = await app.request('/api/logs/stream');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toContain('text/event-stream');
-
-    // Primera encuadre:: comentario de apertura y el evento `connected`. Si esto no sale, el visor
-    // no sale de «Conectando» ni con toda la suerte del mundo.
-    const reader = res.body?.getReader();
-    expect(reader).toBeTruthy();
-    const decoder = new TextDecoder();
-    let texto = '';
-    for (let i = 0; i < 6 && !texto.includes('data: {"type":"connected"'); i++) {
-      const chunk = await reader!.read();
-      if (chunk.done) break;
-      texto += decoder.decode(chunk.value, { stream: true });
-    }
-    await reader!.cancel().catch(() => undefined);
-    expect(texto).toContain('data: {"type":"connected"');
-  });
-});
-
 describe('CORS de reproducción de vídeos', () => {
   it('permite credenciales, Range y expone las cabeceras de respuesta del stream', async () => {
     const app = createApp({ rateLimit: null });

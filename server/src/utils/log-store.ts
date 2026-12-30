@@ -38,7 +38,17 @@ export function onLogEntry(listener: (entry: LogEntry) => void): () => void {
   };
 }
 
-export function addLog(entry: LogEntry): void {
+/** Invite codes and session tokens travel in URLs, and whoever reads one can use it. */
+export function redactSecrets(text: string): string {
+  return text
+    .replace(/([?&]access_token=)[^&\s"')]+/g, '$1···')
+    .replace(/(\/(?:invite|join)\/)[^/?#\s"')]+/g, '$1···');
+}
+
+export function addLog(raw: LogEntry): void {
+  const entry: LogEntry = { ...raw, message: redactSecrets(String(raw.message)) };
+  if (raw.stack) entry.stack = redactSecrets(String(raw.stack));
+  if (raw.url) entry.url = redactSecrets(String(raw.url));
   recentLogs.push(entry);
   if (recentLogs.length > MAX_LOGS) {
     recentLogs.splice(0, recentLogs.length - MAX_LOGS);
@@ -54,25 +64,27 @@ export function addLog(entry: LogEntry): void {
   }
 }
 
-export function getLogs(options: {
-  limit?: number;
-  level?: string;
-  source?: string;
-  since?: string;
-} = {}): LogEntry[] {
+export function getLogs(
+  options: {
+    limit?: number;
+    level?: string;
+    source?: string;
+    since?: string;
+  } = {}
+): LogEntry[] {
   const limit = options.limit ?? 500;
   let filtered = recentLogs.slice();
 
   if (options.level) {
-    filtered = filtered.filter(l => l.level === options.level);
+    filtered = filtered.filter((l) => l.level === options.level);
   }
   if (options.source) {
-    filtered = filtered.filter(l => l.source === options.source);
+    filtered = filtered.filter((l) => l.source === options.source);
   }
   if (options.since) {
     const t = Date.parse(options.since);
     if (!Number.isNaN(t)) {
-      filtered = filtered.filter(l => Date.parse(l.timestamp) >= t);
+      filtered = filtered.filter((l) => Date.parse(l.timestamp) >= t);
     }
   }
 
@@ -97,11 +109,15 @@ export function stripAnsi(str: string): string {
 
 function formatMessage(...args: unknown[]): string {
   return args
-    .map(a => {
+    .map((a) => {
       if (typeof a === 'string') return stripAnsi(a);
       if (a instanceof Error) return stripAnsi(a.stack || a.message);
       if (typeof a === 'object') {
-        try { return JSON.stringify(a); } catch { return String(a); }
+        try {
+          return JSON.stringify(a);
+        } catch {
+          return String(a);
+        }
       }
       return String(a);
     })
@@ -118,7 +134,7 @@ export function installConsoleCapture(): void {
     info: console.info.bind(console),
     warn: console.warn.bind(console),
     error: console.error.bind(console),
-    debug: console.debug.bind(console),
+    debug: console.debug.bind(console)
   };
 
   function wrap(level: LogLevel, fn: (...args: unknown[]) => void) {
@@ -131,7 +147,7 @@ export function installConsoleCapture(): void {
         timestamp: new Date().toISOString(),
         level,
         source: 'server',
-        message,
+        message
       });
     };
   }

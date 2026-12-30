@@ -7,7 +7,7 @@ import { resolveAiOutputLanguage } from '../utils/ai-output-language.js';
 
 /**
  * `EventSource` no puede mandar cabeceras, y el listado en vivo (HOGARIA-SPEC §8f)
- * se hace con el. Se acepta `?access_token=` SOLO en `GET /api/shopping/stream/*`:
+ * se hace con el. Se acepta `?access_token=` SOLO en `GET /api/shopping/stream/*` y `GET /api/logs/stream`:
  * ni en POST (un token en la URL de una escritura acabaria en el historial de
  * navegacion de una red del hogar), ni en el resto de rutas. Y el logger de `index.ts`
  * lo enmascara, porque un token en la URL es un token en los logs si nadie lo evita.
@@ -16,7 +16,9 @@ function bearerToken(c: Context): string | null {
   const authHeader = c.req.header('Authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) return authHeader.substring(7);
 
-  if (c.req.method === 'GET' && c.req.path.startsWith('/api/shopping/stream/')) {
+  const isStream =
+    c.req.path.startsWith('/api/shopping/stream/') || c.req.path === '/api/logs/stream';
+  if (c.req.method === 'GET' && isStream) {
     const query = c.req.query('access_token');
     if (query && query.trim()) return query.trim();
   }

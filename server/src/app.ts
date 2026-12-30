@@ -38,6 +38,7 @@ import { aiAssistantRoutes } from './routes/ai-assistant.routes.js';
 import { aiQueueRoutes } from './routes/ai-queue.routes.js';
 import { healthRoutes } from './routes/health.routes.js';
 import { logRoutes } from './routes/logs.routes.js';
+import { redactSecrets } from './utils/log-store.js';
 import type { AppEnv } from './types/hono-env.js';
 
 /**
@@ -284,7 +285,7 @@ export function createApp(options: AppOptions = {}): Hono {
     const { method } = c.req;
     // Un token que viaja por la URL (solo el stream, ver auth.middleware) no tiene por
     // que acabar en el visor de logs ni en el fichero que lo respalda.
-    const url = c.req.url.replace(/([?&]access_token=)[^&]+/g, '$1···');
+    const url = redactSecrets(c.req.url);
     // eslint-disable-next-line no-console
     console.log(`<-- ${method} ${url}`);
     await next();

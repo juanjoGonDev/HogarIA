@@ -2,7 +2,13 @@ import { Injectable, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { openResilientStream, type StreamHandle, type StreamStatus } from '../sse';
+import {
+  openResilientStream,
+  type EventSourceLike,
+  type StreamHandle,
+  type StreamStatus
+} from '../sse';
+import { AuthService } from './auth.service';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'log';
 export type LogSource = 'server' | 'browser';
@@ -29,6 +35,7 @@ export interface LogRuntimeInfo {
 @Injectable({ providedIn: 'root' })
 export class LogService {
   private http = inject(HttpClient);
+  private auth = inject(AuthService);
   private readonly apiUrl = `${environment.apiUrl}/logs`;
 
   private logsSignal = signal<LogEntry[]>([]);
@@ -113,6 +120,11 @@ export class LogService {
     // desnudo reconecta cada segundo para siempre, y eso es lo que reventaba el cupo de
     // peticiones de TODA la casa mientras el visor seguia sin enseñar nada.
     this.stream = openResilientStream(`${this.apiUrl}/stream`, {
+      // Cada intento lee la sesion vigente: la carga del historico puede haberla renovado.
+      sourceFactory: (url) =>
+        new EventSource(
+          `${url}?access_token=${encodeURIComponent(this.auth.getToken() ?? '')}`
+        ) as unknown as EventSourceLike,
       onMessage: (data) => {
         try {
           const entry: LogEntry = JSON.parse(data);

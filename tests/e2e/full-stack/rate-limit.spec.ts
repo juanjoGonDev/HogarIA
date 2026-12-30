@@ -69,7 +69,7 @@ test('agotar el cupo responde 429 con Retry-After y no se lleva los diagnosticos
   // seguir contestando. Un limitador que tambien bloquea los diagnosticos convierte un
   // aviso en un apagon, y eso es lo que dejo la app inutilizable durante un minuto.
   expect((await request.get('/api/health')).status()).toBe(200);
-  expect((await request.get('/api/logs?limit=1')).status()).toBe(200);
+  expect((await request.get('/api/logs?limit=1')).status()).toBe(401);
   expect((await request.get('/api/health')).ok()).toBeTruthy();
 });
 
