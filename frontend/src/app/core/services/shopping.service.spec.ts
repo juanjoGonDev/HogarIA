@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { EMPTY } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
@@ -7,7 +7,7 @@ import { signal } from '@angular/core';
 import { AuthService } from './auth.service';
 import { HouseholdService } from './household.service';
 import { I18nService } from '../../core/services/i18n.service';
-import { SILENT_TOAST } from '../interceptors/error.interceptor';
+import { errorInterceptor, SILENT_TOAST } from '../interceptors/error.interceptor';
 import { ShoppingService } from './shopping.service';
 import { ToastService } from './toast.service';
 import type {
@@ -1393,5 +1393,43 @@ describe('ShoppingService', () => {
       await expectAsync(capped).toBeResolvedTo(all);
       http.expectNone((req) => req.url === `${API}/prices`);
     });
+  });
+});
+
+describe('ShoppingService behind the real error interceptor', () => {
+  it('announces a failed action once, and explains by itself the ones sent in silence', async () => {
+    const toast = jasmine.createSpyObj<ToastService>('ToastService', ['warning', 'error']);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: I18nService, useValue: { t: (key: string) => key } },
+        { provide: ToastService, useValue: toast },
+        {
+          provide: HouseholdService,
+          useValue: {
+            activeHouseholdId: signal(null),
+            contextRevision: signal(0),
+            switchingHousehold: signal(false)
+          }
+        },
+        { provide: AuthService, useValue: { getToken: () => 'token' } }
+      ]
+    });
+    const service = TestBed.inject(ShoppingService);
+    const http = TestBed.inject(HttpTestingController);
+    const unavailable = { status: 503, statusText: 'Service Unavailable' };
+
+    const removed = service.deleteList(LIST_ID);
+    http.expectOne(`${API}/lists/${LIST_ID}`).flush({}, unavailable);
+    await expectAsync(removed).toBeResolvedTo(null);
+    expect(toast.error).not.toHaveBeenCalledWith('ui.no_se_ha_podido', jasmine.anything());
+
+    service.list.set(makeList({ status: 'done', version: 4 }));
+    const reopened = service.setStatus(LIST_ID, 'active');
+    http.expectOne(`${API}/lists/${LIST_ID}`).flush({}, unavailable);
+    await expectAsync(reopened).toBeResolvedTo(null);
+    expect(toast.error).toHaveBeenCalledWith('ui.no_se_ha_podido', 'ui.servicio_no_disponible');
+    http.verify();
   });
 });

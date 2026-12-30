@@ -1104,6 +1104,9 @@ export class ShoppingService {
           listId ? this.i18n.t('ui.se_han_vuelto_a') : undefined
         );
         if (listId) this.loadList(listId);
+      } else if (failure !== originalHttpError(failure)) {
+        // El interceptor ya ha avisado de este fallo: repetirlo aqui son dos errores iguales.
+        return null;
       } else if (isNetworkError(failure)) {
         this.toast.warning(
           this.i18n.t('ui.sin_conexion'),
