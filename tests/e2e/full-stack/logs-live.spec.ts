@@ -1,5 +1,5 @@
 import { expect, test } from '../fixtures';
-import { registerAndGoto } from '../helpers/auth';
+import { readAccessToken, registerAndGoto } from '../helpers/auth';
 
 /**
  * El visor de logs, con el stream de verdad por en medio.
@@ -26,8 +26,10 @@ test.describe('visor de logs en vivo', () => {
 
     const marker = `e2e-un-vistazo-${Date.now()}`;
     // Cualquier peticion al API pasa por el logger de la app, y el logger esta enganchado
-    // al almacen: una peticion = una linea nueva.
-    await request.get(`/api/${marker}`);
+    // al almacen: una peticion = una linea nueva. Con sesion, para que sea de esta casa.
+    await request.get(`/api/auth/profile?${marker}`, {
+      headers: { authorization: `Bearer ${await readAccessToken(page)}` }
+    });
 
     await expect(page.locator('body')).toContainText(marker, { timeout: 10_000 });
   });
@@ -39,12 +41,16 @@ test.describe('visor de logs en vivo', () => {
     });
 
     await registerAndGoto(page, '/logs', 'full-logs-reconnect');
-    await expect(page.locator('[data-test="logs-status"]')).toContainText('En vivo', { timeout: 15_000 });
+    await expect(page.locator('[data-test="logs-status"]')).toContainText('En vivo', {
+      timeout: 15_000
+    });
 
     const openedOnVisit = streams.length;
     await page.goto('/dashboard');
     await page.goto('/logs');
-    await expect(page.locator('[data-test="logs-status"]')).toContainText('En vivo', { timeout: 15_000 });
+    await expect(page.locator('[data-test="logs-status"]')).toContainText('En vivo', {
+      timeout: 15_000
+    });
 
     // Una conexion por visita, ni una por segundo. Es la diferencia entre «reintentar» y
     // denegar el servicio a toda la casa abriendo la pantalla de vez en cuando.
