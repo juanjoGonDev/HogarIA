@@ -82,7 +82,11 @@ test.describe('pestaña Favoritas de Recetas', () => {
         await expect(favorite).toHaveAttribute('aria-pressed', 'true');
       }
 
+      const favoritesLoaded = page.waitForResponse((response) =>
+        response.url().includes('isFavorite=true')
+      );
       await page.getByRole('button', { name: 'Favoritas', exact: true }).click();
+      await favoritesLoaded;
       await expect(firstCard).toBeVisible();
       await expect(secondCard).toBeVisible();
 
@@ -102,8 +106,7 @@ test.describe('pestaña Favoritas de Recetas', () => {
           response.url().endsWith(`/api/recipes/${recipes[0].id}/favorite`) &&
           response.status() === 500
       );
-      await firstFavorite.focus();
-      await page.keyboard.press('Enter');
+      await firstFavorite.press('Enter');
       await failedToggle;
       await expect(firstFavorite).toHaveAttribute('aria-pressed', 'true');
       await expect(firstCard).toBeVisible();
@@ -115,8 +118,7 @@ test.describe('pestaña Favoritas de Recetas', () => {
           response.url().endsWith(`/api/recipes/${recipes[0].id}/favorite`) &&
           response.status() === 200
       );
-      await firstFavorite.focus();
-      await page.keyboard.press('Enter');
+      await firstFavorite.press('Enter');
       await successfulToggle;
       await expect(firstCard).toHaveCount(0);
       await expect(secondCard).toBeVisible();

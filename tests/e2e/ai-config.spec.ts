@@ -519,6 +519,7 @@ test.describe('AI Config', () => {
     releaseStaleRead();
     await staleReadFinished;
     await expect(page.locator('.config-card')).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('keeps the last load error visible after deleting a cached config', async ({ page }) => {
