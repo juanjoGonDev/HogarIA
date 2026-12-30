@@ -1329,6 +1329,22 @@ describe('ShoppingService', () => {
       expect(service.prices()).toEqual([makePrice('price-2')]);
     });
 
+    it('updates the date of a price and returns null when the server rejects it', async () => {
+      const update = service.updatePriceDate('price-1', '2026-01-05');
+      const request = http.expectOne(`${API}/prices/price-1`);
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual({ purchaseDate: '2026-01-05' });
+      request.flush({ data: { ...makePrice('price-1'), observed_at: '2026-01-05' } });
+      http.expectOne(`${API}/prices`).flush({ data: [] });
+      expect((await update)?.observed_at).toBe('2026-01-05');
+
+      const rejected = service.updatePriceDate('price-1', '2999-01-01');
+      http
+        .expectOne(`${API}/prices/price-1`)
+        .flush({ message: 'invalid' }, { status: 400, statusText: 'Bad Request' });
+      expect(await rejected).toBeNull();
+    });
+
     it('queries product prices with exact key and paginates until a short page', async () => {
       const result = service.preciosDeProducto('leche exacta');
       const first = http.expectOne((req) => req.url === `${API}/prices`);

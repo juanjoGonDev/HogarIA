@@ -253,6 +253,11 @@ export const pantryEs = {
   'pantry.item_tienda': 'Tienda',
   'pantry.item_pagado': 'Pagado',
   'pantry.item_sin_tienda': 'Sin tienda',
+  'pantry.item_cambiar_fecha': 'Cambiar la fecha',
+  'pantry.item_cambiar_fecha_ticket':
+    'Cambia también la fecha del ticket y del resto de sus productos.',
+  'pantry.item_fecha_futura': 'La fecha no puede ser futura.',
+  'pantry.item_fecha_cambiada': 'Fecha actualizada',
   'pantry.item_quitar_precio': 'Quitar esta observación',
   'pantry.item_quitar_precio_titulo': '¿Quitar esta observación de precio?',
   'pantry.item_quitar_precio_mensaje':
@@ -684,6 +689,11 @@ export const pantryEn: Record<keyof typeof pantryEs, string> = {
   'pantry.item_tienda': 'Store',
   'pantry.item_pagado': 'Paid',
   'pantry.item_sin_tienda': 'No store',
+  'pantry.item_cambiar_fecha': 'Change date',
+  'pantry.item_cambiar_fecha_ticket':
+    'This also changes the date of the receipt and its other products.',
+  'pantry.item_fecha_futura': "The date can't be in the future.",
+  'pantry.item_fecha_cambiada': 'Date updated',
   'pantry.item_quitar_precio': 'Remove this record',
   'pantry.item_quitar_precio_titulo': 'Remove this price record?',
   'pantry.item_quitar_precio_mensaje':

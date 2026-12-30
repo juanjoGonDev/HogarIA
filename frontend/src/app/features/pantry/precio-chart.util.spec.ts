@@ -72,6 +72,10 @@ describe('seriesPorTienda (## 12ai)', () => {
   });
 
   it('una fila rota (fecha o precio que no son nada) no tira la serie entera', () => {
+    const [civil] = seriesPorTienda([
+      { ...observacion('Lidl', 100, 0), observed_at: '2026-01-05' }
+    ]);
+    expect(new Date(civil!.puntos[0]!.ms).getDate()).toBe(5);
     const rota = { ...observacion('Mercadona', 100, 0), observed_at: 'eso no era una fecha' };
     const series = seriesPorTienda([rota, observacion('Mercadona', 120, 5)]);
     expect(series.length).toBe(1);

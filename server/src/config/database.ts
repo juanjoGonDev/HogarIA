@@ -1048,6 +1048,16 @@ async function runMigrations(db: Database.Database): Promise<void> {
   );
   addColumnIfMissing('receipts', 'purchase_date', 'TEXT');
   addColumnIfMissing('receipts', 'purchase_date_manual', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec(`
+    UPDATE price_observations
+    SET observed_at = (SELECT r.purchase_date FROM receipts r WHERE r.id = price_observations.receipt_id)
+    WHERE source = 'receipt' AND EXISTS (
+      SELECT 1 FROM receipts r
+      WHERE r.id = price_observations.receipt_id
+        AND r.purchase_date <= date('now', '+1 day')
+        AND r.purchase_date <> price_observations.observed_at
+    )
+  `);
   addColumnIfMissing('household_members', 'permissions', "TEXT DEFAULT '{}'");
   // Recurrencia de las sueltas (HOGARIA-SPEC 12t-R). En una base con filas no se puede anadir el CHECK
   // —ALTER TABLE no puede restringir lo que ya existe—, asi que en las viejas la cadencia la sujeta

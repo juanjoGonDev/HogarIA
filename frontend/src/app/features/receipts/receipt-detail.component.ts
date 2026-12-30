@@ -10,7 +10,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { ClipboardService } from '../../core/services/clipboard.service';
-import { dateLocale } from '../../core/time';
+import { dateLocale, toDayKey } from '../../core/time';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { safeAiJobDiagnosticTrace } from '../../shared/utils/ai-job-diagnostic';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
@@ -319,6 +319,9 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                 name="purchaseDate"
                 type="date"
                 [label]="'receipts.fecha_compra' | t"
+                [max]="hoy"
+                [error]="fechaFutura() ? ('receipts.fecha_futura' | t) : ''"
+                [helper]="ayudaFecha()"
                 [ngModel]="fechaCompraDraft()"
                 (ngModelChange)="cambiarFechaCompra($event)"
               />
@@ -339,7 +342,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
               <app-button
                 variant="outline"
                 type="button"
-                [disabled]="!metadatosCambiados() || metadatosGuardando()"
+                [disabled]="!metadatosCambiados() || fechaFutura() || metadatosGuardando()"
                 [loading]="metadatosGuardando()"
                 (onClick)="guardarMetadatos()"
                 data-test="save-receipt-metadata"
@@ -1555,6 +1558,8 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
     if (!t || t.totalMinor === null) return true;
     return t.totalMinor === this.suma();
   });
+  readonly hoy = toDayKey(new Date());
+  readonly fechaFutura = computed(() => this.fechaCompraDraft() > this.hoy);
   readonly metadatosCambiados = computed(() => {
     const receipt = this.ticket();
     if (!receipt) return false;
@@ -1578,19 +1583,26 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   private readonly id: string;
   private pollActivo = false;
   private lineasPrevias = 0;
-  private metadatosInicializadosPara: string | null = null;
+  private metadatosDelServidor = { tienda: '', direccion: '', fecha: '' };
 
   constructor() {
     this.id = String(this.route.snapshot.paramMap.get('id') ?? '');
     effect(() => {
       const receipt = this.service.receipt();
-      if (!receipt || receipt.id !== this.id || this.metadatosInicializadosPara === receipt.id) {
-        return;
-      }
-      this.metadatosInicializadosPara = receipt.id;
-      this.tiendaDraft.set(receipt.store ?? '');
-      this.direccionTiendaDraft.set(receipt.storeAddress ?? '');
-      this.fechaCompraDraft.set(receipt.purchaseDate ?? '');
+      if (!receipt || receipt.id !== this.id) return;
+      const previos = this.metadatosDelServidor;
+      const nuevos = {
+        tienda: receipt.store ?? '',
+        direccion: receipt.storeAddress ?? '',
+        fecha: receipt.purchaseDate ?? ''
+      };
+      this.metadatosDelServidor = nuevos;
+      // La IA puede terminar con la pantalla abierta: se actualiza solo lo que nadie ha tocado.
+      this.tiendaDraft.update((valor) => (valor === previos.tienda ? nuevos.tienda : valor));
+      this.direccionTiendaDraft.update((valor) =>
+        valor === previos.direccion ? nuevos.direccion : valor
+      );
+      this.fechaCompraDraft.update((valor) => (valor === previos.fecha ? nuevos.fecha : valor));
     });
   }
 
@@ -1757,6 +1769,11 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
 
   revisable = revisable;
 
+  ayudaFecha(): string {
+    if (this.ticket()?.status === 'confirmed') return this.i18n.t('receipts.fecha_historial_ayuda');
+    return this.fechaCompraDraft() ? '' : this.i18n.t('receipts.fecha_sin_detectar_ayuda');
+  }
+
   metadatosEditables(status: ReceiptStatus): boolean {
     return (
       status === 'queued' ||
@@ -1821,7 +1838,9 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
 
   async guardarMetadatos(): Promise<void> {
     const current = this.ticket();
-    if (!current || !this.metadatosCambiados() || this.metadatosGuardando()) return;
+    if (!current || !this.metadatosCambiados() || this.fechaFutura() || this.metadatosGuardando()) {
+      return;
+    }
     const input: {
       store?: string | null;
       storeAddress?: string | null;
@@ -2102,8 +2121,18 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   // ------------------------------------------------------------- confirmar
 
   async confirmar(): Promise<void> {
-    if (this.confirmando()) return;
+    if (this.confirmando() || this.metadatosGuardando()) return;
     this.confirmando.set(true);
+    if (this.metadatosCambiados()) {
+      await this.guardarMetadatos();
+      if (!this.metadatosGuardados()) {
+        this.confirmando.set(false);
+        this.toast.error(
+          this.i18n.t(this.fechaFutura() ? 'receipts.fecha_futura' : 'receipts.metadatos_error')
+        );
+        return;
+      }
+    }
     const resultado = await this.service.confirm(this.id);
     this.confirmando.set(false);
     if (resultado) {

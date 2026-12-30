@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { formColor, formDefault, formField } from './form.js';
+import { editablePurchaseDateSchema } from './receipts.schema.js';
 
 /**
  * Contrato de la lista de la compra y de los precios.
@@ -395,6 +396,8 @@ export const productIndexSchema = z.object({
   q: formField(z.string().trim().max(120)),
   limit: formDefault(z.coerce.number().int().min(1).max(500), 200)
 });
+
+export const updatePriceSchema = z.object({ purchaseDate: editablePurchaseDateSchema });
 
 export const createPriceSchema = z.object({
   productName: trimmed(120),

@@ -389,6 +389,54 @@ describe('initializeDatabase con fichero heredado', () => {
     }
   });
 
+  it('corrige con la fecha del ticket los precios ya guardados y es idempotente', async () => {
+    const databaseFile = target();
+    let mod = await dbModuleWith(databaseFile);
+    await mod.initializeDatabase();
+    const seeded = mod.getDatabase();
+    seeded.exec(`
+      INSERT INTO users (id, email, name, password_hash)
+      VALUES ('synthetic-user', 'synthetic@test.local', 'Synthetic', 'hash');
+    `);
+    const receipt = seeded.prepare(
+      `INSERT INTO receipts (id, user_id, status, file_url, file_kind, purchase_date)
+       VALUES (?, 'synthetic-user', 'confirmed', '/uploads/synthetic.png', 'png', ?)`
+    );
+    receipt.run('dated', '2026-01-05');
+    receipt.run('undated', null);
+    receipt.run('future', '2999-01-01');
+    const price = seeded.prepare(
+      `INSERT INTO price_observations
+         (id, user_id, receipt_id, product_key, product_name, price_minor, quantity, source, observed_at)
+       VALUES (?, 'synthetic-user', ?, 'milk', 'Milk', 100, 1, ?, '2026-01-30 10:00:00')`
+    );
+    price.run('dated', 'dated', 'receipt');
+    price.run('future', 'future', 'receipt');
+    price.run('manual', null, 'manual');
+    price.run('undated', 'undated', 'receipt');
+    mod.closeDatabase();
+
+    for (let restart = 0; restart < 2; restart += 1) {
+      mod = await dbModuleWith(databaseFile);
+      try {
+        await mod.initializeDatabase();
+        expect(
+          mod
+            .getDatabase()
+            .prepare('SELECT id, observed_at FROM price_observations ORDER BY id')
+            .all()
+        ).toEqual([
+          { id: 'dated', observed_at: '2026-01-05' },
+          { id: 'future', observed_at: '2026-01-30 10:00:00' },
+          { id: 'manual', observed_at: '2026-01-30 10:00:00' },
+          { id: 'undated', observed_at: '2026-01-30 10:00:00' }
+        ]);
+      } finally {
+        mod.closeDatabase();
+      }
+    }
+  });
+
   it('renombra antes de abrir y migra la adoptada, sin perder filas', async () => {
     const legacy = join(dir, 'recipeapp.db');
     const handle = new Database(legacy);

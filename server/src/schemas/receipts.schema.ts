@@ -83,6 +83,16 @@ const purchaseDateValueSchema = z
   }, 'Fecha de compra: el día no existe en ese mes');
 const purchaseDateSchema = z.union([purchaseDateValueSchema, z.null()]);
 
+/** Hasta mañana en UTC: en las zonas más adelantadas ya puede ser ese día. */
+export function isFuturePurchaseDate(value: string): boolean {
+  return value > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+}
+
+export const editablePurchaseDateSchema = purchaseDateValueSchema.refine(
+  (value) => !isFuturePurchaseDate(value),
+  'Fecha de compra: no puede ser futura'
+);
+
 /** Lo que el modelo contesta al leer un ticket. */
 export const ticketAnswerSchema = z.object({
   lines: z
@@ -138,7 +148,7 @@ export const updateReceiptSchema = formPartial(
   z.object({
     store: formField(z.string().trim()),
     storeAddress: formField(z.string().trim().max(500)),
-    purchaseDate: purchaseDateSchema,
+    purchaseDate: z.union([editablePurchaseDateSchema, z.null()]),
     notes: formField(z.string().trim())
   })
 );

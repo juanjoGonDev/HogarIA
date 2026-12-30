@@ -1338,6 +1338,95 @@ describe('precios y estimacion', () => {
     expect(filas.map((fila: any) => fila.price_minor)).toEqual([180, 175]);
   });
 
+  describe('PATCH /prices/:id', () => {
+    function seedPrice(id: string, observedAt: string, receiptId: string | null = null): void {
+      db.prepare(
+        `INSERT INTO price_observations
+           (id, user_id, household_id, receipt_id, product_key, product_name, store_name, price_minor, quantity, source, observed_at)
+         VALUES (?, ?, NULL, ?, 'leche-entera', 'Leche entera', 'Mercadona', 175, 1, ?, ?)`
+      ).run(id, alice.id, receiptId, receiptId ? 'receipt' : 'manual', observedAt);
+    }
+
+    function observedAt(id: string): string {
+      return (
+        db.prepare('SELECT observed_at FROM price_observations WHERE id = ?').get(id) as {
+          observed_at: string;
+        }
+      ).observed_at;
+    }
+
+    it('cambia la fecha de un precio manual y reordena el historial', async () => {
+      seedPrice('manual-a', '2026-01-10 08:00:00');
+      seedPrice('manual-b', '2026-01-20 08:00:00');
+
+      const response = await call(alice, 'PATCH', '/prices/manual-b', {
+        purchaseDate: '2026-01-05'
+      });
+
+      expect(response.status).toBe(200);
+      const rows = await data(await call(alice, 'GET', '/prices?productKey=leche-entera'));
+      expect(rows.map((row: any) => [row.id, row.observed_at.slice(0, 10)])).toEqual([
+        ['manual-a', '2026-01-10'],
+        ['manual-b', '2026-01-05']
+      ]);
+    });
+
+    it('cambia el ticket completo cuando el precio viene de un ticket', async () => {
+      db.prepare(
+        `INSERT INTO receipts (id, user_id, status, file_url, file_kind)
+         VALUES ('receipt-dated', ?, 'confirmed', '/uploads/synthetic.png', 'png')`
+      ).run(alice.id);
+      seedPrice('line-a', '2026-01-30 08:00:00', 'receipt-dated');
+      seedPrice('line-b', '2026-01-30 08:00:00', 'receipt-dated');
+      seedPrice('manual', '2026-01-30 08:00:00');
+
+      await call(alice, 'PATCH', '/prices/line-a', { purchaseDate: '2026-01-05' });
+
+      expect(['line-a', 'line-b', 'manual'].map(observedAt)).toEqual([
+        '2026-01-05',
+        '2026-01-05',
+        '2026-01-30 08:00:00'
+      ]);
+      expect(
+        db
+          .prepare('SELECT purchase_date, purchase_date_manual FROM receipts WHERE id = ?')
+          .get('receipt-dated')
+      ).toEqual({ purchase_date: '2026-01-05', purchase_date_manual: 1 });
+    });
+
+    it('sigue siendo editable aunque el ticket ya no exista', async () => {
+      seedPrice('orphan', '2026-01-30 08:00:00', 'deleted-receipt');
+
+      const response = await call(alice, 'PATCH', '/prices/orphan', {
+        purchaseDate: '2026-01-05'
+      });
+
+      expect(response.status).toBe(200);
+      expect(observedAt('orphan')).toBe('2026-01-05');
+    });
+
+    it('no deja cambiar el precio de otra casa ni uno inexistente', async () => {
+      seedPrice('private', '2026-01-30 08:00:00');
+
+      const foreign = await call(bob, 'PATCH', '/prices/private', { purchaseDate: '2026-01-05' });
+      const missing = await call(alice, 'PATCH', '/prices/nope', { purchaseDate: '2026-01-05' });
+
+      expect([foreign.status, missing.status]).toEqual([404, 404]);
+      expect(observedAt('private')).toBe('2026-01-30 08:00:00');
+    });
+
+    it('rechaza fechas futuras, inexistentes, vacías o con otro formato', async () => {
+      seedPrice('strict', '2026-01-30 08:00:00');
+      const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+
+      for (const purchaseDate of [future, '2026-02-29', '05/01/2026', '', null, undefined]) {
+        const response = await call(alice, 'PATCH', '/prices/strict', { purchaseDate });
+        expect(response.status).toBe(400);
+      }
+      expect(observedAt('strict')).toBe('2026-01-30 08:00:00');
+    });
+  });
+
   it('usa el ultimo precio observado cuando la linea no lo lleva', async () => {
     const list = await createList(alice);
     await call(alice, 'POST', `/prices`, {

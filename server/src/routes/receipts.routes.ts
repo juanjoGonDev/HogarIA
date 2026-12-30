@@ -8,6 +8,7 @@ import {
   updateReceiptItemSchema,
   updateReceiptSchema
 } from '../schemas/receipts.schema.js';
+import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import { storeTicket, detectarKindTicket } from '../utils/uploads.js';
 import { ensureDefaultCategories as ensurePantryCategories } from '../utils/pantry-categories.js';
 import { productKeyOf } from '../utils/product-key.js';
@@ -639,6 +640,9 @@ receiptsRoutes.patch('/:id', async (c) => {
          WHERE receipt_id = ? AND user_id = ? AND household_id IS ? AND source = 'receipt'`
       ).run(storeId, store, recibo.id, userId, householdId);
     }
+    if (recibo.status === 'confirmed' && input.purchaseDate !== undefined) {
+      syncReceiptPriceDates(db, String(recibo.id));
+    }
   })();
   return c.json({
     success: true,
@@ -941,7 +945,7 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
       `INSERT INTO price_observations
          (id, user_id, household_id, receipt_id, product_key, product_name, store_id, store_name,
           price_minor, quantity, source, observed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'receipt', CURRENT_TIMESTAMP)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'receipt', COALESCE(?, CURRENT_TIMESTAMP))`
     );
     const buscaFicha = db.prepare(
       `SELECT id, name, quantity FROM ingredients
@@ -972,7 +976,8 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
           storeId,
           tienda,
           Math.trunc(Number(linea.price_minor)),
-          cantidad
+          cantidad,
+          recibo.purchase_date ?? null
         );
         precios += 1;
       }

@@ -62,7 +62,8 @@ describe('PantryItemComponent', () => {
 
     shopping = jasmine.createSpyObj<ShoppingService>('ShoppingService', [
       'preciosDeProducto',
-      'deletePrice'
+      'deletePrice',
+      'updatePriceDate'
     ]);
     shopping.preciosDeProducto.and.resolveTo([PRICE]);
     shopping.deletePrice.and.resolveTo(undefined);
@@ -177,6 +178,55 @@ describe('PantryItemComponent', () => {
       label: 'pantry.caduca_en_dias'
     });
     expect(component.estado({ ...PRODUCT, expirationDate: key(5) as any })).toBeNull();
+  });
+
+  it('shows civil dates without an invented hour and timestamps with it', () => {
+    expect(component.cuando('2026-01-05')).toBe('5 de enero de 2026');
+    expect(component.cuando('2026-01-05T12:00:00.000Z')).toMatch(/:00/);
+  });
+
+  it('moves every price of the edited receipt and sorts the history again', async () => {
+    const other = { ...PRICE, id: 'manual', observed_at: '2026-01-04T10:00:00Z' };
+    const line = { ...PRICE, id: 'line', receipt_id: 'receipt' };
+    const sibling = { ...PRICE, id: 'sibling', receipt_id: 'receipt' };
+    component.precios.set([line, sibling, other]);
+    shopping.updatePriceDate.and.resolveTo({ ...line, observed_at: '2026-01-02' });
+
+    component.abrirFecha(line);
+    expect(component.fechaDraft()).toBe('2026-01-03');
+    expect(component.fechaGuardable()).toBeFalse();
+    component.fechaDraft.set('2026-01-02');
+    await component.guardarFecha();
+
+    expect(shopping.updatePriceDate).toHaveBeenCalledOnceWith('line', '2026-01-02');
+    expect(component.precios().map((price) => [price.id, price.observed_at])).toEqual([
+      ['manual', '2026-01-04T10:00:00Z'],
+      ['line', '2026-01-02'],
+      ['sibling', '2026-01-02']
+    ]);
+    expect(component.precioEditado()).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith('pantry.item_fecha_cambiada');
+  });
+
+  it('does not save empty, unchanged or future dates and keeps the form open after a failure', async () => {
+    component.precios.set([PRICE]);
+    component.abrirFecha(PRICE);
+    for (const value of ['', '2026-01-03', '2999-01-01']) {
+      component.fechaDraft.set(value);
+      await component.guardarFecha();
+    }
+    expect(shopping.updatePriceDate).not.toHaveBeenCalled();
+    expect(component.fechaFutura()).toBeTrue();
+
+    shopping.updatePriceDate.and.resolveTo(null);
+    component.fechaDraft.set('2026-01-01');
+    await component.guardarFecha();
+    expect(component.precioEditado()).toBe(PRICE);
+    expect(component.fechaDraft()).toBe('2026-01-01');
+    expect(component.precios()).toEqual([PRICE]);
+    expect(toast.success).not.toHaveBeenCalled();
+    component.cerrarFecha();
+    expect(component.precioEditado()).toBeNull();
   });
 
   it('requires confirmation before removing a price and removes only the selected row', async () => {

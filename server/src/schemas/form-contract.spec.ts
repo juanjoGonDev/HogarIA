@@ -1049,6 +1049,8 @@ const EXEMPT: Record<string, string> = {
     'una subida de OCR manda SIEMPRE la imagen: sin imagen no hay peticion que procesar',
   adjustServingsSchema:
     'el ajuste de raciones es un numero o nada, y «nada» se resuelve en el frontend',
+  updatePriceSchema:
+    'cambio de la fecha de un precio: su unico campo es obligatorio, vacio no significa nada',
   createPriceSchema:
     'alta de precios desde el cierre de lista: los cuatro campos son obligatorios por contrato de negocio',
   shelfAnswerSchema:
