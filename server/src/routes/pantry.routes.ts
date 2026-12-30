@@ -59,7 +59,8 @@ import {
   comparablePantryIngredientUpdatedAt,
   readAssistantVisiblePantryIngredientIdentities
 } from '../utils/assistant-pantry-ingredient-scope.js';
-import { activeHouseholdId } from '../utils/household-context.js';
+import { getUserScope } from '../utils/pantry-scope.js';
+import { addPantryStock, findPantryProduct } from '../utils/pantry-stock.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
 import {
   createIngredientSchema,
@@ -97,43 +98,6 @@ pantryRoutes.use('*', assistantHouseholdContextMiddleware());
  *   { householdId, scope: 'user_id = ?' | '(user_id = ? OR household_id = ?)', params }
  * If shared_pantry = 1, items belonging to the household are visible to all members.
  */
-function getUserScope(userId: string, householdSnapshot?: string | null) {
-  const db = getDatabase();
-  const householdId =
-    householdSnapshot === undefined ? activeHouseholdId(db, userId) : householdSnapshot;
-  const household = householdId
-    ? (db.prepare('SELECT shared_pantry FROM households WHERE id = ?').get(householdId) as
-        { shared_pantry: number } | undefined)
-    : undefined;
-
-  if (householdId && household?.shared_pantry) {
-    return {
-      householdId,
-      userClause: '(household_id = ? OR (household_id IS NULL AND user_id = ?))',
-      userParams: [householdId, userId],
-      memberClause: '(household_id = ? OR (household_id IS NULL AND user_id = ?))',
-      memberParams: [householdId, userId]
-    };
-  }
-  if (householdId) {
-    return {
-      householdId,
-      userClause: '((household_id = ? AND user_id = ?) OR (household_id IS NULL AND user_id = ?))',
-      userParams: [householdId, userId, userId],
-      memberClause:
-        '((household_id = ? AND user_id = ?) OR (household_id IS NULL AND user_id = ?))',
-      memberParams: [householdId, userId, userId]
-    };
-  }
-  return {
-    householdId: null,
-    userClause: '(household_id IS NULL AND user_id = ?)',
-    userParams: [userId],
-    memberClause: '(household_id IS NULL AND user_id = ?)',
-    memberParams: [userId]
-  };
-}
-
 // ═══════════════════════════════════════════════════════════════════
 // Ingredients
 // ═══════════════════════════════════════════════════════════════════
@@ -368,25 +332,20 @@ pantryRoutes.post('/ingredients', async (c) => {
           };
         }
       }
-      const id = nanoid();
-      db.prepare(
-        `
-    INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, expiration_date, location, image, barcode, notes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `
-      ).run(
-        id,
-        userId,
-        scope.householdId,
-        input.name,
-        input.category,
-        input.quantity,
-        input.unit,
-        input.expirationDate,
-        input.location,
-        input.image,
-        input.barcode,
-        input.notes
+      const { id } = addPantryStock(
+        db,
+        { userId, householdId: scope.householdId },
+        {
+          name: input.name,
+          quantity: input.quantity,
+          unit: input.unit,
+          category: input.category,
+          expirationDate: input.expirationDate,
+          location: input.location,
+          image: input.image,
+          barcode: input.barcode,
+          notes: input.notes
+        }
       );
 
       const ingredient = db.prepare('SELECT * FROM ingredients WHERE id = ?').get(id);
@@ -1324,14 +1283,7 @@ function buscarPorClave(
   casa: Casa,
   nombre: string
 ): FilaIngrediente | null {
-  const scope = getUserScope(casa.userId);
-  const candidatos = db
-    .prepare(
-      `SELECT * FROM ingredients WHERE ${scope.userClause} AND lower(trim(name)) = lower(trim(?))`
-    )
-    .all(...scope.userParams, nombre) as FilaIngrediente[];
-  const clave = productKeyOf(nombre);
-  return candidatos.find((fila) => productKeyOf(fila.name) === clave) ?? null;
+  return findPantryProduct(db, casa.userId, nombre) as FilaIngrediente | null;
 }
 
 /** Un alias que es el nombre de otro producto crea dos fichas para la misma cosa: se dice, no se calla. */
@@ -1545,11 +1497,22 @@ pantryRoutes.post('/products', async (c) => {
   // Idempotente por clave de producto: registrar dos veces lo mismo no duplica la ficha, y tampoco la
   // renombra —el nombre guardado es el que pinta la pantalla y el que saldra en la cesta.
   const existente = buscarPorClave(db, casa, input.name);
-  if (existente)
-    return c.json(
-      { success: true, data: { ...productoDe(existente, nombres), created: false } },
-      200
-    );
+  if (existente) {
+    const id = input.quantity
+      ? addPantryStock(db, casa, {
+          name: input.name,
+          quantity: input.quantity,
+          unit: input.unit,
+          category: input.category,
+          expirationDate: input.expirationDate,
+          location: input.location,
+          barcode: input.barcode,
+          notes: input.notes
+        }).id
+      : existente.id;
+    const fila = db.prepare('SELECT * FROM ingredients WHERE id = ?').get(id) as FilaIngrediente;
+    return c.json({ success: true, data: { ...productoDe(fila, nombres), created: false } }, 200);
+  }
 
   const id = nanoid();
   db.prepare(
@@ -1882,27 +1845,18 @@ pantryRoutes.post('/catalog/add', async (c) => {
         : PROTECTED_PANTRY_KEY;
 
       const existente = buscarPorClave(db, casa, producto.name);
-      if (existente) {
-        if (Number(existente.quantity) > 0) {
-          saltados += 1; // ya esta en casa: el catalogo no repone stock a nadie, eso es del visor
-          continue;
-        }
-        // Lo que la casa conocia sin tenerlo pasa a tenerlo: la ficha no se duplica, sube a 1.
-        db.prepare(
-          'UPDATE ingredients SET quantity = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-        ).run(existente.id);
-        imageSearchIds.push(existente.id);
-        anadidos += 1;
+      if (existente && Number(existente.quantity) > 0) {
+        saltados += 1; // ya esta en casa: el catalogo no repone stock a nadie, eso es del visor
         continue;
       }
-      // `aliases` es NOT NULL con default: la ruta de productos siempre escribe JSON, y esta tambien —'[]'
-      // es «sin alias», NULL es una fila que no se puede insertar.
-      const ingredientId = nanoid();
-      db.prepare(
-        `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, expiration_date, location, image, barcode, notes, aliases)
-         VALUES (?, ?, ?, ?, ?, 1, ?, NULL, 'pantry', NULL, NULL, NULL, '[]')`
-      ).run(ingredientId, userId, casa.householdId, producto.name, categoria, producto.unit);
-      imageSearchIds.push(ingredientId);
+      imageSearchIds.push(
+        addPantryStock(db, casa, {
+          name: producto.name,
+          quantity: 1,
+          unit: producto.unit,
+          category: categoria
+        }).id
+      );
       anadidos += 1;
     }
     return { anadidos, saltados, categoriasCreadas, imageSearchIds };

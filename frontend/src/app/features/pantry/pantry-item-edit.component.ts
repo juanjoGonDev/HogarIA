@@ -1,4 +1,4 @@
-import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
+import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -24,6 +24,7 @@ import type {
   PantryProduct,
   StorageLocation
 } from '../../shared/models/pantry.model';
+import { pantryUnitOptions } from './pantry-units';
 
 /** Lo que el formulario sabe de si mismo: las mismas letras que la ficha, listas para el PATCH. */
 interface FormularioArticulo {
@@ -445,17 +446,6 @@ export class PantryItemEditComponent implements OnInit {
   errorNombre = '';
   private inicial: FormularioArticulo = { ...VACIO };
 
-  private readonly UNIDADES: readonly { valor: MeasurementUnit; clave: TranslationKey }[] = [
-    { valor: 'g', clave: 'pantry.gramos_g' },
-    { valor: 'kg', clave: 'pantry.kilogramos_kg' },
-    { valor: 'ml', clave: 'pantry.mililitros_ml' },
-    { valor: 'l', clave: 'pantry.litros_l' },
-    { valor: 'unit', clave: 'pantry.unidades' },
-    { valor: 'cup', clave: 'pantry.tazas' },
-    { valor: 'tbsp', clave: 'pantry.cucharadas' },
-    { valor: 'tsp', clave: 'pantry.cucharaditas' }
-  ];
-
   readonly opcionesCategoria = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
     return this.pantry.categories().map((categoria) => ({
@@ -466,14 +456,7 @@ export class PantryItemEditComponent implements OnInit {
 
   readonly opcionesUnidad = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
-    const opciones = this.UNIDADES.map((unidad) => ({
-      value: unidad.valor as string,
-      label: this.i18n.t(unidad.clave)
-    }));
-    const propia = this.articulo()?.unit;
-    return !propia || opciones.some((opcion) => opcion.value === propia)
-      ? opciones
-      : [...opciones, { value: propia, label: unitLabel(propia, (key) => this.i18n.t(key)) }];
+    return pantryUnitOptions(this.articulo()?.unit, (key) => this.i18n.t(key));
   });
 
   readonly opcionesUbicacion = computed<PickerOption[]>(() => {

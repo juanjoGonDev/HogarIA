@@ -17,11 +17,8 @@ import {
 import { assistantShoppingListScope } from '../utils/assistant-shopping-list-scope.js';
 import { productKeyOf } from '../utils/product-key.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
+import { addPantryStock } from '../utils/pantry-stock.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
-import {
-  PROTECTED_PANTRY_KEY,
-  ensureDefaultCategories as ensurePantryCategories
-} from '../utils/pantry-categories.js';
 import {
   applyLinesSchema,
   assistantUpdateItemSchema,
@@ -2112,66 +2109,15 @@ shoppingRoutes.post('/lists/:id/complete', async (c) => {
 
     // ——— El carro pasa a la nevera (## 12ag) ———.
     // Lo comprado en caja no puede evaporarse de la app al archivar la lista: cada linea COMPRADA aterriza
-    // en la despensa. La regla de duplicados es la del propio inventario —misma `productKeyOf`, la misma
-    // consulta que `buscarPorClave` del gestor—: si la casa ya tiene la ficha con stock, la compra le SUMA
-    // unidades (dos cartones comprados sobre un cartón en casa = dos, no dos fichas); si la ficha existe a
-    // cero —conocida pero agotada—, se repone; si no existe, se crea bajo «Otros». Lo pendiente se queda
+    // en la despensa, con las reglas comunes de `addPantryStock`. Lo pendiente se queda
     // fuera a proposito: la despensa no registra intenciones, registra lo que hay.
     const casa = { userId, householdId: getScope(userId).householdId ?? null };
-    ensurePantryCategories(db, casa.userId, casa.householdId);
-    // `ingredients.category` es NOT NULL y «other» es la reserva que el ensure de arriba garantiza: la linea
-    // de la compra no trae categoria de despensa que ofrecer —su `category` es la SECCION del carrito, otro
-    // eje—, asi que cae en la reserva igual que un producto del catalogo sin hoja reconocida.
-    const categoria = PROTECTED_PANTRY_KEY;
-    const buscaFicha = db.prepare(
-      `SELECT id, name, quantity FROM ingredients
-       WHERE (user_id = ? OR household_id = ?) AND lower(trim(name)) = lower(trim(?))`
-    );
-    const sumaStock = db.prepare(
-      'UPDATE ingredients SET quantity = quantity + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-    );
-    const reponeStock = db.prepare(
-      'UPDATE ingredients SET quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-    );
-    const meteFicha = db.prepare(
-      `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, expiration_date, location, image, barcode, notes, aliases)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'pantry', NULL, NULL, NULL, '[]')`
-    );
     for (const item of bought) {
-      const qty =
-        Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0
-          ? Number(item.quantity)
-          : 1;
-      const candidatos = buscaFicha.all(casa.userId, casa.householdId, item.name) as {
-        id: string;
-        name: string;
-        quantity: number;
-      }[];
-      const clave = productKeyOf(item.name);
-      const ficha = candidatos.find((fila) => productKeyOf(fila.name) === clave) ?? null;
-      if (ficha) {
-        if (Number(ficha.quantity) > 0) {
-          sumaStock.run(qty, ficha.id);
-          pantryMerged += 1;
-        } else {
-          reponeStock.run(qty, ficha.id);
-          pantryMoved += 1;
-        }
-        productosParaBuscarImagen.add(ficha.id);
-        continue;
-      }
-      const ingredientId = nanoid();
-      meteFicha.run(
-        ingredientId,
-        userId,
-        casa.householdId,
-        item.name,
-        categoria,
-        qty,
-        item.unit ?? 'unit'
-      );
-      productosParaBuscarImagen.add(ingredientId);
-      pantryMoved += 1;
+      const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+      const entrada = addPantryStock(db, casa, { name: item.name, quantity, unit: item.unit });
+      if (entrada.outcome === 'merged') pantryMerged += 1;
+      else pantryMoved += 1;
+      productosParaBuscarImagen.add(entrada.id);
     }
   })();
 

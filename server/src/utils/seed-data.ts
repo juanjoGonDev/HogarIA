@@ -1,3 +1,6 @@
+import { mergePantryStock, type PantryStockRow } from './pantry-stock-merge.js';
+import { canonicalPantryUnit } from './pantry-unit.js';
+import { productKeyOf } from './product-key.js';
 import type Database from 'better-sqlite3';
 import {
   addBakeryCategory,
@@ -312,32 +315,29 @@ export function adoptPersonalRowsIntoHousehold(
 
   db.prepare(`DELETE FROM utensils WHERE ${personal}`).run(userId);
 
-  // Ingredientes: si el hogar no lo tiene, su fila pasa al hogar.
-  db.prepare(
-    `
-    UPDATE ingredients SET household_id = ?
-    WHERE ${personal}
-      AND name NOT IN (SELECT name FROM ingredients WHERE household_id = ?)
-  `
-  ).run(householdId, userId, householdId);
-
-  // Si el hogar ya lo tiene, el stock personal se suma al del hogar: entrar en
-  // un hogar no debe dejar a nadie sin lo que tenia en su despensa.
-  db.prepare(
-    `
-    UPDATE ingredients SET quantity = quantity + (
-        SELECT COALESCE(SUM(p.quantity), 0) FROM ingredients p
-        WHERE p.user_id = ? AND p.household_id IS NULL AND p.name = ingredients.name
-      )
-    WHERE household_id = ?
-      AND name IN (
-        SELECT name FROM ingredients
-        WHERE user_id = ? AND household_id IS NULL AND quantity > 0
-      )
-  `
-  ).run(userId, householdId, userId);
-
-  db.prepare(`DELETE FROM ingredients WHERE ${personal}`).run(userId);
+  // Ingredientes: las mismas reglas que cualquier otra entrada; lo que no cabe en una ficha de la casa se muda.
+  const filas = db
+    .prepare(`SELECT * FROM ingredients WHERE ${personal}`)
+    .all(userId) as PantryStockRow[];
+  for (const fila of filas) {
+    const deLaCasa = (
+      db
+        .prepare('SELECT * FROM ingredients WHERE household_id = ?')
+        .all(householdId) as PantryStockRow[]
+    ).filter((otra) => productKeyOf(otra.name) === productKeyOf(fila.name));
+    const absorbida =
+      fila.quantity > 0
+        ? mergePantryStock(db, deLaCasa, {
+            quantity: fila.quantity,
+            unit: fila.unit,
+            expirationDate: fila.expiration_date,
+            location: fila.location
+          }) !== null
+        : deLaCasa.length > 0;
+    if (absorbida) db.prepare('DELETE FROM ingredients WHERE id = ?').run(fila.id);
+    else
+      db.prepare('UPDATE ingredients SET household_id = ? WHERE id = ?').run(householdId, fila.id);
+  }
 }
 
 /**
@@ -414,5 +414,14 @@ export function backfillHouseholdSeeds(db: Database.Database): void {
         `[DB] Seed backfill hogar ${household.id}: ${ingredients} ingredientes, ${utensils} utensilios`
       );
     }
+  }
+}
+
+export function canonicalizePantryUnits(db: Database.Database): void {
+  const units = db.prepare('SELECT DISTINCT unit FROM ingredients').all() as { unit: string }[];
+  const update = db.prepare('UPDATE ingredients SET unit = ? WHERE unit = ?');
+  for (const { unit } of units) {
+    const canonical = canonicalPantryUnit(unit);
+    if (canonical !== unit) update.run(canonical, unit);
   }
 }

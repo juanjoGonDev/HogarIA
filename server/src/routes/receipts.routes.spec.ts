@@ -1152,7 +1152,7 @@ describe('la revision y el confirm', () => {
 
     // Y la ficha del inventario nace en la categoria revisada, no en la reserva.
     const leche = db.prepare('SELECT * FROM ingredients WHERE name = ?').get('Leche entera') as any;
-    expect(leche).toMatchObject({ category: 'dairy', quantity: 2, unit: 'ud' });
+    expect(leche).toMatchObject({ category: 'dairy', quantity: 2, unit: 'unit' });
     const pan = db.prepare('SELECT * FROM ingredients WHERE name = ?').get('Pan de pueblo') as any;
     expect(pan.category).toBe('other');
 

@@ -9,20 +9,13 @@ import {
   optionalDate,
   requiredText
 } from './form.js';
+import { canonicalPantryUnit } from '../utils/pantry-unit.js';
 
-const measurementUnitEnum = z.enum([
-  'g',
-  'kg',
-  'ml',
-  'l',
-  'cup',
-  'tbsp',
-  'tsp',
-  'unit',
-  'bunch',
-  'slice',
-  'piece'
-]);
+const pantryUnitSchema = z
+  .string()
+  .trim()
+  .min(1, 'Unit is required')
+  .transform((unit) => canonicalPantryUnit(unit));
 
 // La categoria de un articulo dejo de ser un enum cerrado en la ## 12x: es la `key` de una fila de
 // `pantry_categories`, y la casa puede anadir las suyas. Las doce claves de siempre siguen siendo las
@@ -52,7 +45,7 @@ export const createIngredientSchema = z.object({
   // Clave del catalogo de la casa, no enum: ver el bloque de arriba. Sin categoria = la reserva.
   category: formDefault(pantryCategoryKeySchema, 'other'),
   quantity: z.number().positive('Quantity must be positive'),
-  unit: measurementUnitEnum,
+  unit: pantryUnitSchema,
   // `formField` alrededor del refine: la caducidad se QUITA vaciando la casilla, y un input de fecha
   // vacio manda `''`, que `Date.parse` leia como fecha invalida (400) en vez de «sin fecha».
   expirationDate: formField(
@@ -134,10 +127,7 @@ export const pantryCategoryFilterSchema = z.object({
 export const createProductSchema = z.object({
   name: requiredText(120, 'nombre'),
   category: formDefault(pantryCategoryKeySchema, 'other'),
-  unit: formDefault(
-    z.enum(['g', 'kg', 'ml', 'l', 'cup', 'tbsp', 'tsp', 'unit', 'bunch', 'slice', 'piece']),
-    'unit'
-  ),
+  unit: formDefault(pantryUnitSchema, 'unit'),
   quantity: formDefault(formNumber({ min: 0, max: 100000 }), 0),
   expirationDate: optionalDate('caducidad'),
   notes: formText(500, 'nota'),

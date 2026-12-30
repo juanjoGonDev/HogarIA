@@ -32,7 +32,7 @@ function seedReceipt(userId: string, beforeHousehold: boolean): string {
     database
       .prepare(
         `INSERT INTO receipt_items (id, receipt_id, name, quantity, unit, category, price_minor, confidence, position)
-         VALUES (?, ?, 'Pienso QA', 1, 'ud', 'other', 450, 0.99, 0)`
+         VALUES (?, ?, 'Pienso QA', 1, 'lata', 'other', 450, 0.99, 0)`
       )
       .run(`${id}-food`, id);
   } finally {
@@ -106,7 +106,7 @@ for (const beforeHousehold of [false, true]) {
     const row = page.locator('tr.ingredient-item').filter({ hasText: 'Pienso QA' });
     await row.locator('[data-test^="pantry-editar-"]').click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.locator('#pantry-ingredient-unit')).toHaveValue('ud');
+    await expect(dialog.locator('#pantry-ingredient-unit')).toHaveValue('lata');
     await dialog.locator('[data-test="pantry-picker-categoria"] button').first().click();
     await page.getByRole('option', { name: /Panadería/ }).click();
     await page.screenshot({
@@ -115,16 +115,28 @@ for (const beforeHousehold of [false, true]) {
     });
     await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(dialog).toBeHidden();
-    expect(await product()).toMatchObject({ category: 'bakery', unit: 'ud' });
+    expect(await product()).toMatchObject({ category: 'bakery', unit: 'lata' });
 
     await page.goto(`/pantry/inventario/${(await product()).id}/editar`);
     const unit = page.locator('[data-test="editar-campo-unidad"] button').first();
-    await expect(unit).toContainText('ud');
+    await expect(unit).toContainText('lata');
     await page.locator('[data-test="editar-campo-categoria"] button').first().click();
     await page.getByRole('option', { name: /Mascotas/ }).click();
     await page.getByRole('button', { name: /^Guardar/ }).click();
     await page.waitForURL(/\/pantry\/inventario\/[^/]+$/);
-    expect(await product()).toMatchObject({ category: 'mascotas', unit: 'ud' });
+    expect(await product()).toMatchObject({ category: 'mascotas', unit: 'lata' });
+
+    await page.goto(`/pantry/products/${(await product()).id}`);
+    await expect(
+      page.locator('[data-test="gestor-productos-campo-unidad"] button').first()
+    ).toContainText('lata');
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' && response.url().includes('/pantry/products/')
+    );
+    await page.getByRole('button', { name: /^Guardar/ }).click();
+    expect((await saved).ok()).toBeTruthy();
+    expect(await product()).toMatchObject({ category: 'mascotas', unit: 'lata' });
 
     const longName = `Pienso QA ${'x'.repeat(130)}`;
     const database = new Database(process.env.DATABASE_PATH!);

@@ -41,6 +41,7 @@ import {
   normalizarAlias,
   valorDeQuery
 } from './pantry-gestor.util';
+import { pantryUnitOptions } from './pantry-units';
 
 type FilaProducto = PantryProduct & { listLines: number };
 
@@ -1084,16 +1085,9 @@ export class PantryProductsComponent implements OnInit {
     { value: 'expiring', clave: 'pantry.productos_caducan' }
   ];
 
-  protected readonly opcionesUnidad: PickerOption[] = [
-    { value: 'g', label: this.i18n.t('pantry.gramos_g') },
-    { value: 'kg', label: this.i18n.t('pantry.kilogramos_kg') },
-    { value: 'ml', label: this.i18n.t('pantry.mililitros_ml') },
-    { value: 'l', label: this.i18n.t('pantry.litros_l') },
-    { value: 'unit', label: this.i18n.t('pantry.unidades') },
-    { value: 'cup', label: this.i18n.t('pantry.tazas') },
-    { value: 'tbsp', label: this.i18n.t('pantry.cucharadas') },
-    { value: 'tsp', label: this.i18n.t('pantry.cucharaditas') }
-  ];
+  protected get opcionesUnidad(): PickerOption[] {
+    return pantryUnitOptions(this.ficha?.unit, (key) => this.i18n.t(key));
+  }
 
   protected get catalogo(): Map<
     string,

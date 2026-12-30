@@ -2711,8 +2711,8 @@ describe('cerrar una compra deja el precio por establecimiento (§12g)', () => {
       .prepare('SELECT name, quantity, unit, location, category FROM ingredients ORDER BY name')
       .all() as any[];
     expect(filas).toEqual([
-      { name: 'Mineral', quantity: 3, unit: 'ud', location: 'pantry', category: 'other' },
-      { name: 'Pan de pueblo', quantity: 1, unit: 'ud', location: 'pantry', category: 'other' },
+      { name: 'Mineral', quantity: 3, unit: 'unit', location: 'pantry', category: 'other' },
+      { name: 'Pan de pueblo', quantity: 1, unit: 'unit', location: 'pantry', category: 'bakery' },
       // La clave es la que compara, no el nombre: «Leche semidesnatada» es la ficha «leche semidesnatada»
       // que ya estaba en casa, y entra en ella, no al lado.
       {

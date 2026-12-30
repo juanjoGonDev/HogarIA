@@ -8,6 +8,7 @@ import {
   updateReceiptItemSchema,
   updateReceiptSchema
 } from '../schemas/receipts.schema.js';
+import { addPantryStock } from '../utils/pantry-stock.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import { storeTicket, detectarKindTicket } from '../utils/uploads.js';
 import { ensureDefaultCategories as ensurePantryCategories } from '../utils/pantry-categories.js';
@@ -904,7 +905,6 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
   let precios = 0;
   let pantryMoved = 0;
   let pantryMerged = 0;
-  let categoriasValidas = new Set<string>();
   const productosParaBuscarImagen = new Set<string>();
 
   db.transaction(() => {
@@ -937,40 +937,12 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
         })
       : null;
     db.prepare('UPDATE receipts SET store_id = ? WHERE id = ?').run(storeId, recibo.id);
-    // El catalogo de la casa, ya con las categorias por defecto creadas: la categoria de la
-    // linea solo se respeta si existe de verdad (## 12aj: 'category' es clave de pantry).
-    categoriasValidas = new Set(
-      (
-        db
-          .prepare(
-            `SELECT key FROM pantry_categories
-             WHERE household_id = ? OR (household_id IS NULL AND user_id = ?)`
-          )
-          .all(householdId, userId) as { key: string }[]
-      ).map((fila) => fila.key)
-    );
     const apuntaPrecio = db.prepare(
       `INSERT INTO price_observations
          (id, user_id, household_id, receipt_id, product_key, product_name, store_id, store_name,
           price_minor, quantity, source, observed_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'receipt', COALESCE(?, CURRENT_TIMESTAMP))`
     );
-    const buscaFicha = db.prepare(
-      `SELECT id, name, quantity FROM ingredients
-       WHERE (household_id = ? OR (household_id IS NULL AND user_id = ?))
-         AND lower(trim(name)) = lower(trim(?))`
-    );
-    const sumaStock = db.prepare(
-      'UPDATE ingredients SET quantity = quantity + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-    );
-    const reponeStock = db.prepare(
-      'UPDATE ingredients SET quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-    );
-    const meteFicha = db.prepare(
-      `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, expiration_date, location, image, barcode, notes, aliases)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'pantry', NULL, NULL, NULL, '[]')`
-    );
-
     for (const linea of lineas) {
       const cantidad = Number(linea.quantity) > 0 ? Number(linea.quantity) : 1;
       if (linea.price_minor !== null && linea.price_minor !== undefined) {
@@ -990,42 +962,19 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
         precios += 1;
       }
 
-      // ——— al inventario, con la categoria revisada: la regla de duplicados es la del vuelco de
-      // la compra (## 12ag): misma ficha con stock SUMA; ficha a cero REPONE; sin ficha CREA —
-      // pero aqui la categoria la decide la revision, no la reserva.
-      const candidatos = buscaFicha.all(householdId, userId, linea.name) as {
-        id: string;
-        name: string;
-        quantity: number;
-      }[];
-      const clave = productKeyOf(linea.name);
-      const ficha = candidatos.find((fila) => productKeyOf(fila.name) === clave) ?? null;
-      if (ficha) {
-        if (Number(ficha.quantity) > 0) {
-          sumaStock.run(cantidad, ficha.id);
-          pantryMerged += 1;
-        } else {
-          reponeStock.run(cantidad, ficha.id);
-          pantryMoved += 1;
+      const entrada = addPantryStock(
+        db,
+        { userId, householdId },
+        {
+          name: linea.name,
+          quantity: cantidad,
+          unit: linea.unit,
+          category: linea.category
         }
-        productosParaBuscarImagen.add(ficha.id);
-        continue;
-      }
-      const categoria = categoriasValidas.has(String(linea.category))
-        ? String(linea.category)
-        : 'other';
-      const ingredientId = nanoid();
-      meteFicha.run(
-        ingredientId,
-        userId,
-        householdId,
-        linea.name,
-        categoria,
-        cantidad,
-        linea.unit ?? 'unit'
       );
-      productosParaBuscarImagen.add(ingredientId);
-      pantryMoved += 1;
+      if (entrada.outcome === 'merged') pantryMerged += 1;
+      else pantryMoved += 1;
+      productosParaBuscarImagen.add(entrada.id);
     }
 
     db.prepare(
