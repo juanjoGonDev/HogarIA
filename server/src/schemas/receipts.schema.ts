@@ -129,7 +129,7 @@ const receiptItemInputObject = z.object({
   name: z.string().trim().min(2, 'Nombre demasiado corto'),
   quantity: formDefault(z.coerce.number().positive().max(10000), 1),
   unit: formField(z.string().trim()),
-  category: formField(z.string().trim().max(64)),
+  category: formField(z.string().trim().max(120)),
   priceMinor: formField(z.coerce.number().int().min(0).max(100_000_000)),
   offer: offerTicket,
   discount: formField(receiptDiscount),

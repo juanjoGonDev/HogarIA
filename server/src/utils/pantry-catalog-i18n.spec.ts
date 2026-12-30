@@ -43,7 +43,8 @@ function mapaDeLabels(nombre: string): Map<string, string> {
   if (i < 0) throw new Error(`falta ${nombre} en core/i18n/labels.ts`);
   const bloque = labels.slice(i, labels.indexOf('};', i));
   const out = new Map<string, string>();
-  for (const m of bloque.matchAll(/'([^']+)':\s*'(pantry\.[a-z_.]+)'/g)) out.set(m[1], m[2]);
+  for (const m of bloque.matchAll(/(?:'([^']+)'|([\p{L}]+)):\s*'(pantry\.[a-z_.]+)'/gu))
+    out.set(m[1] ?? m[2], m[3]);
   return out;
 }
 
@@ -54,7 +55,8 @@ function idiomas(): { es: Map<string, string>; en: Map<string, string> } {
     if (i < 0) throw new Error(`falta ${ident} en dict/pantry.ts`);
     const bloque = dict.slice(i, dict.indexOf('\n}', i));
     const out = new Map<string, string>();
-    for (const m of bloque.matchAll(/'([^']+)':\s*'((?:[^'\\]|\\.)*)'/g)) out.set(m[1], m[2].replace(/\\'/g, "'"));
+    for (const m of bloque.matchAll(/'([^']+)':\s*'((?:[^'\\]|\\.)*)'/g))
+      out.set(m[1], m[2].replace(/\\'/g, "'"));
     return out;
   };
   return { es: parse('pantryEs'), en: parse('pantryEn') };
@@ -111,7 +113,10 @@ describe('los dos catalogos del semillero (## 12w)', () => {
 
   it('ningun nombre del catalogo se queda sin clave en el diccionario', () => {
     const { es, en } = idiomas();
-    const claves = [...mapaDeLabels('FOOD_LABEL_KEYS').values(), ...mapaDeLabels('UTENSIL_LABEL_KEYS').values()];
+    const claves = [
+      ...mapaDeLabels('FOOD_LABEL_KEYS').values(),
+      ...mapaDeLabels('UTENSIL_LABEL_KEYS').values()
+    ];
     expect(claves.length).toBe(122);
     for (const clave of claves) {
       expect(en.has(clave)).toBe(true);
@@ -130,7 +135,10 @@ describe('los puntos de pintura del catalogo (## 12w)', () => {
 
   it('y quien lee las lineas de un ticket fotografiado las deja intactas', () => {
     // Es la otra mitad de la regla: el texto de otra persona no se corrige, aunque se parezca al catalogo.
-    const detalle = readFileSync(join(FRONT, 'features/shopping/shopping-list-detail.component.ts'), 'utf8');
+    const detalle = readFileSync(
+      join(FRONT, 'features/shopping/shopping-list-detail.component.ts'),
+      'utf8'
+    );
     expect(detalle).toContain('{{ line.name }}');
     expect(detalle.includes('line.name | catalog')).toBe(false);
   });
@@ -141,7 +149,10 @@ describe('la pipe de lectura (## 12w)', () => {
 
   it('es impura: pura no se vuelve a evaluar al cambiar de idioma', () => {
     const fuente = readFileSync(PIPE, 'utf8');
-    const decorador = fuente.slice(fuente.indexOf('@Pipe('), fuente.indexOf('})', fuente.indexOf('@Pipe(')));
+    const decorador = fuente.slice(
+      fuente.indexOf('@Pipe('),
+      fuente.indexOf('})', fuente.indexOf('@Pipe('))
+    );
     expect(decorador).toContain('pure: false');
     expect(decorador).toContain('standalone: true');
   });
@@ -166,15 +177,25 @@ const CATALOGOS = join(REPO_ROOT, 'server/src/utils/pantry-categories.ts');
 const PANTRY_COMPONENT = join(REPO_ROOT, 'frontend/src/app/features/pantry/pantry.component.ts');
 
 /** `DEFAULT_PANTRY_CATEGORIES` del server: las claves y los nombres con los que nace una casa. */
-function categoriasDeFabrica(): { key: string; name: string; color: string; parent: string | null }[] {
+function categoriasDeFabrica(): {
+  key: string;
+  name: string;
+  color: string;
+  parent: string | null;
+}[] {
   const texto = readFileSync(CATALOGOS, 'utf8');
   const i = texto.indexOf('export const DEFAULT_PANTRY_CATEGORIES');
   if (i < 0) throw new Error('DEFAULT_PANTRY_CATEGORIES ya no esta en pantry-categories.ts');
   const bloque = texto.slice(i, texto.indexOf('];', i));
   // Desde la ## 12aa el semillero tiene padres: la fila puede traer `parent` al final, y el contrato del test
   // (etiquetas, orden, reserva) es igual para las hojas; el padre solo pide su propia etiqueta de fabrica.
-  const filas = [...bloque.matchAll(/\{\s*key:\s*'([^']+)',\s*name:\s*'([^']+)',\s*color:\s*'(#[0-9A-Fa-f]{6})'(?:,\s*parent:\s*'([^']+)')?\s*\}/g)];
-  if (filas.length < 13) throw new Error(`el semillero de categorias se ha leido corto: ${filas.length} filas`);
+  const filas = [
+    ...bloque.matchAll(
+      /\{\s*key:\s*'([^']+)',\s*name:\s*'([^']+)',\s*color:\s*'(#[0-9A-Fa-f]{6})'(?:,\s*parent:\s*'([^']+)')?\s*\}/g
+    )
+  ];
+  if (filas.length < 13)
+    throw new Error(`el semillero de categorias se ha leido corto: ${filas.length} filas`);
   return filas.map((m) => ({ key: m[1], name: m[2], color: m[3], parent: m[4] ?? null }));
 }
 
@@ -184,7 +205,8 @@ function mapaDeLabels2x(nombre: string): Map<string, string> {
   const bloque = labels.slice(i, labels.indexOf('};', i));
   const out = new Map<string, string>();
   for (const m of bloque.matchAll(/^\s*([a-z ]+):\s*'(pantry\.[a-z_.]+)'/gm)) out.set(m[1], m[2]);
-  for (const m of bloque.matchAll(/^\s*([a-z ]+):\s*'([^']+)'/gm)) if (!out.has(m[1])) out.set(m[1], m[2]);
+  for (const m of bloque.matchAll(/^\s*([a-z ]+):\s*'([^']+)'/gm))
+    if (!out.has(m[1])) out.set(m[1], m[2]);
   return out;
 }
 
@@ -222,7 +244,8 @@ describe('las categorias de fabrica (## 12x, con su padre desde la ## 12aa)', ()
     const hojas = semillas.filter((s) => s.key !== 'alimentos');
     const texto = readFileSync(PANTRY_COMPONENT, 'utf8');
     const i = texto.indexOf('ingredientCategoriesNoAll: {');
-    if (i < 0) throw new Error('el array de categorias de la despensa ya no esta en pantry.component.ts');
+    if (i < 0)
+      throw new Error('el array de categorias de la despensa ya no esta en pantry.component.ts');
     const bloque = texto.slice(i, texto.indexOf('];', i));
     const vistas = [...bloque.matchAll(/value:\s*'([^']+)'/g)].map((m) => m[1]);
     expect(vistas).toEqual(hojas.map((s) => s.key));

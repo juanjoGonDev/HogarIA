@@ -24,7 +24,8 @@ import { activeHouseholdId } from './household-context.js';
 import {
   createCategory,
   ensureDefaultCategories,
-  findCategoryByKey,
+  findCategoryByNameOrKey,
+  isBakeryProduct,
   pantryCategoryKey
 } from './pantry-categories.js';
 import {
@@ -1857,6 +1858,7 @@ function categoriaReconociblePorNombre(nombre: unknown): string | null {
   ) {
     return 'Papel y desechables';
   }
+  if (isBakeryProduct(nombre)) return 'Panadería';
   return null;
 }
 
@@ -1872,7 +1874,7 @@ function crearCategoriaTicketSiCabe(
 
   const clave = pantryCategoryKey(nombre);
   if (clave === 'other' || clave === 'otros') return 'other';
-  const existente = findCategoryByKey(db, scope, clave);
+  const existente = findCategoryByNameOrKey(db, scope, clave);
   if (existente) return existente.key;
   if (categoriasCreadas.has(clave)) return clave;
   if (categoriasCreadas.size >= MAX_NEW_RECEIPT_CATEGORIES) return 'other';
@@ -1906,9 +1908,12 @@ function resolverCategoriaTicket(
   const propuesta = typeof linea.category === 'string' ? linea.category.trim() : '';
   const scope = { userId, householdId };
   const claveLiteral = propuesta ? pantryCategoryKey(propuesta) : '';
-  const existente = claveLiteral ? findCategoryByKey(db, scope, claveLiteral) : undefined;
+  const existente = claveLiteral ? findCategoryByNameOrKey(db, scope, claveLiteral) : undefined;
   const propuestaReservada = claveLiteral === 'other' || claveLiteral === 'otros';
 
+  if (existente?.key === 'grains' && isBakeryProduct(String(linea.name ?? ''))) {
+    return findCategoryByNameOrKey(db, scope, 'Panadería')?.key ?? existente.key;
+  }
   if (existente && existente.key !== 'other') return existente.key;
   if (linea.createCategory === true && propuesta && !propuestaReservada) {
     return crearCategoriaTicketSiCabe(db, scope, propuesta, categoriasCreadas);

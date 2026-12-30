@@ -369,8 +369,8 @@ describe('household create and join transactions', () => {
     const categories = db
       .prepare('SELECT id, household_id FROM pantry_categories WHERE user_id = ?')
       .all(owner.id) as { id: string; household_id: string }[];
-    expect(categories).toHaveLength(26);
-    expect(new Set(categories.map((category) => category.id)).size).toBe(26);
+    expect(categories).toHaveLength(28);
+    expect(new Set(categories.map((category) => category.id)).size).toBe(28);
     expect(new Set(categories.map((category) => category.household_id))).toEqual(
       new Set(['seeded-previous-house', result.data?.id])
     );
@@ -411,8 +411,8 @@ describe('household create and join transactions', () => {
     const categories = db
       .prepare('SELECT id, household_id FROM pantry_categories WHERE user_id = ?')
       .all(member.id) as { id: string; household_id: string }[];
-    expect(categories).toHaveLength(26);
-    expect(new Set(categories.map((category) => category.id)).size).toBe(26);
+    expect(categories).toHaveLength(28);
+    expect(new Set(categories.map((category) => category.id)).size).toBe(28);
     expect(new Set(categories.map((category) => category.household_id))).toEqual(
       new Set(['old-house', 'target-house'])
     );
@@ -563,7 +563,7 @@ describe('household create and join transactions', () => {
       db
         .prepare('SELECT COUNT(*) AS count FROM pantry_categories WHERE household_id = ?')
         .get(result.data.id)
-    ).toEqual({ count: 13 });
+    ).toEqual({ count: 14 });
   });
 
   it('inicializa la planificación compartida desde el creador sin copiar ni borrar su perfil', async () => {
@@ -703,7 +703,7 @@ describe('household create and join transactions', () => {
         db
           .prepare('SELECT COUNT(*) AS count FROM pantry_categories WHERE household_id = ?')
           .get('target-house')
-      ).toEqual({ count: 13 });
+      ).toEqual({ count: 14 });
     }
   );
 

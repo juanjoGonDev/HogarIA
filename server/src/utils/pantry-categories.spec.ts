@@ -62,7 +62,7 @@ describe('normalizar lo que entra del formulario', () => {
   it('la clave es el dato: minusculas, sin acentos, y tal cual la guarda `ingredients.category`', () => {
     expect(mod.pantryCategoryKey('Bebidas vegetales')).toBe('bebidas vegetales');
     // Las claves de fabrica son las que ya estan escritas en las filas, no un slug nuevo. Desde la ## 12aa
-    // entran trece: el padre `alimentos` abre el arbol, las once hojas de comida se quedan con su clave de
+    // entran catorce: el padre `alimentos` abre el arbol, las doce hojas de comida se quedan con su clave de
     // siempre (lo que guarda `ingredients.category` no se toca), y `other` cierra sin padre.
     expect(mod.DEFAULT_PANTRY_CATEGORIES.map((c) => c.key)).toEqual([
       'alimentos',
@@ -72,6 +72,7 @@ describe('normalizar lo que entra del formulario', () => {
       'fish',
       'dairy',
       'grains',
+      'bakery',
       'spices',
       'condiments',
       'frozen',
@@ -81,7 +82,7 @@ describe('normalizar lo que entra del formulario', () => {
     ]);
     expect(
       mod.DEFAULT_PANTRY_CATEGORIES.filter((c) => c.parent === 'alimentos').map((c) => c.key)
-    ).toHaveLength(11);
+    ).toHaveLength(12);
     expect(mod.PROTECTED_PANTRY_KEY).toBe('other');
   });
 });
@@ -187,7 +188,7 @@ describe('sembrar y borrar', () => {
     expect(personalKeys).toEqual(['personal-only']);
   });
 
-  it('la casa arranca con el padre delante y las doce de siempre detras, y dos veces seguidas no son veintiseis', () => {
+  it('la casa arranca con el padre delante y sus hojas detras, y dos veces seguidas no se duplican', () => {
     mod.ensureDefaultCategories(db, 'u-a', null);
     mod.ensureDefaultCategories(db, 'u-a', null);
     const filas = db
@@ -198,13 +199,13 @@ describe('sembrar y borrar', () => {
       key: string;
       parent_key: string | null;
     }[];
-    expect(filas).toHaveLength(13);
+    expect(filas).toHaveLength(14);
     expect(filas[0].key).toBe('alimentos');
     expect(filas[0].parent_key).toBeNull();
     expect(filas[1].key).toBe('vegetables');
     expect(filas[1].parent_key).toBe('alimentos');
-    expect(filas[12].key).toBe('other');
-    expect(filas[12].parent_key).toBeNull(); // la reserva no cuelga de nadie: es donde cae lo que no encaja
+    expect(filas[13].key).toBe('other');
+    expect(filas[13].parent_key).toBeNull(); // la reserva no cuelga de nadie: es donde cae lo que no encaja
   });
 
   it('el nombre sembrado es la etiqueta en castellano que ya pinta la pantalla, palabra por palabra', () => {
@@ -224,6 +225,7 @@ describe('sembrar y borrar', () => {
       'Pescados',
       'Lácteos',
       'Cereales',
+      'Panadería',
       'Especias',
       'Condimentos',
       'Congelados',
@@ -362,7 +364,81 @@ describe('sembrar y borrar', () => {
       );
       expect(
         db.prepare("SELECT COUNT(*) AS count FROM pantry_categories WHERE user_id = 'u-a'").get()
-      ).toEqual({ count: 26 });
+      ).toEqual({ count: 28 });
+    });
+  });
+
+  describe('Panaderia en casas que ya existian', () => {
+    function oldHouse(): void {
+      mod.ensureDefaultCategories(db, 'u-a', null);
+      db.prepare("DELETE FROM pantry_categories WHERE key = 'bakery'").run();
+      const product = db.prepare(
+        `INSERT INTO ingredients (id, user_id, name, category, quantity, unit)
+         VALUES (?, 'u-a', ?, ?, 1, 'unit')`
+      );
+      product.run('pan', 'Pan', 'grains');
+      product.run('molde', 'Pan de molde', 'grains');
+      product.run('harina', 'Harina de pan', 'grains');
+      product.run('arroz', 'Arroz', 'grains');
+      product.run('congelado', 'Pan congelado', 'frozen');
+    }
+
+    function categoriesOfProducts(): Record<string, string> {
+      return Object.fromEntries(
+        (
+          db.prepare("SELECT id, category FROM ingredients WHERE user_id = 'u-a'").all() as {
+            id: string;
+            category: string;
+          }[]
+        ).map((row) => [row.id, row.category])
+      );
+    }
+
+    it('mueve solo el pan que seguia en Cereales, una vez, y respeta que se borre despues', async () => {
+      const { addBakeryCategoryOnce } = await import('./seed-data.js');
+      oldHouse();
+      db.pragma('user_version = 0');
+      addBakeryCategoryOnce(db);
+      expect(categoriesOfProducts()).toEqual({
+        pan: 'bakery',
+        molde: 'bakery',
+        harina: 'grains',
+        arroz: 'grains',
+        congelado: 'frozen'
+      });
+      expect(
+        mod.findCategoryByKey(db, { userId: 'u-a', householdId: null }, 'bakery')
+      ).toMatchObject({ name: 'Panadería', parentKey: 'alimentos' });
+
+      db.prepare("UPDATE ingredients SET category = 'grains' WHERE id = 'pan'").run();
+      db.prepare("DELETE FROM pantry_categories WHERE key = 'bakery'").run();
+      addBakeryCategoryOnce(db);
+      expect(categoriesOfProducts()['pan']).toBe('grains');
+      expect(
+        mod.findCategoryByKey(db, { userId: 'u-a', householdId: null }, 'bakery')
+      ).toBeUndefined();
+    });
+
+    it('usa la Panaderia que la casa ya tenia', () => {
+      oldHouse();
+      mod.createCategory(db, {
+        userId: 'u-a',
+        householdId: null,
+        name: 'Panaderia',
+        idFactory: () => 'own-bakery'
+      });
+      mod.addBakeryCategory(db, 'u-a', null);
+      expect(categoriesOfProducts()['pan']).toBe('panaderia');
+      expect(
+        mod.findCategoryByKey(db, { userId: 'u-a', householdId: null }, 'bakery')
+      ).toBeUndefined();
+    });
+
+    it('no confunde el pan con sus ingredientes', () => {
+      for (const name of ['PAN BARRA', 'Baguette', 'Cruasán', 'Bread'])
+        expect(mod.isBakeryProduct(name)).toBe(true);
+      for (const name of ['Pan rallado', 'Harina de pan', 'Pañales', 'Panceta', 'Empanada'])
+        expect(mod.isBakeryProduct(name)).toBe(false);
     });
   });
 
@@ -373,7 +449,7 @@ describe('sembrar y borrar', () => {
       expect(mod.clavesDeSubarbol(db, scope, 'alimentos')).toEqual(
         expect.arrayContaining(['alimentos', 'vegetables', 'beverages'])
       );
-      expect(mod.clavesDeSubarbol(db, scope, 'alimentos')).toHaveLength(12);
+      expect(mod.clavesDeSubarbol(db, scope, 'alimentos')).toHaveLength(13);
       expect(mod.clavesDeSubarbol(db, scope, 'vegetables')).toEqual(['vegetables']);
       // Una clave que la casa no tiene no es un error: es un filtro vacio, que es la verdad.
       expect(mod.clavesDeSubarbol(db, scope, 'no-existe')).toEqual(['no-existe']);

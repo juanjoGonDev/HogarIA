@@ -467,10 +467,16 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                   <span class="tabla__celda tabla__celda--categoria" role="cell">
                     @if (revisable(t.status)) {
                       <app-picker
+                        #categoria
+                        [label]="'receipts.categoria' | t"
                         [options]="opcionesCategoria()"
                         [value]="linea.category"
                         [floatingPanel]="true"
-                        (valueChange)="editarLinea(linea, { category: $event ?? 'other' })"
+                        [allowCustom]="true"
+                        [filterFrom]="0"
+                        [customLabel]="'receipts.crear_categoria' | t"
+                        [searchPlaceholder]="'receipts.buscar_o_crear_categoria' | t"
+                        (valueChange)="elegirCategoria(linea, $event ?? 'other', categoria)"
                       />
                     } @else {
                       {{ nombreCategoria(linea.category) }}
@@ -1883,6 +1889,31 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
     const actualizada = await this.service.updateLine(this.id, linea.id, cambios);
     if (!actualizada) return;
     this.service.loadReceipt(this.id);
+  }
+
+  async elegirCategoria(
+    linea: LineaEnPantalla,
+    valor: string,
+    selector: { value: string | null }
+  ): Promise<void> {
+    let category = this.pantry
+      .categories()
+      .find(
+        (categoria) =>
+          categoria.key === valor ||
+          categoria.name.localeCompare(valor, 'es', { sensitivity: 'base' }) === 0
+      )?.key;
+    if (!category) {
+      const creada = await this.pantry.createCategory({ name: valor });
+      if (!creada.ok) {
+        selector.value = linea.category;
+        this.toast.error(this.i18n.t('receipts.categoria_error'));
+        return;
+      }
+      category = creada.data.key;
+    }
+    selector.value = category;
+    await this.editarLinea(linea, { category });
   }
 
   abrirEditorPromocion(linea: LineaEnPantalla): void {

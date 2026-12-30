@@ -56,8 +56,8 @@ export function buildTicketPrompt(input: { esPdf: boolean; language?: AiOutputLa
       : 'Al proponer una categoria nueva, usa un nombre breve y legible en español de España, no una clave ni un slug.';
   const categoryExamples =
     input.language === 'en'
-      ? 'Group hygiene, aloe gel, moisturiser and toothpaste under `Personal care`; detergent, bleach and fabric softener under `Household cleaning`; paper rolls, toilet paper, tissues and napkins under `Household paper and disposables`.'
-      : 'higiene, aloe, crema, dentifrico y cuidado personal van juntos en `Cuidado personal`; detergente, lejia, suavizante y limpieza van en `Limpieza del hogar`; rollos de papel, papel higienico, pañuelos y servilletas van en `Papel y desechables`.';
+      ? 'Group hygiene, aloe gel, moisturiser and toothpaste under `Personal care`; detergent, bleach and fabric softener under `Household cleaning`; paper rolls, toilet paper, tissues and napkins under `Household paper and disposables`; bread and pastries under `Bakery`.'
+      : 'higiene, aloe, crema, dentifrico y cuidado personal van juntos en `Cuidado personal`; detergente, lejia, suavizante y limpieza van en `Limpieza del hogar`; rollos de papel, papel higienico, pañuelos y servilletas van en `Papel y desechables`; pan y bolleria van en `Panadería`.';
   const system = [
     'Eres el lector de tickets de compra de una casa. Tu salida es UN objeto JSON y nada mas: sin markdown, sin prosa antes ni despues, sin comentarios.',
     'Reglas que no se pueden romper:',
