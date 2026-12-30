@@ -8,6 +8,16 @@ const PROVIDER_ERROR_TYPES = [
   'insufficient_quota'
 ] as const;
 const PROVIDER_ERROR_CODES = [
+  'server_error',
+  'invalid_image',
+  'invalid_image_format',
+  'invalid_base64_image',
+  'image_too_large',
+  'image_too_small',
+  'image_parse_error',
+  'image_file_too_large',
+  'unsupported_image_media_type',
+  'empty_image_file',
   'unsupported_parameter',
   'unsupported_value',
   'invalid_value',

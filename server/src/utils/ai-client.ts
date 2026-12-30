@@ -633,6 +633,7 @@ async function awaitBackgroundResponse(input: BackgroundRequest): Promise<Backgr
       );
     }
     if (['failed', 'cancelled'].includes(currentStatus)) {
+      providerError = safeProviderError({ error: candidate?.error ?? {} });
       throw new AiCallError(
         'PROVIDER',
         currentStatus === 'cancelled'
