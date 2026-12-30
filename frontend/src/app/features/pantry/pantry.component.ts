@@ -21,6 +21,7 @@ import {
 import type { DataTableColumna } from '../../shared/components/ui/data-table/data-table.types';
 import { quitarAcentos, valorTipado } from '../../shared/components/ui/data-table/data-table.util';
 import { ModalComponent } from '../../shared/components/ui/modal/modal.component';
+import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
 import { LoadingComponent } from '../../shared/components/ui/loading/loading.component';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { TooltipComponent } from '../../shared/components/ui/tooltip/tooltip.component';
@@ -72,6 +73,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
     BadgeComponent,
     ModalComponent,
     LoadingComponent,
+    LoadErrorComponent,
     CheckboxComponent,
     TooltipComponent,
     DataTableComponent,
@@ -96,7 +98,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
             (onClick)="abrirCatalogo()"
             data-test="pantry-anadir-catalogo"
           >
-            {{ 'pantry.catalogo_anadir' | t }}
+            {{ 'pantry.buscar_en_el_catalogo' | t }}
           </app-button>
           <app-button
             variant="primary"
@@ -476,7 +478,13 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
           [message]="'onboarding.cargando_utensilios' | t"
         ></app-loading>
 
-        <div *ngIf="!utensilsLoading()" class="utensils">
+        <app-load-error
+          *ngIf="utensilsFailed() && !utensilsLoading()"
+          [message]="'pantry.no_se_pudieron_cargar_utensilios' | t"
+          (retry)="loadUtensils()"
+        />
+
+        <div *ngIf="!utensilsLoading() && !utensilsFailed()" class="utensils">
           <div class="utensils-meta">
             <span>{{
               'pantry.de_marcados' | t: { owned: ownedUtensilsCount(), total: utensilTotal() }
@@ -1123,6 +1131,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
         flex-wrap: wrap;
       }
       .lote__btn {
+        min-height: 44px;
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -1157,8 +1166,8 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
       .lote__x {
         display: grid;
         place-items: center;
-        width: 32px;
-        height: 32px;
+        width: 44px;
+        height: 44px;
         padding: 0;
         background: none;
         color: var(--text-secondary);
@@ -1496,6 +1505,7 @@ export class PantryComponent implements OnInit {
   });
   isSaving = signal(false);
   utensilsLoading = signal(true);
+  utensilsFailed = signal(false);
   formErrors = { name: signal(''), quantity: signal('') };
 
   // Utensilios: modal de alta (el boton "+ Agregar" lo abre en esta pestaña)
@@ -1980,12 +1990,13 @@ export class PantryComponent implements OnInit {
     void this.loadUtensils();
   }
 
-  private async loadUtensils(): Promise<void> {
+  protected async loadUtensils(): Promise<void> {
     this.utensilsLoading.set(true);
+    this.utensilsFailed.set(false);
     try {
       await firstValueFrom(this.pantryService.loadUtensils());
     } catch {
-      /* el interceptor ya avisa; la pantalla enseña el empty-state de siempre */
+      this.utensilsFailed.set(true);
     }
     this.utensilsLoading.set(false);
   }

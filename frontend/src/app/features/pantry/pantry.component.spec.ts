@@ -167,6 +167,19 @@ describe('PantryComponent', () => {
     expect(component.formData.name).toBe('');
   });
 
+  it('tells a failed utensil load apart from having none, and retries', async () => {
+    pantryService.loadUtensils.and.returnValues(
+      throwError(() => new Error('offline')),
+      of([])
+    );
+    const component = createComponent();
+    await component['loadUtensils']();
+    expect(component.utensilsFailed()).toBeTrue();
+    expect(component.utensilsLoading()).toBeFalse();
+    await component['loadUtensils']();
+    expect(component.utensilsFailed()).toBeFalse();
+  });
+
   it('opens the utensil form instead of the ingredient form from the utensils tab', () => {
     const component = createComponent();
     component.activeTab.set('utensils');

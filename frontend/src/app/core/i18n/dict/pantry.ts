@@ -20,6 +20,11 @@ export const pantryEs = {
   'pantry.catalogo_todas': 'Todos los pasillos',
   'pantry.catalogo_pasillos': 'Pasillos del catálogo',
   'pantry.catalogo_anadir': 'Añadir al inventario',
+  'pantry.buscar_en_el_catalogo': 'Buscar en el catálogo',
+  'pantry.no_se_pudieron_cargar_utensilios': 'No se han podido cargar tus utensilios.',
+  'pantry.catalogo_anadir_filtrados_titulo': 'Añadir {n} productos',
+  'pantry.catalogo_anadir_filtrados_pregunta':
+    'Se añadirán a tu inventario los {n} productos que muestra el catálogo.',
   'pantry.catalogo_en_casa': 'En tu inventario',
   'pantry.catalogo_anadir_filtrados': 'Añadir los {n} de la pantalla',
   'pantry.catalogo_resultados': '{n} productos',
@@ -459,6 +464,11 @@ export const pantryEn: Record<keyof typeof pantryEs, string> = {
   'pantry.catalogo_todas': 'All aisles',
   'pantry.catalogo_pasillos': 'Catalog aisles',
   'pantry.catalogo_anadir': 'Add to inventory',
+  'pantry.buscar_en_el_catalogo': 'Browse catalog',
+  'pantry.no_se_pudieron_cargar_utensilios': 'Your utensils could not be loaded.',
+  'pantry.catalogo_anadir_filtrados_titulo': 'Add {n} products',
+  'pantry.catalogo_anadir_filtrados_pregunta':
+    'The {n} products shown in the catalog will be added to your inventory.',
   'pantry.catalogo_en_casa': 'In your inventory',
   'pantry.catalogo_anadir_filtrados': 'Add these {n} from the screen',
   'pantry.catalogo_resultados': '{n} products',

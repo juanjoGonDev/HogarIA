@@ -513,6 +513,8 @@ test.describe('Cesta: iconos, oferta y descuento', () => {
     await expect(page.locator('[data-test="offer-chip"]')).toHaveAccessibleName('3x2');
     await expect(page.locator('[data-test="offer-chip"]')).toHaveAttribute('title', /Oferta 3x2/);
     await offerChip.click();
+    await expect(page.locator('[data-test="edit-sheet"]')).toBeVisible();
+    await page.locator('[data-test="offer-preset"]', { hasText: '3x2' }).click();
     await expect(page.locator('[data-test="offer-chip"]')).toHaveCount(0);
   });
 

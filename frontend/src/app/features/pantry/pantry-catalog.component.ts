@@ -464,8 +464,8 @@ import {
       .lote__x {
         display: grid;
         place-items: center;
-        width: 32px;
-        height: 32px;
+        width: 44px;
+        height: 44px;
         padding: 0;
         background: none;
         color: var(--text-secondary);
@@ -508,6 +508,7 @@ import {
         flex-wrap: wrap;
       }
       .lote__btn {
+        min-height: 44px;
         font: inherit;
         font-size: var(--text-xs);
         padding: 6px 12px;
@@ -694,8 +695,17 @@ export class PantryCatalogComponent implements OnInit {
     void this.anadirIds([fila.id], fila.name);
   }
 
-  protected anadirFiltrados(): void {
-    void this.anadirIds(this.anadibles().map((fila) => fila.id));
+  protected async anadirFiltrados(): Promise<void> {
+    const ids = this.anadibles().map((fila) => fila.id);
+    const n = ids.length;
+    const accepted =
+      n === 1 ||
+      (await this.confirm.confirm({
+        title: this.i18n.t('pantry.catalogo_anadir_filtrados_titulo', { n }),
+        message: this.i18n.t('pantry.catalogo_anadir_filtrados_pregunta', { n }),
+        confirmText: this.i18n.t('pantry.catalogo_anadir')
+      }));
+    if (accepted) void this.anadirIds(ids);
   }
 
   protected anadirSeleccion(): void {

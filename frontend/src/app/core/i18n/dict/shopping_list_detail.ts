@@ -2,8 +2,13 @@
 // guarda ni lo que se envia a la IA (HOGARIA-SPEC §12s-A). El `en` lo escribe una persona.
 export const shoppingListDetailEs = {
   'shopping_list_detail.2_leche_1kg_tomates': '- 2 Leche\n- 1kg Tomates\nPan de molde',
-  'shopping_list_detail.linea_uno': 'línea',
-  'shopping_list_detail.lineas_varios': 'líneas',
+  'shopping_list_detail.no_se_pudo_cargar': 'No se ha podido cargar la lista.',
+  'shopping_list_detail.todas': 'todas',
+  'shopping_list_detail.precio': 'precio',
+  'shopping_list_detail.falta_una_por_anotar': 'Falta 1 línea por anotar',
+  'shopping_list_detail.faltan_por_anotar': 'Faltan {n} líneas por anotar',
+  'shopping_list_detail.total_del_pago':
+    'Total {total} · lo que no se escribe aquí no entra en el historial.',
   'shopping_list_detail.a_que_se_aplica': 'A qué se aplica',
   'shopping_list_detail.acciones_de_la_linea': 'Acciones de la línea',
   'shopping_list_detail.acciones_de_la_seleccion': 'Acciones de la selección',
@@ -390,8 +395,13 @@ export const shoppingListDetailEn: Record<keyof typeof shoppingListDetailEs, str
   'shopping_list_detail.vaciar_el_carro': 'Empty the basket',
   'shopping_list_detail.ver_desglose': 'Show the breakdown',
   'shopping_list_detail.volver_a_las_listas': 'Back to the lists',
-  'shopping_list_detail.linea_uno': 'line',
-  'shopping_list_detail.lineas_varios': 'lines',
+  'shopping_list_detail.no_se_pudo_cargar': 'The list could not be loaded.',
+  'shopping_list_detail.todas': 'all',
+  'shopping_list_detail.precio': 'price',
+  'shopping_list_detail.falta_una_por_anotar': '1 line still has no price',
+  'shopping_list_detail.faltan_por_anotar': '{n} lines still have no price',
+  'shopping_list_detail.total_del_pago':
+    'Total {total} · anything not written here stays out of the history.',
   'shopping_list_detail.unidad': 'unit',
   'shopping_list_detail.unidades': 'units',
   'shopping_list_detail.aun_sin_precio': 'no price',

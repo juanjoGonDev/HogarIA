@@ -876,8 +876,8 @@ type FilaProducto = PantryProduct & { listLines: number };
       .lote__x {
         display: grid;
         place-items: center;
-        width: 32px;
-        height: 32px;
+        width: 44px;
+        height: 44px;
         padding: 0;
         background: none;
         color: var(--text-secondary);
@@ -909,6 +909,7 @@ type FilaProducto = PantryProduct & { listLines: number };
         flex-wrap: wrap;
       }
       .lote__btn {
+        min-height: 44px;
         font: inherit;
         font-size: var(--text-xs);
         padding: 6px 12px;

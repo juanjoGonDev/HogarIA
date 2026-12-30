@@ -51,7 +51,13 @@ test.describe('El catálogo del supermercado', () => {
 
     // «Añadir lo de la pantalla» cuenta las filas del resultado (no la pagina ni el catalogo) y no duplica.
     await expect(page.locator('[data-test="catalogo-anadir-filtrados"]')).toBeEnabled();
+    const inHouse = await page.locator('[data-test="catalogo-en-casa"]').count();
     await page.locator('[data-test="catalogo-anadir-filtrados"]').click();
+    const confirmation = page.getByRole('dialog', { name: /Añadir \d+ productos/ });
+    await confirmation.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.locator('[data-test="catalogo-en-casa"]')).toHaveCount(inHouse);
+    await page.locator('[data-test="catalogo-anadir-filtrados"]').click();
+    await confirmation.getByRole('button', { name: 'Añadir al inventario' }).click();
     await expect(page.locator('.toast--success .toast__title').last()).toContainText(
       'a tu inventario'
     );

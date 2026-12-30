@@ -6,7 +6,7 @@ import {
   MealType,
   MEAL_ORDER
 } from '../../shared/models/calendar.model';
-import { formatNumber, labels } from './calendar.util';
+import { formatNumber, labels, weekDays } from './calendar.util';
 import { CalendarHouseholdEventsComponent } from './calendar-household-events.component';
 import { CalendarHouseholdTasksComponent } from './calendar-household-tasks.component';
 import { HouseholdEvent } from '../../shared/models/calendar.model';
@@ -337,7 +337,7 @@ export class CalendarMonthComponent {
   private cachedRows: CalendarDayView[][] = [];
 
   /** Cabecera en lunes, como el resto de la app. */
-  readonly weekLabels = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+  readonly weekLabels = weekDays(new Date()).map(labels.dayOfWeekShort);
 
   get rows(): CalendarDayView[][] {
     if (this.cachedSource === this.days) return this.cachedRows;
