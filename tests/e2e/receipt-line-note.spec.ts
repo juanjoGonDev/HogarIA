@@ -163,6 +163,15 @@ async function expectAccessibleNamesNotToAffectGeometry(page: Page, ids: string[
       });
     }, ids);
 
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          animation.effect?.getComputedTiming().iterations === Infinity
+      )
+  );
   const before = await captureGeometry();
   await page.evaluate((inputIds) => {
     for (const id of inputIds) document.getElementById(id)?.removeAttribute('aria-label');
