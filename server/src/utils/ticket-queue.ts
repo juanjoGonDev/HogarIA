@@ -61,7 +61,7 @@ import {
   type InventarioParaPrompt
 } from './ticket-prompt.js';
 import { deduplicateTicketLines } from './ticket-lines-dedup.js';
-import { ticketAnswerSchema } from '../schemas/receipts.schema.js';
+import { isFuturePurchaseDate, ticketAnswerSchema } from '../schemas/receipts.schema.js';
 import { RECEIPT_RESPONSE_FORMAT } from '../schemas/ai-generated-output.schema.js';
 import { leerTicket } from './ticket-files.js';
 import { aiJobLeaseSeconds } from './ai-timeout.js';
@@ -1511,7 +1511,9 @@ async function correr(
         ubicacionGeocodificada?.status === 'resolved'
           ? ubicacionGeocodificada.attribution.url
           : null,
-        validado.data.purchaseDate,
+        validado.data.purchaseDate && !isFuturePurchaseDate(validado.data.purchaseDate)
+          ? validado.data.purchaseDate
+          : null,
         validado.data.currency ?? 'EUR',
         validado.data.totalMinor ?? null,
         JSON.stringify(validado.data.warnings ?? []),

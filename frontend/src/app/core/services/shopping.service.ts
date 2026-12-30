@@ -954,6 +954,17 @@ export class ShoppingService {
     );
   }
 
+  updatePriceDate(id: string, purchaseDate: string): Promise<PriceObservation | null> {
+    return this.request(() =>
+      this.http
+        .patch<{ data: PriceObservation }>(`${this.apiUrl}/prices/${id}`, { purchaseDate })
+        .pipe(
+          map((response) => response.data),
+          tap(() => this.loadPrices())
+        )
+    );
+  }
+
   deletePrice(id: string): Promise<unknown> {
     this.prices.update((prices) => prices.filter((price) => price.id !== id));
     return this.request<unknown>(() =>

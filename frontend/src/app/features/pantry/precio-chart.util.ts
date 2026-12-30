@@ -8,6 +8,7 @@
  * el componente solo pinta lo que estas devuelven.
  */
 
+import { parseInstant } from '../../core/time';
 import type { PriceObservation } from '../../shared/models/shopping.model';
 
 /** Un precio por unidad, en el instante en que se apunto. */
@@ -68,7 +69,7 @@ export function seriesPorTienda(observaciones: PriceObservation[]): SerieTienda[
     .map(([tienda, filas], indice) => {
       const puntos = filas
         .map((fila, orden) => ({
-          ms: Date.parse(fila.observed_at),
+          ms: parseInstant(fila.observed_at)?.getTime() ?? NaN,
           minor: Math.round(Number(fila.price_minor) / (Number(fila.quantity) || 1)),
           orden
         }))

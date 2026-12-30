@@ -16,6 +16,7 @@ import {
 } from '../utils/assistant-action-idempotency.js';
 import { assistantShoppingListScope } from '../utils/assistant-shopping-list-scope.js';
 import { productKeyOf } from '../utils/product-key.js';
+import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
 import {
   PROTECTED_PANTRY_KEY,
@@ -34,6 +35,7 @@ import {
   createItemSchema,
   createListSchema,
   createPriceSchema,
+  updatePriceSchema,
   createSuggestedListSchema,
   listFilterSchema,
   itemLocationsSchema,
@@ -2531,6 +2533,37 @@ shoppingRoutes.post('/prices', async (c) => {
     { success: true, data: db.prepare('SELECT * FROM price_observations WHERE id = ?').get(id) },
     201
   );
+});
+
+shoppingRoutes.patch('/prices/:id', async (c) => {
+  const db = getDatabase();
+  const scope = getScope(c.get('userId'));
+  const { purchaseDate } = updatePriceSchema.parse(await c.req.json().catch(() => ({})));
+  const price = db
+    .prepare(`SELECT id, receipt_id FROM price_observations WHERE id = ? AND ${scope.clause}`)
+    .get(c.req.param('id'), ...scope.params) as
+    { id: string; receipt_id: string | null } | undefined;
+  if (!price) return notFound(c, 'Price');
+
+  db.transaction(() => {
+    const receipt = db
+      .prepare(
+        `UPDATE receipts SET purchase_date = ?, purchase_date_manual = 1, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`
+      )
+      .run(purchaseDate, price.receipt_id);
+    if (receipt.changes > 0) {
+      syncReceiptPriceDates(db, price.receipt_id!);
+    } else {
+      db.prepare(
+        'UPDATE price_observations SET observed_at = ? WHERE id = ? OR receipt_id = ?'
+      ).run(purchaseDate, price.id, price.receipt_id);
+    }
+  })();
+  return c.json({
+    success: true,
+    data: db.prepare('SELECT * FROM price_observations WHERE id = ?').get(price.id)
+  });
 });
 
 shoppingRoutes.delete('/prices/:id', async (c) => {

@@ -1,6 +1,7 @@
 import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { PantryService } from '../../core/services/pantry.service';
@@ -13,10 +14,13 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { BadgeComponent } from '../../shared/components/ui/badge/badge.component';
 import { TagComponent } from '../../shared/components/ui/tag/tag.component';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { InputComponent } from '../../shared/components/ui/input/input.component';
+import { ModalComponent } from '../../shared/components/ui/modal/modal.component';
 import { TooltipComponent } from '../../shared/components/ui/tooltip/tooltip.component';
 import { CatalogLabelPipe } from '../../shared/pipes/catalog-label.pipe';
 import { syncTabWithUrl } from '../../core/utils/tab-url';
-import { daysUntil, formatDateTime } from '../../core/time';
+import { daysUntil, formatDateTime, formatDay, toDayKey } from '../../core/time';
 import {
   productKeyOf,
   formatMoney,
@@ -54,6 +58,10 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
     BadgeComponent,
     TagComponent,
     TooltipComponent,
+    FormsModule,
+    ButtonComponent,
+    InputComponent,
+    ModalComponent,
     PriceChartComponent,
     CatalogLabelPipe,
     PantryProductImageEditorComponent
@@ -283,7 +291,17 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
                           >
                         }
                       </span>
-                      <span class="item__fila--fin">
+                      <span class="item__fila--fin item__fila-acciones">
+                        <app-tooltip position="left" [text]="'pantry.item_cambiar_fecha' | t">
+                          <button
+                            type="button"
+                            class="item__cambiar"
+                            [attr.aria-label]="'pantry.item_cambiar_fecha' | t"
+                            (click)="abrirFecha(obs)"
+                          >
+                            <app-icon name="edit" [size]="15" [label]="null" />
+                          </button>
+                        </app-tooltip>
                         <app-tooltip position="left" [text]="'pantry.item_quitar_precio' | t">
                           <button
                             type="button"
@@ -313,6 +331,44 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
         <p class="item__cargando">{{ 'pantry.item_cargando' | t }}</p>
       }
     </div>
+
+    <app-modal
+      [isOpen]="precioEditado() !== null"
+      (isOpenChange)="cerrarFecha()"
+      [title]="'pantry.item_cambiar_fecha' | t"
+      [safeAreaAware]="true"
+      size="sm"
+    >
+      @if (precioEditado(); as obs) {
+        <form class="item__fecha-form" data-test="item-fecha-form" (ngSubmit)="guardarFecha()">
+          <app-input
+            id="item-fecha-precio"
+            name="purchaseDate"
+            type="date"
+            [label]="'pantry.item_fecha' | t"
+            [required]="true"
+            [max]="hoy"
+            [helper]="obs.receipt_id ? ('pantry.item_cambiar_fecha_ticket' | t) : ''"
+            [error]="fechaFutura() ? ('pantry.item_fecha_futura' | t) : ''"
+            [ngModel]="fechaDraft()"
+            (ngModelChange)="fechaDraft.set($event)"
+          />
+          <div class="item__fecha-acciones">
+            <app-button variant="ghost" type="button" (onClick)="cerrarFecha()">
+              {{ 'common.cancel' | t }}
+            </app-button>
+            <app-button
+              variant="primary"
+              type="submit"
+              [disabled]="!fechaGuardable()"
+              [loading]="fechaGuardando()"
+            >
+              {{ 'common.save' | t }}
+            </app-button>
+          </div>
+        </form>
+      }
+    </app-modal>
   `,
   styles: [
     `
@@ -653,7 +709,7 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
       }
       .item__fila {
         display: grid;
-        grid-template-columns: minmax(120px, 1fr) minmax(90px, 1fr) auto 32px;
+        grid-template-columns: minmax(120px, 1fr) minmax(90px, 1fr) auto 64px;
         gap: var(--space-3);
         align-items: center;
         font-size: var(--text-sm);
@@ -694,6 +750,11 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
         font-size: var(--text-xs);
         margin-left: var(--space-1);
       }
+      .item__fila-acciones {
+        display: inline-flex;
+        gap: var(--space-1);
+      }
+      .item__cambiar,
       .item__quitar {
         display: inline-grid;
         place-items: center;
@@ -706,9 +767,24 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
         cursor: pointer;
         transition: var(--transition-fast);
       }
+      .item__cambiar:hover {
+        color: var(--primary-dark);
+        background: var(--bg-tertiary);
+      }
       .item__quitar:hover {
         color: var(--error);
         background: var(--bg-tertiary);
+      }
+
+      .item__fecha-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-5);
+      }
+      .item__fecha-acciones {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--space-3);
       }
 
       /* ── movil: la cabecera se apila y el historial respira ── */
@@ -720,10 +796,21 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
           justify-content: flex-start;
         }
         .item__fila {
-          grid-template-columns: 1fr auto 32px;
+          grid-template-columns: 1fr auto;
+          gap: 0 var(--space-3);
         }
-        .item__fila-fecha {
-          grid-column: 1 / -1;
+        .item__fila-acciones {
+          order: 1;
+          margin-right: calc(-1 * var(--space-3));
+        }
+        .item__fila-tienda,
+        .item__fila-pago {
+          order: 2;
+        }
+        .item__cambiar,
+        .item__quitar {
+          width: 44px;
+          height: 44px;
         }
         .item__fila--cab {
           display: none;
@@ -746,6 +833,18 @@ export class PantryItemComponent implements OnInit {
   readonly precios = signal<PriceObservation[]>([]);
   readonly preciosCargando = signal(false);
   private preciosPedidos = false;
+  readonly precioEditado = signal<PriceObservation | null>(null);
+  readonly fechaDraft = signal('');
+  readonly fechaGuardando = signal(false);
+  hoy = toDayKey(new Date());
+  readonly fechaFutura = computed(() => this.fechaDraft() > this.hoy);
+  readonly fechaGuardable = computed(() => {
+    const observacion = this.precioEditado();
+    const fecha = this.fechaDraft();
+    return (
+      !!observacion && !!fecha && !this.fechaFutura() && fecha !== toDayKey(observacion.observed_at)
+    );
+  });
 
   readonly series = computed<SerieTienda[]>(() => seriesPorTienda(this.precios()));
   private readonly categoriasPorClave = computed(
@@ -826,8 +925,8 @@ export class PantryItemComponent implements OnInit {
     return tienda ?? this.i18n.t('pantry.item_sin_tienda');
   }
 
-  cuando(valor: string | Date): string {
-    return formatDateTime(valor);
+  cuando(valor: string): string {
+    return toDayKey(valor) === valor ? formatDay(valor) : formatDateTime(valor);
   }
 
   dinero(minor: number): string {
@@ -853,12 +952,43 @@ export class PantryItemComponent implements OnInit {
 
   // ── acciones ──
 
+  abrirFecha(observacion: PriceObservation): void {
+    this.hoy = toDayKey(new Date());
+    this.fechaDraft.set(toDayKey(observacion.observed_at));
+    this.precioEditado.set(observacion);
+  }
+
+  cerrarFecha(): void {
+    if (!this.fechaGuardando()) this.precioEditado.set(null);
+  }
+
+  async guardarFecha(): Promise<void> {
+    const observacion = this.precioEditado();
+    if (!observacion || !this.fechaGuardable() || this.fechaGuardando()) return;
+    this.fechaGuardando.set(true);
+    const guardada = await this.shopping.updatePriceDate(observacion.id, this.fechaDraft());
+    this.fechaGuardando.set(false);
+    if (!guardada) return;
+    this.precios.update((lista) =>
+      lista
+        .map((precio) =>
+          precio.id === guardada.id ||
+          (guardada.receipt_id && precio.receipt_id === guardada.receipt_id)
+            ? { ...precio, observed_at: guardada.observed_at }
+            : precio
+        )
+        .sort((a, b) => b.observed_at.localeCompare(a.observed_at))
+    );
+    this.precioEditado.set(null);
+    this.toast.success(this.i18n.t('pantry.item_fecha_cambiada'));
+  }
+
   async quitarPrecio(observacion: PriceObservation): Promise<void> {
     const aceptado = await this.confirm.confirm({
       title: this.i18n.t('pantry.item_quitar_precio_titulo'),
       message: this.i18n.t('pantry.item_quitar_precio_mensaje', {
         tienda: this.nombreTienda(observacion.store_name?.trim() || null),
-        fecha: formatDateTime(observacion.observed_at)
+        fecha: this.cuando(observacion.observed_at)
       }),
       confirmText: this.i18n.t('shopping_list_detail.quitar'),
       variant: 'danger'

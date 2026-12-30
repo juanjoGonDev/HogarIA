@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 
 import { I18nService } from '../../core/services/i18n.service';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
-import { formatDateTime, formatDay } from '../../core/time';
+import { formatDay } from '../../core/time';
 import { formatMoney } from '../../shared/models/shopping.model';
 import { caminoDe, geometria, type SerieTienda } from './precio-chart.util';
 
@@ -187,6 +187,6 @@ export class PriceChartComponent {
   }
 
   protected tituloDe(serie: SerieTienda, punto: { ms: number; minor: number }): string {
-    return `${this.nombreDe(serie.tienda)} — ${formatDateTime(punto.ms)} — ${formatMoney(punto.minor)}`;
+    return `${this.nombreDe(serie.tienda)} — ${formatDay(punto.ms)} — ${formatMoney(punto.minor)}`;
   }
 }

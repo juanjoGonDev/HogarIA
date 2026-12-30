@@ -1312,6 +1312,84 @@ describe('la revision y el confirm', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM price_observations').get()).toEqual(preciosAntes);
   });
 
+  function observedDates(receiptId: string): string[] {
+    return (
+      db
+        .prepare(
+          'SELECT observed_at FROM price_observations WHERE receipt_id = ? ORDER BY product_name'
+        )
+        .all(receiptId) as { observed_at: string }[]
+    ).map((row) => row.observed_at);
+  }
+
+  it('guarda en el historial la fecha del ticket y no la del escaneo', async () => {
+    const id = await ticketEnRevision();
+    await call('PATCH', `/${id}`, { purchaseDate: '2026-01-05' });
+
+    expect((await call('POST', `/${id}/confirm`)).status).toBe(200);
+
+    expect(observedDates(id)).toEqual(['2026-01-05', '2026-01-05']);
+  });
+
+  it('usa el momento de confirmar cuando el ticket no tiene fecha', async () => {
+    const id = await ticketEnRevision();
+
+    await call('POST', `/${id}/confirm`);
+
+    const today = (db.prepare("SELECT date('now') AS day").get() as { day: string }).day;
+    expect(observedDates(id).map((value) => value.slice(0, 10))).toEqual([today, today]);
+  });
+
+  it('cambiar la fecha de un ticket confirmado corrige sus precios y ningún otro', async () => {
+    const id = await ticketEnRevision();
+    const untouched = await ticketEnRevision();
+    await call('PATCH', `/${untouched}`, { purchaseDate: '2026-01-02' });
+    await call('POST', `/${id}/confirm`);
+    await call('POST', `/${untouched}/confirm`);
+
+    await call('PATCH', `/${id}`, { purchaseDate: '2024-02-29' });
+
+    expect(observedDates(id)).toEqual(['2024-02-29', '2024-02-29']);
+    expect(observedDates(untouched)).toEqual(['2026-01-02', '2026-01-02']);
+  });
+
+  it('cambiar solo la tienda de un ticket confirmado conserva la fecha de sus precios', async () => {
+    const id = await ticketEnRevision();
+    await call('PATCH', `/${id}`, { purchaseDate: '2026-01-05' });
+    await call('POST', `/${id}/confirm`);
+
+    await call('PATCH', `/${id}`, { store: 'Tienda corregida' });
+
+    expect(observedDates(id)).toEqual(['2026-01-05', '2026-01-05']);
+  });
+
+  it('vaciar la fecha de un ticket confirmado vuelve al momento de la confirmación', async () => {
+    const id = await ticketEnRevision();
+    await call('PATCH', `/${id}`, { purchaseDate: '2026-01-05' });
+    await call('POST', `/${id}/confirm`);
+    db.prepare("UPDATE receipts SET confirmed_at = '2026-01-30 09:15:00' WHERE id = ?").run(id);
+
+    await call('PATCH', `/${id}`, { purchaseDate: null });
+
+    expect(observedDates(id)).toEqual(['2026-01-30 09:15:00', '2026-01-30 09:15:00']);
+  });
+
+  it('rechaza una fecha futura sin cambiar el ticket ni sus precios', async () => {
+    const id = await ticketEnRevision();
+    await call('PATCH', `/${id}`, { purchaseDate: '2026-01-05' });
+    await call('POST', `/${id}/confirm`);
+    const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+
+    const result = await call('PATCH', `/${id}`, { store: 'Otra', purchaseDate: future });
+
+    expect(result.status).toBe(400);
+    expect((await call('GET', `/${id}`)).payload.data).toMatchObject({
+      store: 'Mercadona',
+      purchaseDate: '2026-01-05'
+    });
+    expect(observedDates(id)).toEqual(['2026-01-05', '2026-01-05']);
+  });
+
   it('rechaza una fecha civil imposible y deja la ficha intacta', async () => {
     const id = await ticketEnRevision();
     await call('PATCH', `/${id}`, { store: 'Mercadona', purchaseDate: '2026-02-29' });
@@ -1360,12 +1438,16 @@ describe('la revision y el confirm', () => {
       householdId
     );
 
+    await call('POST', `/${id}/confirm`);
+
     const updated = await call(
       'PATCH',
       `/${id}`,
       { store: 'Tienda del hogar', purchaseDate: '2024-02-29' },
       member.token
     );
+
+    expect(observedDates(id)).toEqual(['2024-02-29', '2024-02-29']);
 
     expect(updated.status).toBe(200);
     expect(updated.payload.data).toMatchObject({

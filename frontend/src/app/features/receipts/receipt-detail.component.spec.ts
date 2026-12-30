@@ -111,7 +111,7 @@ describe('ReceiptDetailComponent', () => {
       { key: 'other', name: 'Otros', color: '#ddeeff' }
     ]);
     pantry = { categories, loadCategories: jasmine.createSpy('loadCategories') };
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['info', 'success']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['info', 'success', 'error']);
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['confirm']);
     confirm.confirm.and.resolveTo(true);
     clipboard = jasmine.createSpyObj<ClipboardService>('ClipboardService', ['copy']);
@@ -946,6 +946,47 @@ describe('ReceiptDetailComponent', () => {
     expect(component.confirmando()).toBeFalse();
     expect(service.loadReceipt).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('fills only untouched fields when the analysis finishes with the page open', () => {
+    service.receipt.set(makeReceipt({ status: 'analyzing', store: null, purchaseDate: null }));
+    fixture.detectChanges();
+    component.cambiarTienda('Tienda manual');
+    service.receipt.set(makeReceipt({ store: 'Tienda leída', purchaseDate: '2026-01-05' }));
+    fixture.detectChanges();
+    expect(component.fechaCompraDraft()).toBe('2026-01-05');
+    expect(component.tiendaDraft()).toBe('Tienda manual');
+  });
+
+  it('saves a pending date before confirming', async () => {
+    component.cambiarFechaCompra('2026-01-05');
+    await component.confirmar();
+    expect(service.updateReceipt).toHaveBeenCalledOnceWith(RECEIPT_ID, {
+      purchaseDate: '2026-01-05'
+    });
+    expect(service.updateReceipt).toHaveBeenCalledBefore(service.confirm);
+  });
+
+  it('does not confirm when the pending date is future or cannot be saved', async () => {
+    component.cambiarFechaCompra('2999-01-01');
+    await component.confirmar();
+    expect(service.updateReceipt).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('receipts.fecha_futura');
+
+    service.updateReceipt.and.resolveTo(null);
+    component.cambiarFechaCompra('2026-01-05');
+    await component.confirmar();
+    expect(toast.error).toHaveBeenCalledWith('receipts.metadatos_error');
+    expect(service.confirm).not.toHaveBeenCalled();
+    expect(component.confirmando()).toBeFalse();
+  });
+
+  it('explains what the date changes in each state', () => {
+    expect(component.ayudaFecha()).toBe('');
+    component.cambiarFechaCompra('');
+    expect(component.ayudaFecha()).toBe('receipts.fecha_sin_detectar_ayuda');
+    service.receipt.set(makeReceipt({ status: 'confirmed' }));
+    expect(component.ayudaFecha()).toBe('receipts.fecha_historial_ayuda');
   });
 
   it('guards a duplicate confirmation while a confirmation request is already active', async () => {

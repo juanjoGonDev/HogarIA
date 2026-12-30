@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { I18nService } from '../../core/services/i18n.service';
-import { dateLocale, formatDateTime, setDateLocale } from '../../core/time';
+import { dateLocale, formatDay, setDateLocale } from '../../core/time';
 import { formatMoney } from '../../shared/models/shopping.model';
 import { PriceChartComponent } from './price-chart.component';
 import type { SerieTienda } from './precio-chart.util';
@@ -72,7 +72,7 @@ describe('PriceChartComponent', () => {
     expect(svg.querySelector('circle')?.getAttribute('fill')).toBe('#4CAF50');
     expect(svg.querySelector('circle title')?.textContent).toContain('Sin tienda');
     expect(svg.querySelector('circle title')?.textContent).toContain(
-      formatDateTime(Date.UTC(2026, 0, 3, 12))
+      formatDay(Date.UTC(2026, 0, 3, 12))
     );
     expect(svg.querySelector('circle title')?.textContent).toContain(formatMoney(150));
     expect(i18n.t).toHaveBeenCalledWith('pantry.item_sin_tienda');

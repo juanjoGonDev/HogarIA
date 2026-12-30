@@ -253,6 +253,7 @@ export interface PriceObservation {
   price_minor: number;
   quantity: number;
   observed_at: string;
+  receipt_id?: string | null;
   observations?: number;
 }
 
