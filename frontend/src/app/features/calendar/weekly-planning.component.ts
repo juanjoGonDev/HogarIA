@@ -1,3 +1,4 @@
+import { onHouseholdContextChange } from '../../core/utils/household-context';
 import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -1335,6 +1336,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   });
 
   constructor() {
+    onHouseholdContextChange(() => this.pantry.loadCaducidades());
     this.householdService.ensureHousehold();
     this.taste.ensureLoaded();
     this.pantry.loadCaducidades();

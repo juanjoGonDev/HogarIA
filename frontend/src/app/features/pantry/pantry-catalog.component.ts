@@ -1,3 +1,4 @@
+import { onPageDataChange } from '../../core/utils/household-context';
 import { unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -636,6 +637,10 @@ export class PantryCatalogComponent implements OnInit {
 
   protected readonly etiquetaFila = (fila: unknown): string =>
     (fila as PantryCatalogProduct).name ?? '';
+
+  constructor() {
+    onPageDataChange(() => void this.cargar());
+  }
 
   ngOnInit(): void {
     // El estado viajero es la query; la pagina server-side murio con la tabla, y con ella `?offset=`.

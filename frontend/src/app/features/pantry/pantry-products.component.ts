@@ -1,3 +1,4 @@
+import { onPageDataChange } from '../../core/utils/household-context';
 import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -1189,6 +1190,13 @@ export class PantryProductsComponent implements OnInit {
   protected etiquetaCategoria(clave: string): string {
     const cat = this.catalogo.get(clave);
     return cat ? pantryCategoryLabel(cat, (key) => this.i18n.t(key)) : clave;
+  }
+
+  constructor() {
+    onPageDataChange(() => {
+      this.pantry.loadCategories(true);
+      void this.refrescar();
+    });
   }
 
   ngOnInit(): void {

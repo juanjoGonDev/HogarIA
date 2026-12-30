@@ -10,6 +10,7 @@ import {
   PantryProduct,
   Utensil
 } from '../../shared/models/pantry.model';
+import { HouseholdService } from './household.service';
 import { PantryService } from './pantry.service';
 
 const CADUCIDAD: CaducidadRow = {
@@ -566,6 +567,26 @@ describe('PantryService inventory and catalog contracts', () => {
       .expectOne('/api/pantry/ingredients/stats')
       .flush({}, { status: 503, statusText: 'Unavailable' });
     expect(service.stats()?.totalItems).toBe(8);
+  });
+
+  it('loads the categories again after the active home changes', () => {
+    const isCategories = (candidate: { url: string }) => candidate.url === '/api/pantry/categories';
+    service.loadCategories();
+    http.expectOne(isCategories).flush({ data: [CATEGORY] });
+
+    TestBed.inject(HouseholdService).selectActiveHousehold('home-b').subscribe();
+    http
+      .expectOne((candidate) => candidate.url.endsWith('/household/active'))
+      .flush({ data: { activeHouseholdId: 'home-b' } });
+    http
+      .match((candidate) => candidate.url.endsWith('/household'))
+      .forEach((request) => request.flush({ data: { id: 'home-b', name: 'Casa B', members: [] } }));
+    TestBed.flushEffects();
+    expect(service.categories()).toEqual([]);
+
+    service.loadCategories();
+    http.expectOne(isCategories).flush({ data: [CATEGORY] });
+    expect(service.categories()).toEqual([CATEGORY]);
   });
 
   it('caches categories, supports force refresh and caches a failed load until forced', () => {

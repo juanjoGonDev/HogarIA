@@ -132,6 +132,7 @@ describe('WeeklyPlanningComponent', () => {
           useValue: {
             ensureHousehold: jasmine.createSpy('ensureHousehold'),
             contextRevision: contextRevision.asReadonly(),
+            switchingHousehold: signal(false),
             activeHouseholdId: householdId.asReadonly(),
             household: household.asReadonly()
           }

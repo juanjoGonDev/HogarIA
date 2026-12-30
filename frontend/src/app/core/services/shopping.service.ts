@@ -103,12 +103,11 @@ export class ShoppingService {
     effect(() => {
       const revision = this.household.contextRevision();
       const activeHouseholdId = this.household.activeHouseholdId();
-      const switchingHousehold = this.household.switchingHousehold();
       const revisionChanged = revision !== this.lastContextRevision;
       const activeHouseholdChanged = activeHouseholdId !== this.lastActiveHouseholdId;
       this.lastContextRevision = revision;
       this.lastActiveHouseholdId = activeHouseholdId;
-      if (activeHouseholdChanged || (revisionChanged && switchingHousehold)) {
+      if (activeHouseholdChanged || revisionChanged) {
         this.clearHouseholdScopedState();
       }
     });

@@ -1,3 +1,4 @@
+import { onPageDataChange } from '../../core/utils/household-context';
 import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
@@ -647,6 +648,10 @@ export class CaducidadesComponent implements OnInit {
   });
 
   readonly barras = computed(() => barrasDeCaducidad(this.service.caducidades()));
+
+  constructor() {
+    onPageDataChange(() => this.service.loadCaducidades());
+  }
 
   ngOnInit(): void {
     this.service.loadCaducidades();

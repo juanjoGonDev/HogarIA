@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import type { HouseholdMembership } from '../../shared/models/household.model';
 import { HouseholdService } from '../../core/services/household.service';
@@ -11,11 +12,17 @@ describe('HouseholdSwitcherComponent', () => {
   let memberships: ReturnType<typeof signal<HouseholdMembership[]>>;
   let activeHouseholdId: ReturnType<typeof signal<string | null>>;
   let selectActiveHousehold: jasmine.Spy;
+  let router: { url: string; routerState: any; navigateByUrl: jasmine.Spy };
 
   beforeEach(async () => {
     memberships = signal<HouseholdMembership[]>([]);
     activeHouseholdId = signal<string | null>(null);
     selectActiveHousehold = jasmine.createSpy('selectActiveHousehold').and.returnValue(of(true));
+    router = {
+      url: '/pantry',
+      routerState: { snapshot: { root: { params: {}, firstChild: null } } },
+      navigateByUrl: jasmine.createSpy('navigateByUrl').and.resolveTo(true)
+    };
     await TestBed.configureTestingModule({
       imports: [HouseholdSwitcherComponent],
       providers: [
@@ -29,6 +36,7 @@ describe('HouseholdSwitcherComponent', () => {
             selectActiveHousehold
           }
         },
+        { provide: Router, useValue: router },
         {
           provide: I18nService,
           useValue: { changeTick: signal(0), t: (key: string) => key }
@@ -174,4 +182,26 @@ describe('HouseholdSwitcherComponent', () => {
     expect(component.selectedHouseholdId()).toBe('home-2');
     expect(selectActiveHousehold).toHaveBeenCalledOnceWith('home-2');
   });
+
+  for (const left of [true, false]) {
+    it(`${left ? 'closes the open detail and then changes' : 'keeps the home when leaving the detail is cancelled'}`, async () => {
+      memberships.set([
+        { id: 'home-1', name: 'Casa uno', role: 'admin', permissions: {} as any, active: true },
+        { id: 'home-2', name: 'Casa dos', role: 'member', permissions: {} as any, active: false }
+      ]);
+      activeHouseholdId.set('home-1');
+      router.url = '/recipes/recipe-1/edit?step=2';
+      router.routerState.snapshot.root.firstChild = {
+        params: { id: 'recipe-1' },
+        firstChild: null
+      };
+      router.navigateByUrl.and.resolveTo(left);
+
+      await fixture.componentInstance.selectHousehold('home-2');
+
+      expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/recipes');
+      expect(selectActiveHousehold).toHaveBeenCalledTimes(left ? 1 : 0);
+      expect(fixture.componentInstance.selectedHouseholdId()).toBe('home-1');
+    });
+  }
 });
