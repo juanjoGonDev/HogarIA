@@ -1,8 +1,4 @@
-import {
-  calendarViewDates,
-  calendarViewRange,
-  shiftCalendarAnchor
-} from './calendar-view.util';
+import { calendarViewDates, calendarViewRange, shiftCalendarAnchor } from './calendar-view.util';
 import { toISODate } from './calendar.util';
 import type { CalendarView } from '../../shared/models/calendar.model';
 

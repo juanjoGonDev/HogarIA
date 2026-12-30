@@ -12,6 +12,8 @@ export const householdEs = {
   'household.no_se_pudo_crear': 'No se pudo crear el hogar',
   'household.no_se_pudo_regenerar': 'No se pudo regenerar el código de invitación',
   'household.no_se_pudo_salir': 'No se pudo salir del hogar',
+  'household.no_puedes_salir_ultimo_admin':
+    'Eres la única persona que administra este hogar. Haz administrador a otro miembro y luego podrás salir.',
   'household.tu_hogar_ha_sido': 'Tu hogar ha sido creado',
   'household.creado': '¡Creado!',
   'household.ajustes_del_hogar_guardados': 'Ajustes del hogar guardados',
@@ -583,6 +585,9 @@ export const householdEs = {
     'Propón un reparto entre miembros activos. Puedes revisarlo y modificarlo antes de guardar.',
   'household.tasks_randomize': 'Proponer reparto',
   'household.tasks_no_active_members': 'No hay miembros activos a quienes asignar tareas.',
+  'household.tasks_discard_title': 'Tienes tareas sin guardar',
+  'household.tasks_discard_message': 'Si sigues, se pierden los cambios de esta semana.',
+  'household.tasks_discard_confirm': 'Seguir sin guardar',
   'household.tasks_distribution_impossible':
     'No hay un reparto que cumpla el equilibrio y evite repetir persona en días consecutivos. Ajusta los días o asigna manualmente.',
   'household.tasks_distribution_applied_locally':
@@ -608,6 +613,8 @@ export const householdEn: Record<keyof typeof householdEs, string> = {
   'household.no_se_pudo_crear': 'Could not create the household',
   'household.no_se_pudo_regenerar': 'Could not regenerate the invitation code',
   'household.no_se_pudo_salir': 'Could not leave the household',
+  'household.no_puedes_salir_ultimo_admin':
+    'You are the only administrator of this household. Make another member an administrator, then you can leave.',
   'household.tu_hogar_ha_sido': 'Your household has been created',
   'household.creado': 'Created!',
   'household.ajustes_del_hogar_guardados': 'Household settings saved',
@@ -1153,6 +1160,9 @@ export const householdEn: Record<keyof typeof householdEs, string> = {
     'Suggest assignments among active members. Review and edit them before saving.',
   'household.tasks_randomize': 'Suggest assignments',
   'household.tasks_no_active_members': 'There are no active members to assign tasks to.',
+  'household.tasks_discard_title': 'You have unsaved tasks',
+  'household.tasks_discard_message': 'If you continue, this week’s changes will be lost.',
+  'household.tasks_discard_confirm': 'Continue without saving',
   'household.tasks_distribution_impossible':
     'No assignment can meet the fairness rule and avoid repeating someone on consecutive days. Adjust the days or assign manually.',
   'household.tasks_distribution_applied_locally':

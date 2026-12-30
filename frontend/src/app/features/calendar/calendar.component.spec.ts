@@ -296,6 +296,42 @@ describe('CalendarComponent meal deletion feedback', () => {
     expect(component.isMealModalOpen()).toBeFalse();
   });
 
+  it('saves only what the chosen tab shows and never adds the same meal twice', () => {
+    component.openAddModal('2026-10-05', 'dinner');
+    component.draft.recipeId = 'recipe-old';
+    component.draft.customMeal = 'Bocadillo';
+    component.mealTab.set('custom');
+    const pending = new Subject<never>();
+    calendar.addMeal.and.returnValue(pending);
+    component.saveMeal();
+    component.saveMeal();
+    expect(calendar.addMeal).toHaveBeenCalledTimes(1);
+    expect(calendar.addMeal.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ customMeal: 'Bocadillo', recipeId: undefined })
+    );
+    pending.error(new Error('offline'));
+    expect(component.isSavingMeal()).toBeFalse();
+
+    component.mealTab.set('recipe');
+    component.saveMeal();
+    expect(calendar.addMeal.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ customMeal: undefined, recipeId: 'recipe-old' })
+    );
+  });
+
+  it('opens an event with its real sharing state and repaints the days after editing it', async () => {
+    const event = { ...makeEvent('private-1', '2026-10-05'), sharedWithHousehold: false };
+    component.openEventModal({ iso: event.date }, event);
+    expect(component.eventDraft.sharedWithHousehold).toBeFalse();
+    calendar.refreshHouseholdEvents.calls.reset();
+    await component.saveEvent();
+    expect(calendar.saveHouseholdEvent).toHaveBeenCalledWith(
+      jasmine.objectContaining({ sharedWithHousehold: false }),
+      'private-1'
+    );
+    expect(calendar.refreshHouseholdEvents).toHaveBeenCalledTimes(1);
+  });
+
   it('edits a recipe meal and preserves the form after an unsuccessful response', () => {
     component.openEditModal({
       id: 'meal-1',
@@ -949,14 +985,33 @@ describe('CalendarComponent meal deletion feedback', () => {
   });
 
   it('lets an attendee leave someone else’s event after confirmation', async () => {
-    const event = { ...makeEvent('shared-1', '2026-10-05'), editable: false, authorName: null };
-    confirm.confirm.and.returnValue(Promise.resolve(false));
+    const event = {
+      ...makeEvent('shared-1', '2026-10-05'),
+      editable: false,
+      authorName: null,
+      notes: 'Traer postre',
+      attendeeIds: ['someone-else']
+    };
     component.openEventModal({ iso: event.date }, event);
-    expect(calendar.leaveHouseholdEvent).not.toHaveBeenCalled();
+    expect(component.viewedEvent()).toEqual(event);
+    expect(component.canLeaveEvent(event)).toBeFalse();
+    expect(component.viewedEventWhen({ ...event, allDay: true })).toContain('calendar.todo_el_dia');
+    expect(confirm.confirm).not.toHaveBeenCalled();
     expect(component.isEventModalOpen()).toBeFalse();
 
+    const invited = {
+      ...event,
+      attendeeIds: [TestBed.inject(AuthService).userId() as string]
+    };
+    component.openEventModal({ iso: event.date }, invited);
+    expect(component.canLeaveEvent(invited)).toBeTrue();
+    confirm.confirm.and.returnValue(Promise.resolve(false));
+    await component.leaveEvent(invited);
+    expect(calendar.leaveHouseholdEvent).not.toHaveBeenCalled();
+
     confirm.confirm.and.returnValue(Promise.resolve(true));
-    await component.leaveEvent(event);
+    await component.leaveEvent(invited);
+    expect(component.viewedEvent()).toBeNull();
     expect(calendar.leaveHouseholdEvent).toHaveBeenCalledOnceWith('shared-1');
     expect(toast.show).toHaveBeenCalledWith(
       jasmine.objectContaining({ type: 'info', title: 'calendar.te_has_salido_del' })

@@ -334,6 +334,66 @@ describe('WeeklyPlanningComponent', () => {
     expect(calendar.getMealsForRange).toHaveBeenCalledTimes(2);
   });
 
+  it('tells how many slots were taken and keeps the proposal when nothing was added', () => {
+    const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
+    component.proposal.set(PROPOSAL);
+    component.setStep(3);
+    calendar.applyWeeklyPlanDraft.and.returnValues(
+      of({ created: 0, skipped: 3 }),
+      of({ created: 1, skipped: 2 })
+    );
+
+    component.applyDraft();
+    expect(component.errorKey()).toBe('calendar.planning.nothing_saved');
+    expect(component.proposal()).toEqual(PROPOSAL);
+    expect(toast.success).not.toHaveBeenCalled();
+
+    component.applyDraft();
+    expect(toast.success).toHaveBeenCalledOnceWith(
+      'calendar.plan_guardado',
+      'calendar.planning.saved_count calendar.huecos_ocupados_varios'
+    );
+    expect(component.proposal()).toBeNull();
+  });
+
+  it('opens the requested week over a stored one, but keeps the dates of an unsaved proposal', () => {
+    const reopen = () => {
+      fixture.destroy();
+      fixture = TestBed.createComponent(WeeklyPlanningComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+    };
+    component.weekStart = '2026-12-14';
+    component.planStartDate = '2026-12-14';
+    component.planEndDate = '2026-12-20';
+    component.saveSession();
+    reopen();
+    expect(component.weekStart).toBe('2026-11-30');
+    expect(component.planStartDate).toBe('2026-11-30');
+    expect(component.planEndDate).toBe('2026-12-06');
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      jasmine.objectContaining({ queryParams: { startDate: null } })
+    );
+
+    component.planStartDate = '2026-12-14';
+    component.planEndDate = '2026-12-20';
+    component.proposal.set(PROPOSAL);
+    component.saveSession();
+    reopen();
+    expect(component.weekStart).toBe('2026-11-30');
+    expect(component.planStartDate).toBe('2026-12-14');
+    expect(component.proposal()).toEqual(PROPOSAL);
+  });
+
+  it('does not offer shared meals for replanning', () => {
+    component.meals.set([{ ...MEALS[0], isShared: true }, MEALS[1]]);
+    component.selectAllMeals();
+    expect(component.selectedMealIds).toEqual(['meal-b']);
+    component.toggleMealSelection('meal-a', true);
+    expect(component.selectedMealIds).toEqual(['meal-b']);
+  });
+
   it('shows a save error when applying a weekly draft fails', () => {
     component.proposal.set(PROPOSAL);
     component.setStep(3);
@@ -357,6 +417,7 @@ describe('WeeklyPlanningComponent', () => {
       '[data-test="planning-list"] input[type="checkbox"]'
     ) as NodeListOf<HTMLInputElement>;
     expect(mealCheckboxes[2]?.disabled).toBeTrue();
+    navigate.calls.reset();
     component.replanSelected();
     fixture.detectChanges();
 

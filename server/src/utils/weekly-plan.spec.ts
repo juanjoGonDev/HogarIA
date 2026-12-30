@@ -100,6 +100,45 @@ beforeAll(async () => {
 afterAll(() => closeDatabase?.());
 
 describe('persistWeeklyPlan', () => {
+  it('respeta el hueco de una comida compartida solo para quien participa en ella', () => {
+    const cook = createUser('shared-cook@test');
+    const guest = createUser('shared-guest@test');
+    const absent = createUser('shared-absent@test');
+    db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
+      'plan-house',
+      'Casa',
+      'PLANHOUS'
+    );
+    for (const id of [cook, guest, absent]) {
+      db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run('plan-house', id);
+      db.prepare(
+        `INSERT INTO household_members (id, household_id, user_id, role) VALUES (?, 'plan-house', ?, 'member')`
+      ).run(`hm-${id}`, id);
+    }
+    db.prepare(
+      `INSERT INTO weekly_calendars (id, user_id, household_id, week_start, week_end)
+       VALUES ('cook-week', ?, 'plan-house', '2026-09-14', '2026-09-20')`
+    ).run(cook);
+    db.prepare(
+      `INSERT INTO meals (id, calendar_id, date, meal_type, custom_meal)
+       VALUES ('shared-lunch', 'cook-week', '2026-09-14', 'lunch', 'Paella')`
+    ).run();
+    db.prepare(`INSERT INTO meal_participants (meal_id, user_id) VALUES ('shared-lunch', ?)`).run(
+      guest
+    );
+
+    const apply = (userId: string) =>
+      persistWeeklyPlan(db, {
+        userId,
+        startDate: '2026-09-14',
+        endDate: '2026-09-20',
+        goals: { type: 'variety' },
+        plan: plan()
+      });
+    expect(apply(guest)).toMatchObject({ created: 4, skipped: 1 });
+    expect(apply(absent)).toMatchObject({ created: 5, skipped: 0 });
+  });
+
   it('crea el calendario de la semana y guarda las comidas del plan', () => {
     const user = createUser('plan@test');
     const result = persistWeeklyPlan(db, {

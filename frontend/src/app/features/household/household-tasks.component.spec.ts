@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { setDateLocale } from '../../core/time';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { HouseholdPlanService } from '../../core/services/household-plan.service';
 import { HouseholdTasksService } from '../../core/services/household-tasks.service';
@@ -548,7 +549,12 @@ describe('HouseholdTasksComponent', () => {
     expect(component.areaFilterOptions()[0].value).toBe('');
 
     component.weekStart.set('2026-10-05');
-    component.shiftWeek(-1);
+    const confirm = spyOn(TestBed.inject(ConfirmService), 'confirm').and.resolveTo(false);
+    await component.shiftWeek(-1);
+    expect(component.weekStart()).toBe('2026-10-05');
+    expect(component.isDirty()).toBeTrue();
+    confirm.and.resolveTo(true);
+    await component.shiftWeek(-1);
     expect(component.weekStart()).toBe('2026-09-28');
     expect(component.newDate()).toBe('2026-09-28');
     component.draftTasks.set([]);
@@ -582,6 +588,13 @@ describe('HouseholdTasksComponent', () => {
     fixture.componentRef.setInput('refreshToken', 1);
     fixture.detectChanges();
     expect(tasksService.load.calls.count()).toBe(loadCount + 1);
+    component.newTitle.set('Sin guardar');
+    component.addTask();
+    fixture.componentRef.setInput('refreshToken', 2);
+    fixture.detectChanges();
+    expect(tasksService.load.calls.count()).toBe(loadCount + 1);
+    expect(component.draftTasks().map((task) => task.title)).toEqual(['Sin guardar']);
+    component.discardChanges();
     fixture.componentRef.setInput('selectedSpaceId', 'missing');
     fixture.detectChanges();
     expect(component.filterSpaceId()).toBe('missing');

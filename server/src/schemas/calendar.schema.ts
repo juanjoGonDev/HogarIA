@@ -274,33 +274,33 @@ export const createCalendarEventSchema = calendarEventFields.superRefine((value,
   }
 });
 
-export const updateCalendarEventSchema = formPartial(
-  calendarEventFields.omit({ sharedWithHousehold: true })
-).superRefine((value, ctx) => {
-  if (Object.keys(value).length === 0) {
-    ctx.addIssue({ code: 'custom', message: 'Nada que actualizar' });
+export const updateCalendarEventSchema = formPartial(calendarEventFields).superRefine(
+  (value, ctx) => {
+    if (Object.keys(value).length === 0) {
+      ctx.addIssue({ code: 'custom', message: 'Nada que actualizar' });
+    }
+    if (!compareEventTimes(value)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'endTime no puede ser anterior a startTime',
+        path: ['endTime']
+      });
+    }
+    const recurrenceRule = value.recurrenceRule as StructuredRecurrenceRule | null | undefined;
+    if (
+      recurrenceRule &&
+      recurrenceRule.end.type === 'date' &&
+      typeof value.date === 'string' &&
+      recurrenceRule.end.date < value.date
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'La fecha final no puede ser anterior al inicio de la serie',
+        path: ['recurrenceRule', 'end', 'date']
+      });
+    }
   }
-  if (!compareEventTimes(value)) {
-    ctx.addIssue({
-      code: 'custom',
-      message: 'endTime no puede ser anterior a startTime',
-      path: ['endTime']
-    });
-  }
-  const recurrenceRule = value.recurrenceRule as StructuredRecurrenceRule | null | undefined;
-  if (
-    recurrenceRule &&
-    recurrenceRule.end.type === 'date' &&
-    typeof value.date === 'string' &&
-    recurrenceRule.end.date < value.date
-  ) {
-    ctx.addIssue({
-      code: 'custom',
-      message: 'La fecha final no puede ser anterior al inicio de la serie',
-      path: ['recurrenceRule', 'end', 'date']
-    });
-  }
-});
+);
 
 export type CalendarEventFilter = z.infer<typeof calendarEventFilterSchema>;
 export type CreateCalendarEvent = z.infer<typeof createCalendarEventSchema>;

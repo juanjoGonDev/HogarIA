@@ -12,6 +12,7 @@ import {
   signal
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { canReplanMeal } from './calendar-view.util';
 import { forkJoin, Subscription } from 'rxjs';
 import { AiService } from '../../core/services/ai.service';
 import { CalendarService } from '../../core/services/calendar.service';
@@ -233,7 +234,7 @@ interface ReplanDraft {
               <input
                 type="checkbox"
                 [checked]="selectedIds().includes(meal.id)"
-                [disabled]="meal.completed || isGenerating() || isApplying()"
+                [disabled]="!canReplan(meal) || isGenerating() || isApplying()"
                 [attr.aria-label]="
                   'calendar.replan_select_meal'
                     | t: { meal: meal.title, date: formatDate(day.date) }
@@ -639,7 +640,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     this.loadSubscription = this.calendar.getMealsForRange(this.weekStart, this.weekEnd).subscribe({
       next: (meals) => {
         this.meals.set(meals);
-        const eligibleIds = new Set(meals.filter((meal) => !meal.completed).map((meal) => meal.id));
+        const eligibleIds = new Set(meals.filter(canReplanMeal).map((meal) => meal.id));
         this.selectedIds.set(
           this.initialSelectedIds.filter((id) => eligibleIds.has(id)).slice(0, 28)
         );
@@ -694,8 +695,10 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
     return this.i18n.t(MEAL_LABEL_KEYS[type]);
   }
 
+  protected readonly canReplan = canReplanMeal;
+
   eligibleMeals(day: ReplanDay): CalendarMeal[] {
-    return day.meals.filter((meal) => !meal.completed);
+    return day.meals.filter(canReplanMeal);
   }
   isDaySelected(day: ReplanDay): boolean {
     const selected = new Set(this.selectedIds());
@@ -706,7 +709,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
   selectAll(): void {
     this.selectedIds.set(
       this.meals()
-        .filter((meal) => !meal.completed)
+        .filter(canReplanMeal)
         .map((meal) => meal.id)
     );
     this.resetCandidatePreview();
@@ -729,7 +732,7 @@ export class CalendarReplanComponent implements OnInit, OnDestroy {
 
   toggleMeal(id: string, checked: boolean): void {
     const meal = this.meals().find((item) => item.id === id);
-    if (!meal || meal.completed) return;
+    if (!meal || !canReplanMeal(meal)) return;
     const ids = new Set(this.selectedIds());
     if (checked) ids.add(id);
     else ids.delete(id);

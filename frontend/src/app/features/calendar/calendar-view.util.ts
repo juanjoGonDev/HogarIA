@@ -1,4 +1,4 @@
-import type { CalendarView } from '../../shared/models/calendar.model';
+import type { CalendarMeal, CalendarView } from '../../shared/models/calendar.model';
 import { addDays, addMonths, monthGrid, startOfDay, toISODate, weekDays } from './calendar.util';
 
 /** All local dates represented by a calendar view; the end is inclusive. */
@@ -45,6 +45,11 @@ export function shiftCalendarAnchor(view: CalendarView, anchor: Date, direction:
     case 'year':
       return addMonths(day, direction * 12);
   }
+}
+
+/** Una comida compartida se cambia desde su propuesta del hogar, no plato a plato. */
+export function canReplanMeal(meal: Pick<CalendarMeal, 'completed' | 'isShared'>): boolean {
+  return !meal.completed && !meal.isShared;
 }
 
 /** One local calendar date per day; Date arithmetic handles DST without UTC drift. */

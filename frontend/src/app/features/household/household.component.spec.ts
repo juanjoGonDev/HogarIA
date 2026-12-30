@@ -355,6 +355,14 @@ describe('HouseholdComponent', () => {
     expect(component.isJoinModalOpen()).toBeFalse();
   });
 
+  it('joins with either the code or the copied invite link', () => {
+    for (const pasted of ['  ABCD1234 ', 'https://app.example.test/invite/ABCD1234?from=x']) {
+      component.joinForm.inviteCode = pasted;
+      component.joinHousehold();
+      expect(service.joinHousehold.calls.mostRecent().args).toEqual(['ABCD1234']);
+    }
+  });
+
   it('rejects duplicate create and join submissions while their request is pending', () => {
     const pendingCreate = new Subject<Household | null>();
     service.createHousehold.and.returnValue(pendingCreate);
@@ -995,7 +1003,9 @@ describe('HouseholdComponent', () => {
     expect(service.leaveHousehold).not.toHaveBeenCalled();
 
     confirm.confirm.and.resolveTo(true);
-    service.leaveHousehold.and.returnValues(of(false), of(true));
+    service.leaveHousehold.and.returnValues(of('last-admin'), of(false), of(true));
+    await component.leaveHousehold();
+    expect(toast.error).toHaveBeenCalledWith('ui.error', 'household.no_puedes_salir_ultimo_admin');
     await component.leaveHousehold();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith('ui.error', 'household.no_se_pudo_salir');

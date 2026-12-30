@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { ConfirmService } from '../../core/services/confirm.service';
 import type { TranslationKey } from '../../core/i18n';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { dateLocale } from '../../core/time';
@@ -85,6 +86,7 @@ export class HouseholdTasksComponent implements OnChanges {
   private readonly planService = inject(HouseholdPlanService);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly confirmService = inject(ConfirmService);
   private requestGeneration = 0;
   private planGeneration = 0;
   private assignmentGeneration = 0;
@@ -228,7 +230,7 @@ export class HouseholdTasksComponent implements OnChanges {
       return;
     }
     if (changes['refreshToken'] && !changes['refreshToken'].firstChange) {
-      this.loadWeek();
+      if (!this.isDirty()) this.loadWeek();
       this.loadSpaces();
     }
   }
@@ -258,7 +260,20 @@ export class HouseholdTasksComponent implements OnChanges {
       });
   }
 
-  shiftWeek(weeks: number): void {
+  async confirmDiscard(): Promise<boolean> {
+    return (
+      !this.isDirty() ||
+      this.confirmService.confirm({
+        title: this.i18n.t('household.tasks_discard_title'),
+        message: this.i18n.t('household.tasks_discard_message'),
+        confirmText: this.i18n.t('household.tasks_discard_confirm'),
+        variant: 'danger'
+      })
+    );
+  }
+
+  async shiftWeek(weeks: number): Promise<void> {
+    if (!(await this.confirmDiscard())) return;
     this.weekStart.set(addDaysIso(this.weekStart(), weeks * 7));
     this.newDate.set(this.weekStart());
     this.randomPreview.set(null);

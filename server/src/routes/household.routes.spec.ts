@@ -1195,6 +1195,34 @@ describe('household create and join transactions', () => {
     });
   });
 
+  it('el último admin activo no se va dejando a otros miembros sin administrador', async () => {
+    db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
+      'shared-house',
+      'Hogar compartido',
+      'SHAREDH1'
+    );
+    const admin = await makeUser('last-admin', 'shared-house');
+    const member = await makeUser('plain-member', 'shared-house');
+    const insert = db.prepare(
+      `INSERT INTO household_members (id, household_id, user_id, role, permissions)
+       VALUES (?, 'shared-house', ?, ?, '{}')`
+    );
+    insert.run('last-admin-membership', admin.id, 'admin');
+    insert.run('plain-membership', member.id, 'member');
+
+    const blocked = await call(admin, 'DELETE', '/leave');
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ code: 'LAST_ACTIVE_ADMIN' });
+    expect(
+      db
+        .prepare('SELECT COUNT(*) AS n FROM household_members WHERE household_id = ?')
+        .get('shared-house')
+    ).toEqual({ n: 2 });
+
+    db.prepare("UPDATE household_members SET role = 'admin' WHERE user_id = ?").run(member.id);
+    expect((await call(admin, 'DELETE', '/leave')).status).toBe(200);
+  });
+
   it('al salir el único admin elimina el hogar y solo su inventario compartido', async () => {
     db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
       'only-house',

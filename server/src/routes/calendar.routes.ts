@@ -576,6 +576,13 @@ calendarRoutes.patch('/meals/:id', async (c) => {
     updates.push('notes = ?');
     values.push(input.notes);
   }
+  // Elegir otra receta u otro plato deja sin sentido la copia de la receta anterior.
+  if (input.recipeSnapshot === undefined && (input.recipeId || input.customMeal)) {
+    updates.push(
+      'recipe_snapshot = CASE WHEN recipe_id IS ? AND custom_meal IS ? THEN recipe_snapshot END'
+    );
+    values.push(input.recipeId ?? null, input.customMeal ?? null);
+  }
   if (input.recipeSnapshot !== undefined) {
     updates.push('recipe_snapshot = ?');
     values.push(input.recipeSnapshot ? JSON.stringify(input.recipeSnapshot) : null);
@@ -766,7 +773,8 @@ function toEvent(row: CalendarEventRow, author: Author | null): Record<string, u
     // serie (12t-R).
     recurrence: isRecurrence(row.recurrence) ? row.recurrence : 'none',
     recurrenceRule: readRecurrenceRule(row.recurrence_rule),
-    seriesDate: row.date
+    seriesDate: row.date,
+    sharedWithHousehold: row.household_id !== null
   };
 }
 
@@ -842,19 +850,20 @@ function attendeesByEvent(
 }
 
 /**
- * Reemplaza la lista de invitados. Dos cosas que se negrian aqui y que valen la pena dichas:
+ * Separa a quien se puede invitar. Dos cosas que valen la pena dichas:
  *  - un id que no es de esta casa se DEVUELVE, no se ignora —una invitacion a medias sin aviso es
  *    peor que un error, porque quien invita cree que la otra persona ya lo ve;
  *  - el autor se filtra: no se auto-invita, se le invita a uno mismo por un checkbox mal puesto.
+ * Se llama ANTES de escribir nada: un 400 no puede dejar medio evento guardado.
  */
-function replaceAttendees(
+function checkAttendees(
   db: ReturnType<typeof getDatabase>,
-  eventId: string,
   wanted: string[],
   actorId: string,
-  householdId: string | null
-): { inserted: number; rejected: string[] } {
-  const allowed = new Set<string>([actorId]);
+  householdId: string | null,
+  alreadyInvited: string[] = []
+): { accepted: string[]; rejected: string[] } {
+  const allowed = new Set<string>(alreadyInvited);
   if (householdId) {
     const members = db
       .prepare('SELECT user_id AS id FROM household_members WHERE household_id = ?')
@@ -862,17 +871,32 @@ function replaceAttendees(
     for (const member of members) allowed.add(member.id);
   }
   const unique = [...new Set(wanted)].filter((id) => id && id !== actorId);
-  const rejected = unique.filter((id) => !allowed.has(id));
-  const accepted = unique.filter((id) => allowed.has(id));
+  return {
+    accepted: unique.filter((id) => allowed.has(id)),
+    rejected: unique.filter((id) => !allowed.has(id))
+  };
+}
 
+function replaceAttendees(
+  db: ReturnType<typeof getDatabase>,
+  eventId: string,
+  accepted: string[],
+  actorId: string
+): void {
   db.prepare('DELETE FROM calendar_event_attendees WHERE event_id = ?').run(eventId);
-  if (accepted.length) {
-    const insert = db.prepare(
-      'INSERT INTO calendar_event_attendees (event_id, user_id, added_by) VALUES (?, ?, ?)'
-    );
-    for (const id of accepted) insert.run(eventId, id, actorId);
-  }
-  return { inserted: accepted.length, rejected };
+  const insert = db.prepare(
+    'INSERT INTO calendar_event_attendees (event_id, user_id, added_by) VALUES (?, ?, ?)'
+  );
+  for (const id of accepted) insert.run(eventId, id, actorId);
+}
+
+function attendeesRejected(rejected: string[]) {
+  return {
+    success: false,
+    message: 'Algun invitado no es de tu casa',
+    code: 'ATTENDEE_NOT_IN_HOUSEHOLD',
+    data: { rejected }
+  };
 }
 
 // GET /api/calendar/events?from=&to=&kinds=
@@ -1030,6 +1054,10 @@ calendarRoutes.post('/events', async (c) => {
           record: false
         };
       }
+      const invited = checkAttendees(db, input.attendeeIds ?? [], userId, householdId);
+      if (invited.rejected.length) {
+        return { body: attendeesRejected(invited.rejected), status: 400 };
+      }
       const id = nanoid();
       db.prepare(
         `INSERT INTO calendar_events
@@ -1055,25 +1083,7 @@ calendarRoutes.post('/events', async (c) => {
         input.recurrenceRule ? JSON.stringify(input.recurrenceRule) : null
       );
 
-      // Los invitados se escriben DESPUES del insert y antes de responder: si la lista era imposible
-      // (ids de fuera de la casa) el evento existe igualmente —la suelta ya estaba guardada—, pero el
-      // 400 dice quien no se pudo invitar en vez de dejarlo a medias sin decir nada.
-      let rejected: string[] = [];
-      if (input.attendeeIds) {
-        const outcome = replaceAttendees(db, id, input.attendeeIds, userId, householdId);
-        rejected = outcome.rejected;
-      }
-      if (rejected.length) {
-        return {
-          body: {
-            success: false,
-            message: 'Algun invitado no es de tu casa',
-            code: 'ATTENDEE_NOT_IN_HOUSEHOLD',
-            data: { rejected, id }
-          },
-          status: 400
-        };
-      }
+      replaceAttendees(db, id, invited.accepted, userId);
 
       const row = db
         .prepare(`SELECT ${EVENT_COLUMNS} FROM calendar_events WHERE id = ?`)
@@ -1195,6 +1205,13 @@ calendarRoutes.patch('/events/:id', async (c) => {
     const despues = antes.filter((dia) => dia !== diaNuevo);
     if (despues.length !== antes.length) put('exceptions', JSON.stringify(despues));
   }
+  if (input.sharedWithHousehold !== undefined && input.sharedWithHousehold !== null) {
+    // Ya compartido se queda en SU casa: quien tiene varias no lo muda por editar el titulo.
+    put(
+      'household_id',
+      input.sharedWithHousehold ? (existing.household_id ?? eventScope(userId).householdId) : null
+    );
+  }
   if (input.allDay !== undefined) {
     set.push('all_day = ?');
     params.push(flag(input.allDay, 0));
@@ -1220,35 +1237,24 @@ calendarRoutes.patch('/events/:id', async (c) => {
     return c.json({ success: false, message: 'Nada que actualizar' }, 400);
   }
 
-  if (set.length) {
-    params.push(id);
-    db.prepare(
-      `UPDATE calendar_events SET ${set.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
-    ).run(...params);
-  }
+  const invited = checkAttendees(
+    db,
+    input.attendeeIds ?? [],
+    userId,
+    eventScope(userId).householdId,
+    (attendeesByEvent(db, [id]).get(id) ?? []).map((person) => person.id)
+  );
+  if (invited.rejected.length) return c.json(attendeesRejected(invited.rejected), 400);
 
-  let rejected: string[] = [];
-  if (wantsAttendees) {
-    const outcome = replaceAttendees(
-      db,
-      id,
-      input.attendeeIds ?? [],
-      userId,
-      eventScope(userId).householdId
-    );
-    rejected = outcome.rejected;
-  }
-  if (rejected.length) {
-    return c.json(
-      {
-        success: false,
-        message: 'Algun invitado no es de tu casa',
-        code: 'ATTENDEE_NOT_IN_HOUSEHOLD',
-        data: { rejected, id }
-      },
-      400
-    );
-  }
+  db.transaction(() => {
+    if (set.length) {
+      params.push(id);
+      db.prepare(
+        `UPDATE calendar_events SET ${set.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+      ).run(...params);
+    }
+    if (wantsAttendees) replaceAttendees(db, id, invited.accepted, userId);
+  })();
 
   const row = db
     .prepare(`SELECT ${EVENT_COLUMNS} FROM calendar_events WHERE id = ?`)

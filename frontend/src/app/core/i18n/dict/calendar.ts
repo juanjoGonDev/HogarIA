@@ -170,6 +170,8 @@ export const calendarEs = {
   'calendar.planning.generate_failed':
     'No se pudo generar una propuesta. Revisa tus indicaciones e inténtalo de nuevo.',
   'calendar.planning.saved_count': '{count} comidas añadidas al calendario.',
+  'calendar.planning.nothing_saved':
+    'No se ha añadido ninguna comida: todos los huecos ya estaban ocupados. Tu propuesta sigue aquí.',
   'calendar.planning.list_title': 'Comidas planificadas',
   'calendar.planning.list_hint':
     'Selecciona comidas sin completar para pedir alternativas a la IA.',
@@ -376,7 +378,7 @@ export const calendarEs = {
   'household_event.other': 'Otros',
   'household_event.personal': 'Personal',
   'calendar.alguien': 'Alguien',
-  'calendar.lo_apunto_de': 'Lo apunto {name}',
+  'calendar.lo_apunto_de': 'Lo apuntó {name}',
   'calendar.invitado_de': 'Invitado: {name}',
   'calendar.este_dia': 'este día',
   'calendar.esta_semana': 'esta semana'
@@ -543,6 +545,8 @@ export const calendarEn: Record<keyof typeof calendarEs, string> = {
   'calendar.planning.generate_failed':
     'Could not generate a proposal. Review your guidance and try again.',
   'calendar.planning.saved_count': '{count} meals added to the calendar.',
+  'calendar.planning.nothing_saved':
+    'No meals were added: every slot was already taken. Your proposal is still here.',
   'calendar.planning.list_title': 'Planned meals',
   'calendar.planning.list_hint': 'Select unfinished meals to ask AI for alternatives.',
   'calendar.planning.previous_week': 'Previous week',

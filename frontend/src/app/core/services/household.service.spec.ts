@@ -511,6 +511,10 @@ describe('HouseholdService', () => {
 
     service.leaveHousehold().subscribe();
     http.expectOne(`${API_URL}/leave`).flush({ success: true });
+    http
+      .expectOne(`${API_URL}/memberships`)
+      .flush({ success: true, data: { memberships: [], activeHouseholdId: null } });
+    http.expectOne(API_URL).flush({ data: null });
     expect(service.household()).toBeNull();
 
     let codeWithoutHouse: string | null | undefined;
@@ -532,20 +536,30 @@ describe('HouseholdService', () => {
   it('leaves the household, emits true on success and false on error', () => {
     service.loadHousehold();
     http.expectOne(API_URL).flush({ data: household() });
-    let left: boolean | undefined;
+    let left: boolean | 'last-admin' | undefined;
 
     service.leaveHousehold().subscribe((value) => (left = value));
     const leave = http.expectOne(`${API_URL}/leave`);
     expect(leave.request.method).toBe('DELETE');
     expect(leave.request.context.get(SILENT_TOAST)).toBeTrue();
     leave.flush({ success: true, message: 'Left household' });
+    http
+      .expectOne(`${API_URL}/memberships`)
+      .flush({ success: true, data: { memberships: [], activeHouseholdId: null } });
+    http.expectOne(API_URL).flush({ data: null });
     expect(left).toBeTrue();
     expect(service.household()).toBeNull();
 
-    let failed: boolean | undefined;
+    let failed: boolean | 'last-admin' | undefined;
     service.leaveHousehold().subscribe((value) => (failed = value));
     http.expectOne(`${API_URL}/leave`).flush({}, { status: 404, statusText: 'Not Found' });
     expect(failed).toBeFalse();
+
+    service.leaveHousehold().subscribe((value) => (failed = value));
+    http
+      .expectOne(`${API_URL}/leave`)
+      .flush({ code: 'LAST_ACTIVE_ADMIN' }, { status: 409, statusText: 'Conflict' });
+    expect(failed).toBe('last-admin');
   });
 
   it('loads only the current user memberships and marks the server-selected household', () => {
