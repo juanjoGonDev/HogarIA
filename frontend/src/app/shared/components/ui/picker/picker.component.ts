@@ -133,7 +133,7 @@ export type PickerRow =
               >
                 <app-icon name="add" [size]="18" [label]="null" />
                 <span>{{ query().trim() }}</span>
-                <span class="picker__tag">{{ 'ui.usar_este_texto' | t }}</span>
+                <span class="picker__tag">{{ customLabel ?? ('ui.usar_este_texto' | t) }}</span>
               </li>
             }
             @for (row of rows(); track row.key) {
@@ -401,6 +401,8 @@ export class PickerComponent implements OnInit, OnDestroy {
 
   @Input() leadingIcon: IconName | null = null;
   @Input() allowCustom = false;
+  /** Con texto propio, escribir uno nuevo crea algo: Intro prefiere las coincidencias existentes. */
+  @Input() customLabel?: string;
   @Input() disabled = false;
   /** Escape parent scroll clipping for short menus nested inside dialogs or sheets. */
   @Input() floatingPanel = false;
@@ -503,7 +505,7 @@ export class PickerComponent implements OnInit, OnDestroy {
 
     const exact = filtered.findIndex((option) => option.label.toLowerCase() === wanted);
     if (exact >= 0) this.active.set(exact);
-    else this.active.set(this.allowCustom ? -1 : 0);
+    else this.active.set(this.allowCustom && !(this.customLabel && filtered.length) ? -1 : 0);
   }
 
   ngOnInit(): void {

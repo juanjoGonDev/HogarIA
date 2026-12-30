@@ -951,13 +951,13 @@ describe('la revision y el confirm', () => {
       category: 'dairy',
       priceMinor: 390
     });
-    // 'bakery' NO es una clave del catalogo de despensa (es 'grains'): una categoria que no
+    // 'panificadora' NO es una clave del catalogo de despensa: una categoria que no
     // existe no puede colarse en el inventario, cae a la reserva.
     await call('POST', `/${id}/items`, {
       name: 'Pan de pueblo',
       quantity: 1,
       unit: 'ud',
-      category: 'bakery',
+      category: 'panificadora',
       priceMinor: 140
     });
     return id;

@@ -44,6 +44,7 @@ export const DEFAULT_PANTRY_CATEGORIES: readonly {
   { key: 'fish', name: 'Pescados', color: '#4FA3D1', parent: 'alimentos' },
   { key: 'dairy', name: 'Lácteos', color: '#E6C34A', parent: 'alimentos' },
   { key: 'grains', name: 'Cereales', color: '#B26A00', parent: 'alimentos' },
+  { key: 'bakery', name: 'Panadería', color: '#C6803A', parent: 'alimentos' },
   { key: 'spices', name: 'Especias', color: '#8E5AC8', parent: 'alimentos' },
   { key: 'condiments', name: 'Condimentos', color: '#C99A2E', parent: 'alimentos' },
   { key: 'frozen', name: 'Congelados', color: '#6C8AE4', parent: 'alimentos' },
@@ -219,6 +220,63 @@ function selectAll(db: Db, scope: Scope): PantryCategory[] {
 
 export function findCategoryByKey(db: Db, scope: Scope, key: string): PantryCategory | undefined {
   return selectAll(db, scope).find((row) => row.key === key);
+}
+
+/** Tambien por nombre: `dairy` y «lácteos» son la misma categoria. */
+export function findCategoryByNameOrKey(
+  db: Db,
+  scope: Scope,
+  value: string
+): PantryCategory | undefined {
+  const key = pantryCategoryKey(value);
+  const categories = selectAll(db, scope);
+  return (
+    categories.find((row) => row.key === key) ??
+    categories.find((row) => pantryCategoryKey(row.name) === key)
+  );
+}
+
+export function isBakeryProduct(name: string): boolean {
+  const normalized = pantryCategoryKey(name);
+  return (
+    /\b(?:pan|panes|panecillos?|baguettes?|chapatas?|hogazas?|molletes?|bollos?|bolleria|croissants?|cruasan(?:es)?|bread)\b/u.test(
+      normalized
+    ) && !/\b(?:harina|levadura|masa|rallado|flour|yeast)\b/u.test(normalized)
+  );
+}
+
+/** Da Panaderia a una casa anterior y mueve alli el pan que la semilla antigua dejo en Cereales. */
+export function addBakeryCategory(db: Db, userId: string, householdId: string | null): number {
+  const scope: Scope = { userId, householdId };
+  const grains = findCategoryByKey(db, scope, 'grains');
+  if (!grains) return 0;
+  const { clause, params } = scopeClause(scope);
+  let bakery =
+    findCategoryByKey(db, scope, 'bakery') ?? findCategoryByNameOrKey(db, scope, 'Panadería');
+  if (!bakery) {
+    const seed = DEFAULT_PANTRY_CATEGORIES.find((category) => category.key === 'bakery')!;
+    db.prepare(
+      `INSERT INTO pantry_categories (id, user_id, household_id, key, name, color, parent_key, position)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      randomUUID(),
+      userId,
+      householdId,
+      seed.key,
+      seed.name,
+      seed.color,
+      grains.parentKey,
+      grains.position
+    );
+    bakery = findCategoryByKey(db, scope, seed.key)!;
+  }
+  const move = db.prepare('UPDATE ingredients SET category = ? WHERE id = ?');
+  const products = db
+    .prepare(`SELECT id, name FROM ingredients WHERE category = 'grains' AND ${clause}`)
+    .all(...params) as { id: string; name: string }[];
+  const bread = products.filter((product) => isBakeryProduct(product.name));
+  for (const product of bread) move.run(bakery.key, product.id);
+  return bread.length;
 }
 
 export function findCategoryById(db: Db, scope: Scope, id: string): PantryCategory | undefined {

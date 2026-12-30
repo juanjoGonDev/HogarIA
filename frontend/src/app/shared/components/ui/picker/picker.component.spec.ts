@@ -184,6 +184,20 @@ describe('PickerComponent', () => {
     expect(panel()).toBeNull();
   });
 
+  it('con etiqueta de creación, Intro prefiere una coincidencia parcial y crea si no hay ninguna', async () => {
+    fixture.componentInstance.filterFrom = 0;
+    fixture.componentInstance.allowCustom = true;
+    fixture.detectChanges();
+    component().customLabel = 'crear';
+    await open();
+    setQuery('Twenty');
+    expect(component().active()).toBe(0);
+    setQuery('Mascotas');
+    expect(component().active()).toBe(-1);
+    fixture.detectChanges();
+    expect(panel()!.textContent).toContain('crear');
+  });
+
   it('confirma el resultado exacto aunque una opción anterior solo lo contenga', async () => {
     fixture.componentInstance.filterFrom = 1;
     fixture.componentInstance.allowCustom = true;

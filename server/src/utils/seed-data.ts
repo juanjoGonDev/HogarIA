@@ -1,5 +1,9 @@
 import type Database from 'better-sqlite3';
-import { asegurarPadreAlimentos, ensureDefaultCategories } from './pantry-categories.js';
+import {
+  addBakeryCategory,
+  asegurarPadreAlimentos,
+  ensureDefaultCategories
+} from './pantry-categories.js';
 import { nanoid } from 'nanoid';
 
 /**
@@ -9,14 +13,21 @@ import { nanoid } from 'nanoid';
  * default - the user must mark which ones they actually own).
  *
  * Categories MUST match the backend enums (see schemas/pantry.schema.ts):
- *   ingredient categories: dairy, meat, fish, vegetables, fruits, grains,
+ *   ingredient categories: dairy, meat, fish, vegetables, fruits, grains, bakery,
  *       spices, condiments, frozen, canned, beverages, other
  *   utensil categories: oven, microwave, airfryer, stovetop, blender,
  *       mixer, food-processor, cookware, bakeware, tools
  */
 
-interface SeedItem { name: string; category: string; unit?: string }
-interface SeedUtensil { name: string; category: string }
+interface SeedItem {
+  name: string;
+  category: string;
+  unit?: string;
+}
+interface SeedUtensil {
+  name: string;
+  category: string;
+}
 
 const COMMON_INGREDIENTS: SeedItem[] = [
   // Vegetables
@@ -64,8 +75,8 @@ const COMMON_INGREDIENTS: SeedItem[] = [
   // Grains / Pantry staples
   { name: 'Arroz', category: 'grains', unit: 'g' },
   { name: 'Pasta', category: 'grains', unit: 'g' },
-  { name: 'Pan de molde', category: 'grains', unit: 'unit' },
-  { name: 'Pan', category: 'grains', unit: 'unit' },
+  { name: 'Pan de molde', category: 'bakery', unit: 'unit' },
+  { name: 'Pan', category: 'bakery', unit: 'unit' },
   { name: 'Harina', category: 'grains', unit: 'g' },
   { name: 'Azúcar', category: 'other', unit: 'g' },
   { name: 'Sal', category: 'spices', unit: 'g' },
@@ -167,14 +178,12 @@ export function seedCommonIngredients(
   // Sin hogar el catalogo es personal (household_id IS NULL): se siembra y
   // se consulta por user_id, no por household_id.
   const existing = householdId
-    ? db
+    ? (db
         .prepare('SELECT COUNT(*) as c FROM ingredients WHERE household_id = ?')
-        .get(householdId) as any
-    : db
-        .prepare(
-          'SELECT COUNT(*) as c FROM ingredients WHERE user_id = ? AND household_id IS NULL'
-        )
-        .get(userId) as any;
+        .get(householdId) as any)
+    : (db
+        .prepare('SELECT COUNT(*) as c FROM ingredients WHERE user_id = ? AND household_id IS NULL')
+        .get(userId) as any);
   if (existing && existing.c > 0) return 0;
 
   const insertIngredient = db.prepare(`
@@ -184,7 +193,14 @@ export function seedCommonIngredients(
 
   const seed = db.transaction(() => {
     for (const ing of COMMON_INGREDIENTS) {
-      insertIngredient.run(nanoid(), userId, householdId, ing.name, ing.category, ing.unit || 'unit');
+      insertIngredient.run(
+        nanoid(),
+        userId,
+        householdId,
+        ing.name,
+        ing.category,
+        ing.unit || 'unit'
+      );
     }
   });
   seed();
@@ -198,14 +214,12 @@ export function seedCommonUtensils(
   userId: string
 ): number {
   const existing = householdId
-    ? db
+    ? (db
         .prepare('SELECT COUNT(*) as c FROM utensils WHERE household_id = ?')
-        .get(householdId) as any
-    : db
-        .prepare(
-          'SELECT COUNT(*) as c FROM utensils WHERE user_id = ? AND household_id IS NULL'
-        )
-        .get(userId) as any;
+        .get(householdId) as any)
+    : (db
+        .prepare('SELECT COUNT(*) as c FROM utensils WHERE user_id = ? AND household_id IS NULL')
+        .get(userId) as any);
   if (existing && existing.c > 0) return 0;
 
   const insertUtensil = db.prepare(`
@@ -231,9 +245,8 @@ export function seedCommonUtensils(
  * la IA no tiene con que filtrar recetas.
  */
 export function seedDefaultsForUser(db: Database.Database, userId: string): void {
-  const user = db
-    .prepare('SELECT household_id FROM users WHERE id = ?')
-    .get(userId) as { household_id: string | null } | undefined;
+  const user = db.prepare('SELECT household_id FROM users WHERE id = ?').get(userId) as
+    { household_id: string | null } | undefined;
   if (user?.household_id) return; // con hogar, el catalogo es del hogar
 
   seedCommonIngredients(db, null, userId);
@@ -246,9 +259,9 @@ export function seedDefaultsForUser(db: Database.Database, userId: string): void
  * hay filas y no duplica nada.
  */
 export function backfillUserSeeds(db: Database.Database): void {
-  const users = db
-    .prepare('SELECT id FROM users WHERE household_id IS NULL')
-    .all() as { id: string }[];
+  const users = db.prepare('SELECT id FROM users WHERE household_id IS NULL').all() as {
+    id: string;
+  }[];
 
   let withIngredients = 0;
   let withUtensils = 0;
@@ -281,30 +294,37 @@ export function adoptPersonalRowsIntoHousehold(
 ): void {
   const personal = 'user_id = ? AND household_id IS NULL';
 
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE utensils SET available = 1
     WHERE household_id = ? AND available = 0
       AND name IN (SELECT name FROM utensils WHERE ${personal} AND available = 1)
-  `).run(householdId, userId);
+  `
+  ).run(householdId, userId);
 
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE utensils SET household_id = ?
     WHERE ${personal}
       AND name NOT IN (SELECT name FROM utensils WHERE household_id = ?)
-  `).run(householdId, userId, householdId);
+  `
+  ).run(householdId, userId, householdId);
 
   db.prepare(`DELETE FROM utensils WHERE ${personal}`).run(userId);
 
   // Ingredientes: si el hogar no lo tiene, su fila pasa al hogar.
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE ingredients SET household_id = ?
     WHERE ${personal}
       AND name NOT IN (SELECT name FROM ingredients WHERE household_id = ?)
-  `).run(householdId, userId, householdId);
+  `
+  ).run(householdId, userId, householdId);
 
   // Si el hogar ya lo tiene, el stock personal se suma al del hogar: entrar en
   // un hogar no debe dejar a nadie sin lo que tenia en su despensa.
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE ingredients SET quantity = quantity + (
         SELECT COALESCE(SUM(p.quantity), 0) FROM ingredients p
         WHERE p.user_id = ? AND p.household_id IS NULL AND p.name = ingredients.name
@@ -314,7 +334,8 @@ export function adoptPersonalRowsIntoHousehold(
         SELECT name FROM ingredients
         WHERE user_id = ? AND household_id IS NULL AND quantity > 0
       )
-  `).run(userId, householdId, userId);
+  `
+  ).run(userId, householdId, userId);
 
   db.prepare(`DELETE FROM ingredients WHERE ${personal}`).run(userId);
 }
@@ -325,22 +346,42 @@ export function adoptPersonalRowsIntoHousehold(
  * `asegurarPadreAlimentos` decide por dentro a cuales toca (solo casas con las hojas intactas) y a cuales no.
  */
 export function asegurarPadreAlimentosTodas(db: Database.Database): void {
-  const ambitos = db
+  const ambitos = categoryScopes(db);
+  let reubicadas = 0;
+  for (const ambito of ambitos) {
+    reubicadas += asegurarPadreAlimentos(db, ambito.userId, ambito.householdId);
+  }
+  if (reubicadas > 0)
+    console.log(
+      `[DB] Backfill Alimentos: ${reubicadas} categorias de fabrica cuelgan ahora de su padre`
+    );
+}
+
+function categoryScopes(db: Database.Database): { userId: string; householdId: string | null }[] {
+  return db
     .prepare(
       `SELECT user_id AS userId, household_id AS householdId
        FROM pantry_categories
        GROUP BY COALESCE(household_id, ''), user_id`
     )
     .all() as { userId: string; householdId: string | null }[];
-  let reubicadas = 0;
-  for (const ambito of ambitos) {
-    reubicadas += asegurarPadreAlimentos(db, ambito.userId, ambito.householdId);
-  }
-  if (reubicadas > 0) console.log(`[DB] Backfill Alimentos: ${reubicadas} categorias de fabrica cuelgan ahora de su padre`);
+}
+
+/** Una sola vez (`user_version`): quien borre Panaderia despues no la vera volver en cada arranque. */
+export function addBakeryCategoryOnce(db: Database.Database): void {
+  if (Number(db.pragma('user_version', { simple: true })) >= 1) return;
+  db.transaction(() => {
+    for (const scope of categoryScopes(db)) addBakeryCategory(db, scope.userId, scope.householdId);
+    db.pragma('user_version = 1');
+  })();
 }
 
 /** Siembra ingredientes + utensilios al crear un hogar. */
-export function seedDefaultsForHousehold(db: Database.Database, householdId: string, userId: string): void {
+export function seedDefaultsForHousehold(
+  db: Database.Database,
+  householdId: string,
+  userId: string
+): void {
   // El catalogo de categorias va primero: las filas de `ingredients` guardan claves, y una casa con las
   // categorias puestas es una casa cuyos articulos tienen donde caer (## 12x).
   ensureDefaultCategories(db, userId, householdId);

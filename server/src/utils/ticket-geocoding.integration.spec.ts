@@ -120,7 +120,23 @@ describe('ticket geocoding integration', () => {
       uploadedTicketUrl = storeTicket(userId, ticketBytes, 'jpeg');
 
       const answer = {
-        lines: [],
+        lines: [
+          ['Pan de pueblo', 'grains'],
+          ['Baguette', 'other'],
+          ['Arroz', 'grains'],
+          ['Leche', 'Lácteos']
+        ].map(([name, category]) => ({
+          name,
+          quantity: 1,
+          unit: null,
+          category,
+          createCategory: category === 'Lácteos',
+          priceMinor: 100,
+          offer: null,
+          discount: null,
+          note: null,
+          confidence: 0.95
+        })),
         store: 'Mercadona',
         storeAddress: address,
         purchaseDate: detectedDate,

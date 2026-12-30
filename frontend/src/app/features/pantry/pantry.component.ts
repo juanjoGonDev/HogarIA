@@ -1881,6 +1881,7 @@ export class PantryComponent implements OnInit {
     { value: 'fish', labelKey: 'pantry.categoria_pescados' },
     { value: 'dairy', labelKey: 'pantry.categoria_lacteos' },
     { value: 'grains', labelKey: 'pantry.categoria_cereales' },
+    { value: 'bakery', labelKey: 'pantry.categoria_panaderia' },
     { value: 'spices', labelKey: 'pantry.categoria_especias' },
     { value: 'condiments', labelKey: 'pantry.categoria_condimentos' },
     { value: 'frozen', labelKey: 'pantry.categoria_congelados' },

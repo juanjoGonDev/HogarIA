@@ -23,6 +23,7 @@ export type IngredientCategory =
   | 'vegetables'
   | 'fruits'
   | 'grains'
+  | 'bakery'
   | 'spices'
   | 'condiments'
   | 'frozen'
@@ -219,9 +220,7 @@ export type PantryRequest<T> =
   | { ok: false; status: number; error: string; message: string; details?: unknown };
 
 export type MeasurementUnit =
-  | 'g' | 'kg' | 'ml' | 'l'
-  | 'cup' | 'tbsp' | 'tsp'
-  | 'unit' | 'bunch' | 'slice' | 'piece';
+  'g' | 'kg' | 'ml' | 'l' | 'cup' | 'tbsp' | 'tsp' | 'unit' | 'bunch' | 'slice' | 'piece';
 
 export type StorageLocation = 'fridge' | 'freezer' | 'pantry' | 'counter';
 

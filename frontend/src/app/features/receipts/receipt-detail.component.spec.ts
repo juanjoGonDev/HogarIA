@@ -72,7 +72,11 @@ describe('ReceiptDetailComponent', () => {
   let component: ReceiptDetailComponent;
   let service: ReturnType<typeof createReceiptsService>;
   let categories: ReturnType<typeof signal<Array<{ key: string; name: string; color: string }>>>;
-  let pantry: { categories: typeof categories; loadCategories: jasmine.Spy };
+  let pantry: {
+    categories: typeof categories;
+    loadCategories: jasmine.Spy;
+    createCategory: jasmine.Spy;
+  };
   let toast: jasmine.SpyObj<ToastService>;
   let confirm: jasmine.SpyObj<ConfirmService>;
   let clipboard: jasmine.SpyObj<ClipboardService>;
@@ -110,7 +114,11 @@ describe('ReceiptDetailComponent', () => {
       { key: 'dairy', name: 'Lácteos', color: '#aabbcc' },
       { key: 'other', name: 'Otros', color: '#ddeeff' }
     ]);
-    pantry = { categories, loadCategories: jasmine.createSpy('loadCategories') };
+    pantry = {
+      categories,
+      loadCategories: jasmine.createSpy('loadCategories'),
+      createCategory: jasmine.createSpy('createCategory')
+    };
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['info', 'success', 'error']);
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['confirm']);
     confirm.confirm.and.resolveTo(true);
@@ -946,6 +954,32 @@ describe('ReceiptDetailComponent', () => {
     expect(component.confirmando()).toBeFalse();
     expect(service.loadReceipt).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a category from the line, reuses equivalent names and restores the picker on failure', async () => {
+    const line = component.lineas()[0];
+    const [existing] = categories();
+    const picker = { value: 'Bebé' as string | null };
+    pantry.createCategory.and.resolveTo({ ok: true, data: { key: 'bebe' } });
+    await component.elegirCategoria(line, 'Bebé', picker);
+    expect(pantry.createCategory).toHaveBeenCalledOnceWith({ name: 'Bebé' });
+    expect(service.updateLine).toHaveBeenCalledWith(RECEIPT_ID, line.id, { category: 'bebe' });
+    expect(picker.value).toBe('bebe');
+
+    pantry.createCategory.calls.reset();
+    for (const value of [existing.key, existing.name.toUpperCase()]) {
+      await component.elegirCategoria(line, value, picker);
+      expect(picker.value).toBe(existing.key);
+    }
+    expect(pantry.createCategory).not.toHaveBeenCalled();
+
+    service.updateLine.calls.reset();
+    pantry.createCategory.and.resolveTo({ ok: false, status: 0, error: 'NETWORK', message: '' });
+    picker.value = 'Mascotas';
+    await component.elegirCategoria(line, 'Mascotas', picker);
+    expect(picker.value).toBe(line.category);
+    expect(service.updateLine).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('receipts.categoria_error');
   });
 
   it('fills only untouched fields when the analysis finishes with the page open', () => {

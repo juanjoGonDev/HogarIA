@@ -7,7 +7,8 @@ import { dirname, join } from 'path';
 import {
   backfillHouseholdSeeds,
   backfillUserSeeds,
-  asegurarPadreAlimentosTodas
+  asegurarPadreAlimentosTodas,
+  addBakeryCategoryOnce
 } from '../utils/seed-data.js';
 import { ensureRecipeBookCatalog } from '../utils/recipe-book-seed.js';
 import { backfillHouseholdAiConfigs } from '../utils/household-ai-config.js';
@@ -1279,6 +1280,7 @@ async function runMigrations(db: Database.Database): Promise<void> {
   // Y el padre de fabrica de la ## 12aa: las casas anteriores nacen con las doce categorias planas, y `alimentos`
   // es lo que les falta para que el visor y el catalogo hablen el mismo idioma.
   asegurarPadreAlimentosTodas(db);
+  addBakeryCategoryOnce(db);
 
   // Refresca contenido editorial del catálogo sin pisar datos ni interacciones personales.
   if (config.server.env !== 'test') ensureRecipeBookCatalog(db);
