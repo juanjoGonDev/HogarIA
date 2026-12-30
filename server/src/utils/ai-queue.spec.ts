@@ -2020,6 +2020,106 @@ describe('AI provider queue dispatcher', () => {
     expect(pararTodo(userId)).toEqual({ cancelados: 0, detenidos: 0 });
   });
 
+  describe('retries against a provider that remembers its answers', () => {
+    type Answer = 'failed' | 'completed' | 'connection-lost';
+    const keys: string[] = [];
+
+    /** Answers again the same thing to a repeated key, as real providers do. */
+    function rememberingProvider(answers: Answer[]): void {
+      const remembered = new Map<string, Record<string, unknown>>();
+      keys.length = 0;
+      vi.mocked(fetch).mockImplementation(async (_url, init) => {
+        const key = (init!.headers as Record<string, string>)['Idempotency-Key'];
+        keys.push(key);
+        if (!remembered.has(key)) {
+          const answer = answers.shift();
+          if (answer === 'connection-lost') throw new TypeError('fetch failed');
+          remembered.set(key, {
+            id: `resp_answer_${remembered.size + 1}`,
+            status: answer,
+            ...(answer === 'failed'
+              ? { error: { code: 'server_error', message: 'private provider text' }, output: [] }
+              : { output: [{ type: 'message', content: [{ type: 'output_text', text: '{}' }] }] })
+          });
+        }
+        return new Response(JSON.stringify(remembered.get(key)), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        });
+      });
+    }
+
+    async function ask() {
+      const { dispatchAI } = await import('./ticket-queue.js');
+      return dispatchAI(
+        userId,
+        [{ role: 'user', content: 'synthetic request' }],
+        db,
+        RECIPE_RESPONSE_FORMAT,
+        'recipe'
+      );
+    }
+
+    it('asks for a new answer after the provider has failed', async () => {
+      rememberingProvider(['failed', 'completed']);
+      await expect(ask()).resolves.toBe('{}');
+      expect(new Set(keys).size).toBe(2);
+    });
+
+    it('asks for a new answer when the person retries', async () => {
+      const { reintentarTrabajo } = await import('./ticket-queue.js');
+      rememberingProvider(['failed', 'failed', 'completed']);
+      const result = ask();
+      const job = () =>
+        db.prepare("SELECT * FROM ai_jobs WHERE kind = 'recipe'").get() as Record<string, unknown>;
+      await waitFor(() => job()?.status === 'failed');
+      expect(job().provider_error_code).toBe('server_error');
+      expect(JSON.stringify(job())).not.toContain('private provider text');
+
+      await reintentarTrabajo(db, userId, 'config-a', String(job().id));
+      await expect(result).resolves.toBe('{}');
+      expect(new Set(keys).size).toBe(3);
+    });
+
+    it('uses another request id once an accepted request has timed out', async () => {
+      const { persistAiProviderDiagnostic, providerRequestId, submitAiTask } =
+        await import('./ticket-queue.js');
+      const ids: string[] = [];
+      const job = submitAiTask({
+        db,
+        userId,
+        config,
+        kind: 'test.timeout',
+        run: async (_config, _signal, jobId, claimGeneration) => {
+          ids.push(providerRequestId(db, jobId));
+          if (ids.length > 1) return 'recovered';
+          persistAiProviderDiagnostic(
+            db,
+            jobId,
+            {
+              providerResponseId: 'resp_timed_out',
+              providerTransport: 'responses_background',
+              providerHttpStatus: 200,
+              elapsedMs: 120_000,
+              diagnosticStage: 'timed_out'
+            },
+            claimGeneration
+          );
+          throw Object.assign(new Error('timed out'), { code: 'TIMEOUT' });
+        }
+      });
+      await expect(job.result).resolves.toBe('recovered');
+      expect(ids).toEqual([job.id, `${job.id}-1`]);
+    });
+
+    it('repeats the same request when the connection was lost before any answer', async () => {
+      rememberingProvider(['connection-lost', 'completed']);
+      await expect(ask()).resolves.toBe('{}');
+      expect(keys).toHaveLength(2);
+      expect(new Set(keys).size).toBe(1);
+    });
+  });
+
   it('applies retryAttempts as retries after the first attempt and supports a new manual retry cycle', async () => {
     const { submitAiTask, reintentarTrabajo } = await import('./ticket-queue.js');
     let calls = 0;

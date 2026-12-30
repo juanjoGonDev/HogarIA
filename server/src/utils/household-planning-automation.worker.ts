@@ -324,7 +324,7 @@ async function processClaimedRun(
       return dependencies.provider
         ? dependencies.provider(messages, responseFormat, signal)
         : callAIWithConfig(config as AiConfigRow, messages, responseFormat, signal, {
-            jobId: `automation-${run.id}-${++providerCallSequence}`
+            jobId: `automation-${run.id}-${run.fence}-${++providerCallSequence}`
           });
     };
 

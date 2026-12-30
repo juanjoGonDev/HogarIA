@@ -76,7 +76,8 @@ export async function callAssistantAITransient(input: {
           }
         }
       : input.responseFormat;
-    const { persistAiProviderDiagnostic, submitAiTask } = await import('./ticket-queue.js');
+    const { persistAiProviderDiagnostic, providerRequestId, submitAiTask } =
+      await import('./ticket-queue.js');
     const db = getDatabase();
     const requestOptions = localOllama ? { reasoning_effort: 'none' as const } : {};
     return await submitAiTask({
@@ -92,7 +93,7 @@ export async function callAssistantAITransient(input: {
       run: (_fixedConfig, signal, jobId, claimGeneration) =>
         callAIWithConfig(input.config, input.messages, responseFormat, signal, {
           ...requestOptions,
-          jobId,
+          jobId: providerRequestId(db, jobId),
           onDiagnostic: (diagnostic) =>
             persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
         })

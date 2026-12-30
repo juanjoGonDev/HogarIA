@@ -573,7 +573,7 @@ export function dispatchAI(
     payloadBytes,
     run: (_fixedConfig, signal, jobId, claimGeneration) =>
       callAIWithConfig(config, messages, responseFormat, signal, {
-        jobId,
+        jobId: providerRequestId(db, jobId),
         onDiagnostic: (diagnostic) =>
           persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
       })
@@ -602,7 +602,7 @@ export function dispatchAIStreaming(
     ),
     run: (_fixedConfig, signal, jobId, claimGeneration) =>
       callAIStreamingWithConfig(config, messages, onDelta, responseFormat, signal, {
-        jobId,
+        jobId: providerRequestId(db, jobId),
         onDiagnostic: (diagnostic) =>
           persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
       })
@@ -633,6 +633,17 @@ export function dispatchPingDeConexion(
       }),
     failureCode: (result) => (result.ok ? null : 'PROVIDER')
   }).result;
+}
+
+const PROVIDER_FINAL_STAGES = new Set(['completed', 'failed', 'timed_out', 'cancelled']);
+
+/**
+ * Providers answer a repeated id with the stored answer, so it only repeats while none has arrived.
+ */
+export function providerRequestId(db: SqlDb, jobId: string): string {
+  const row = db.prepare('SELECT provider_request FROM ai_jobs WHERE id = ?').get(jobId) as
+    { provider_request: number } | undefined;
+  return row?.provider_request ? `${jobId}-${row.provider_request}` : jobId;
 }
 
 export function persistAiProviderDiagnostic(
@@ -682,7 +693,8 @@ export function persistAiProviderDiagnostic(
       .prepare(
         `UPDATE ai_jobs SET provider_response_id = ?, provider_transport = ?, provider_http_status = ?,
            provider_error_type = ?, provider_error_code = ?, provider_error_param = ?,
-           elapsed_ms = ?, diagnostic_stage = ?, updated_at = CURRENT_TIMESTAMP
+           elapsed_ms = ?, diagnostic_stage = ?, provider_request = provider_request + ?,
+           updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND status = 'running' AND claim_generation = ?`
       )
       .run(
@@ -694,6 +706,7 @@ export function persistAiProviderDiagnostic(
         providerError.param ?? null,
         elapsedMs,
         stage,
+        status !== null && PROVIDER_FINAL_STAGES.has(stage) ? 1 : 0,
         jobId,
         claimGeneration
       ).changes;
@@ -1440,7 +1453,7 @@ async function correr(
       RECEIPT_RESPONSE_FORMAT,
       señal.signal,
       {
-        jobId,
+        jobId: providerRequestId(db, jobId),
         onDiagnostic: (diagnostic) =>
           persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
       }
@@ -2396,7 +2409,8 @@ export function reintentarTrabajo(
     .transaction(() => {
       const changed = db
         .prepare(
-          `UPDATE ai_jobs SET status = 'queued', attempts = 0, max_attempts = ?, error_code = NULL,
+          `UPDATE ai_jobs SET status = 'queued', attempts = 0, provider_request = provider_request + 1,
+           max_attempts = ?, error_code = NULL,
            error_detail = NULL, provider_response_id = NULL, provider_transport = NULL,
            provider_http_status = NULL, provider_error_type = NULL, provider_error_code = NULL,
            provider_error_param = NULL, elapsed_ms = NULL, diagnostic_stage = NULL,
@@ -2462,7 +2476,8 @@ export function reencolar(jobId: string): boolean {
     : undefined;
   const changed = db
     .prepare(
-      `UPDATE ai_jobs SET status = 'queued', attempts = 0, max_attempts = ?, error_code = NULL,
+      `UPDATE ai_jobs SET status = 'queued', attempts = 0, provider_request = provider_request + 1,
+           max_attempts = ?, error_code = NULL,
          error_detail = NULL, provider_response_id = NULL, provider_transport = NULL,
          provider_http_status = NULL, provider_error_type = NULL, provider_error_code = NULL,
          provider_error_param = NULL, elapsed_ms = NULL, diagnostic_stage = NULL,
