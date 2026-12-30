@@ -255,6 +255,16 @@
   >
     {{ error | t }}
   </p>
+  <button
+    *ngIf="errorKey() === 'household.plan_conflict'"
+    type="button"
+    class="plan-button plan-button--quiet"
+    data-test="plan-load-current"
+    [disabled]="loading()"
+    (click)="loadCurrentVersion()"
+  >
+    {{ 'household.plan_load_current' | t }}
+  </button>
   <p
     *ngIf="noticeKey() as notice"
     class="plan-editor__message plan-editor__message--success"

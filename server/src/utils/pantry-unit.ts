@@ -57,3 +57,11 @@ export function convertPantryQuantity(quantity: number, from: string, to: string
   if (!SCALE[source] || SCALE[source].base !== SCALE[target]?.base) return null;
   return (quantity * SCALE[source].factor) / SCALE[target].factor;
 }
+
+/** Rows with the same unit win; otherwise the ones it converts to (g/kg, ml/l). */
+export function matchPantryUnit<T extends { unit: string }>(rows: T[], unit: string): T[] {
+  const same = rows.filter((row) => canonicalPantryUnit(row.unit) === canonicalPantryUnit(unit));
+  return same.length
+    ? same
+    : rows.filter((row) => convertPantryQuantity(1, unit, row.unit) !== null);
+}

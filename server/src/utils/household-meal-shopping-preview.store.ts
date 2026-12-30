@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { HouseholdMealShoppingPreviewQuery } from '../schemas/household-meal-shopping-preview.schema.js';
 import { normalizeIngredientMatchKey } from './ingredient-match.js';
+import { convertPantryQuantity, matchPantryUnit } from './pantry-unit.js';
 
 type SqliteDb = import('better-sqlite3').Database;
 
@@ -186,7 +187,7 @@ function applyHouseholdStock(
   const named = ingredients.filter(
     (ingredient) => normalizeIngredientMatchKey(ingredient.name) === normalizedName
   );
-  const exactUnit = named.filter((ingredient) => ingredient.unit === need.unit);
+  const exactUnit = matchPantryUnit(named, need.unit);
   if (exactUnit.length > 1) {
     return { ...need, stockQuantity: null, missingQuantity: null, status: 'ambiguous' };
   }
@@ -202,10 +203,15 @@ function applyHouseholdStock(
     };
   }
 
-  const available = Number.isFinite(exactUnit[0].quantity) ? Math.max(0, exactUnit[0].quantity) : 0;
-  const stockKey = JSON.stringify([normalizedName, need.unit]);
-  const remaining = remainingStock.get(stockKey) ?? available;
-  remainingStock.set(stockKey, roundQuantity(Math.max(0, remaining - need.quantity)));
+  const [stock] = exactUnit;
+  const available = Number.isFinite(stock.quantity) ? Math.max(0, stock.quantity) : 0;
+  const left = remainingStock.get(stock.id) ?? available;
+  const remaining = convertPantryQuantity(left, stock.unit, need.unit) ?? left;
+  const used = Math.min(remaining, need.quantity);
+  remainingStock.set(
+    stock.id,
+    roundQuantity(left - (convertPantryQuantity(used, need.unit, stock.unit) ?? used))
+  );
   return {
     ...need,
     stockQuantity: roundQuantity(remaining),

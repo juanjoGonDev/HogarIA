@@ -230,6 +230,12 @@ test('registra raciones reales o una comida omitida desde el calendario, en escr
     expect(sharedMeals.length).toBeGreaterThanOrEqual(2);
     expect(sharedMeals.every((meal) => meal.participantIds?.length === 1)).toBe(true);
 
+    const lentils = await page.request.post('/api/pantry/ingredients', {
+      headers: householdHeaders,
+      data: { name: 'Lentejas', category: 'other', quantity: 1, unit: 'kg', location: 'pantry' }
+    });
+    expect(lentils.status(), await lentils.text()).toBe(201);
+
     await page.goto(`/calendar?view=week&date=${weekStart}`);
     const plannedMeals = page
       .locator('[data-test="timeline-block-meal"]')
@@ -307,6 +313,13 @@ test('registra raciones reales o una comida omitida desde el calendario, en escr
       servings: 2,
       version: 1
     });
+
+    const pantryResponse = await page.request.get('/api/pantry/ingredients', {
+      headers: householdHeaders
+    });
+    expect((await pantryResponse.json()).data.ingredients).toContainEqual(
+      expect.objectContaining({ name: 'Lentejas', quantity: 0.8, unit: 'kg' })
+    );
 
     await dialog.locator('.modal__close').click();
     await plannedMeals.nth(1).click();

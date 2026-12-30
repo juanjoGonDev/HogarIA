@@ -260,6 +260,38 @@ describe('household meal shopping approval', () => {
     ).toEqual([{ id: item.id, checked: 1 }]);
   });
 
+  it('adds the approved lines again when they were deleted, but not what was bought', async () => {
+    const member = addUser();
+    const tomorrow = dateFromNow(1);
+    addMeal(tomorrow);
+    const loaded = await json<{ data: { previewId: string } }>(await preview(member, tomorrow));
+    const body = {
+      startDate: tomorrow,
+      endDate: tomorrow,
+      previewId: loaded.data.previewId,
+      items: [
+        { name: 'Arroz', unit: 'g', quantity: 75 },
+        { name: 'Aceite', unit: 'ml', quantity: 5 }
+      ]
+    };
+    const first = await json<{ data: { listId: string } }>(await approve(member, body));
+    db.prepare("UPDATE shopping_list_items SET checked = 1 WHERE name = 'Aceite'").run();
+    db.prepare("DELETE FROM shopping_list_items WHERE name = 'Arroz'").run();
+
+    const again = await approve(member, body);
+    expect(again.status).toBeLessThan(300);
+    expect(
+      db
+        .prepare(
+          'SELECT name, quantity, checked FROM shopping_list_items WHERE list_id = ? ORDER BY name'
+        )
+        .all(first.data.listId)
+    ).toEqual([
+      { name: 'Aceite', quantity: 5, checked: 1 },
+      { name: 'Arroz', quantity: 75, checked: 0 }
+    ]);
+  });
+
   it('recalculates the preview, rejects stale/unknown/duplicate items, and leaves Compra untouched', async () => {
     const member = addUser();
     const tomorrow = dateFromNow(1);

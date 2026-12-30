@@ -2182,6 +2182,8 @@ export class RecipeEditComponent implements OnInit, OnDestroy {
   forbidden = false;
   notFound = false;
   confirmDiscard = false;
+  private discarded = false;
+  private leaveDecision: ((leave: boolean) => void) | null = null;
   formError: TranslationKey | null = null;
   draft: RecipeEditDraft | null = null;
   imageSearchQuery = '';
@@ -2322,12 +2324,28 @@ export class RecipeEditComponent implements OnInit, OnDestroy {
     );
   }
 
+  /** Route guard: the menu and the Back button ask the same question as Cancel. */
+  confirmLeave(): boolean | Promise<boolean> {
+    if (this.discarded || !this.authService.userId() || !this.hasUnsavedChanges()) return true;
+    this.confirmDiscard = true;
+    this.leaveDecision?.(false);
+    return new Promise((resolve) => (this.leaveDecision = resolve));
+  }
+
   keepEditing(): void {
     this.confirmDiscard = false;
+    this.leaveDecision?.(false);
+    this.leaveDecision = null;
   }
 
   confirmDiscardChanges(): void {
     this.confirmDiscard = false;
+    this.discarded = true;
+    if (this.leaveDecision) {
+      this.leaveDecision(true);
+      this.leaveDecision = null;
+      return;
+    }
     if (this.isCreateMode) this.goToList();
     else this.goToDetail();
   }

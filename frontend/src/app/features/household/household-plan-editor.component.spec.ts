@@ -957,6 +957,36 @@ describe('HouseholdPlanEditorComponent', () => {
     expect(component.shownFloor()).toBeNull();
   });
 
+  it('offers the current version after a conflict and keeps an existing floor selected', async () => {
+    await mount();
+    component.addFloor();
+    expect(component.selectedFloorId()).toBe(component.draft().floors[1].id);
+    component.undo();
+    expect(component.selectedFloorId()).toBe(component.draft().floors[0].id);
+    component.addFloor();
+    component.discardChanges();
+    expect(component.selectedFloorId()).toBe(component.draft().floors[0].id);
+
+    component.addFloor();
+    planService.save.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    component.savePlan();
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector(
+      '[data-test="plan-load-current"]'
+    ) as HTMLButtonElement;
+    planService.load.calls.reset();
+    confirmService.confirm.and.resolveTo(false);
+    button.click();
+    await fixture.whenStable();
+    expect(planService.load).not.toHaveBeenCalled();
+    confirmService.confirm.and.resolveTo(true);
+    button.click();
+    await fixture.whenStable();
+    expect(planService.load).toHaveBeenCalledTimes(1);
+    expect(component.errorKey()).toBeNull();
+    expect(component.isDirty()).toBeFalse();
+  });
+
   it('reports load/save errors and maps every recoverable AI proposal error', async () => {
     await mount();
     planService.load.and.returnValue(throwError(() => new Error('offline')));

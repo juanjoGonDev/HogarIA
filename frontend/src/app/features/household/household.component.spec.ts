@@ -4,6 +4,7 @@ import { ActivatedRoute, convertToParamMap, Router, type ParamMap } from '@angul
 import { By } from '@angular/platform-browser';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { HouseholdComponent } from './household.component';
+import { HouseholdPlanEditorComponent } from './household-plan-editor.component';
 import { HouseholdMealSettingsComponent } from './household-meal-settings.component';
 import { HouseholdService } from '../../core/services/household.service';
 import { ConfirmService } from '../../core/services/confirm.service';
@@ -598,6 +599,36 @@ describe('HouseholdComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-test="household-panel-tasks"]')?.hidden
     ).toBeFalse();
+  });
+
+  it('keeps unsaved planning settings between subtabs and asks before leaving with them', async () => {
+    service.household.set({
+      ...HOUSEHOLD,
+      myPermissions: { ...HOUSEHOLD.myPermissions, settings: true }
+    } as Household);
+    queryParams.next(convertToParamMap({ tab: 'tasks' }));
+    fixture.detectChanges();
+    component.selectPlanningTab('settings');
+    fixture.detectChanges();
+    const settings = () => fixture.debugElement.query(By.directive(HouseholdMealSettingsComponent));
+    const mounted = settings().componentInstance as HouseholdMealSettingsComponent;
+    expect(await component.confirmLeave()).toBeTrue();
+    expect(confirm.confirm).not.toHaveBeenCalled();
+
+    component.selectPlanningTab('tasks');
+    fixture.detectChanges();
+    expect(settings().componentInstance).toBe(mounted);
+
+    spyOn(mounted, 'hasUnsavedChanges').and.returnValue(true);
+    confirm.confirm.and.resolveTo(false);
+    expect(await component.confirmLeave()).toBeFalse();
+
+    (mounted.hasUnsavedChanges as jasmine.Spy).and.returnValue(false);
+    const plan = fixture.debugElement.query(By.directive(HouseholdPlanEditorComponent))
+      .componentInstance as HouseholdPlanEditorComponent;
+    plan.addFloor();
+    expect(await component.confirmLeave()).toBeFalse();
+    expect(confirm.confirm).toHaveBeenCalledTimes(2);
   });
 
   it('keeps shared meal settings read-only when the active member lacks household settings permission', async () => {

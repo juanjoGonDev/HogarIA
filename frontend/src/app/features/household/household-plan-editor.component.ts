@@ -440,7 +440,23 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
     this.previewMode.set('current');
     this.selectedSpaceId.set(null);
     this.selectedWallId.set(null);
+    this.keepExistingFloor();
     this.resetMessages();
+  }
+
+  async loadCurrentVersion(): Promise<void> {
+    const accepted = await this.confirmService.confirm({
+      title: this.i18n.t('household.plan_load_current'),
+      message: this.i18n.t('household.plan_load_current_message'),
+      confirmText: this.i18n.t('household.plan_load_current'),
+      variant: 'danger'
+    });
+    if (accepted) this.loadPlan();
+  }
+
+  /** The selected floor may no longer exist after going back. */
+  private keepExistingFloor(): void {
+    if (!this.activeFloor()) this.selectedFloorId.set(this.draft().floors[0]?.id ?? 'floor-0');
   }
 
   undo(): void {
@@ -449,6 +465,7 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
     if (!previous) return;
     this.redoStack.update((redo) => [...redo.slice(-19), cloneHouseholdPlan(this.draft())]);
     this.draft.set(previous);
+    this.keepExistingFloor();
     this.undoStack.set(history.slice(0, -1));
   }
 
@@ -458,6 +475,7 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
     if (!next) return;
     this.undoStack.update((undo) => [...undo.slice(-19), cloneHouseholdPlan(this.draft())]);
     this.draft.set(next);
+    this.keepExistingFloor();
     this.redoStack.set(history.slice(0, -1));
   }
 

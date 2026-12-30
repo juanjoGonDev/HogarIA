@@ -863,6 +863,12 @@ describe('HouseholdMealPlannerComponent', () => {
     expect(component.errorKey()).toBe('household.meal_proposal_recipe_changed');
 
     service.confirmProposal.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'SLOT_CONFLICT' } }))
+    );
+    component.confirmProposal();
+    expect(component.errorKey()).toBe('household.meal_proposal_slot_conflict');
+
+    service.confirmProposal.and.returnValue(
       of({
         proposalId: preview.proposalId,
         weekStart: preview.weekStart,
@@ -905,6 +911,49 @@ describe('HouseholdMealPlannerComponent', () => {
     expect(component.canApproveShopping()).toBeFalse();
   });
 
+  it('only lets the lines the server accepts be ticked and survives a second visit while saving', () => {
+    const line = { unit: 'g', quantity: 10, stockQuantity: null };
+    shoppingService.loadPreview.and.returnValue(
+      of({
+        ...currentShoppingPreview(),
+        previewId: 'a'.repeat(64),
+        requiredIngredients: [
+          { ...line, name: 'Harina', missingQuantity: null, status: 'ambiguous' as const },
+          { ...line, name: 'Sal', missingQuantity: 0, status: 'matched' as const },
+          { ...line, name: 'Arroz', missingQuantity: 5, status: 'matched' as const }
+        ]
+      })
+    );
+    component.openShoppingReview();
+    fixture.detectChanges();
+    const boxes = [
+      ...fixture.nativeElement.querySelectorAll('[data-test="meal-shopping-include"]')
+    ] as HTMLInputElement[];
+    expect(boxes.map((box) => box.disabled)).toEqual([true, true, false]);
+    component.setShoppingIncluded(component.shoppingLines()[0].key, true);
+    expect(component.shoppingLines()[0].included).toBeFalse();
+
+    const approval = new Subject<HouseholdMealShoppingApproval>();
+    shoppingService.approve.and.returnValue(approval);
+    component.approveShopping();
+    component.selectMealStep('review');
+    component.openShoppingReview();
+    expect(component.activeMealStep()).toBe('shopping');
+    expect(shoppingService.loadPreview).toHaveBeenCalledTimes(1);
+    approval.next({
+      listId: 'list-1',
+      version: 1,
+      created: true,
+      idempotent: false,
+      added: 1,
+      updated: 0,
+      removed: 0
+    });
+    approval.complete();
+    expect(component.shoppingSaving()).toBeFalse();
+    expect(component.shoppingApproval()).not.toBeNull();
+  });
+
   it('keeps shopping read-only when access is unavailable, the selection is empty, or quantities are invalid', () => {
     shoppingService.loadPreview.and.returnValue(of(currentShoppingPreview()));
     fixture.componentRef.setInput('canViewShopping', false);
@@ -928,6 +977,7 @@ describe('HouseholdMealPlannerComponent', () => {
         status: 'matched',
         key: '["ARROZ","g"]',
         optional: false,
+        selectable: true,
         included: true,
         addQuantity: 10_001
       }

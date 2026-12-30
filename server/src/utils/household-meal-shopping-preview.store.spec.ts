@@ -163,7 +163,7 @@ describe('read-only household meal shopping preview', () => {
     addIngredient('private-rice', 'rice integral', 'g', 1000, null);
     addIngredient('flour-stock-a', 'harina', 'g', 100);
     addIngredient('flour-stock-b', 'HARINA', 'g', 200);
-    addIngredient('milk-other-unit', 'leche', 'ml', 1000);
+    addIngredient('milk-other-unit', 'leche', 'bunch', 1000);
     addIngredient('oregano-stock', 'orégano', 'g', 10);
 
     const preview = readPreview(
@@ -219,7 +219,7 @@ describe('read-only household meal shopping preview', () => {
     expect(JSON.stringify(preview)).not.toContain('Plato privado');
   });
 
-  it('keeps unit strings exact when consolidating needs and matching shared stock', () => {
+  it('shares one product between needs written with different unit names', () => {
     addMeal({
       id: 'meal-exact-units',
       date: '2026-10-14',
@@ -254,12 +254,41 @@ describe('read-only household meal shopping preview', () => {
           name: 'ＲＩＣＥ',
           unit: 'G',
           quantity: 10,
-          stockQuantity: null,
-          missingQuantity: null,
-          status: 'unit_mismatch'
+          stockQuantity: 0,
+          missingQuantity: 10,
+          status: 'matched'
         })
       ])
     );
+  });
+
+  it('subtracts stock kept in kilos from needs in grams, once', () => {
+    addMeal({
+      id: 'meal-kilos',
+      date: '2026-10-14',
+      snapshot: {
+        ...firstSnapshot,
+        ingredients: [
+          { name: 'Rice', quantity: 700, unit: 'g' },
+          { name: 'Rice', quantity: 0.5, unit: 'kg' }
+        ]
+      }
+    });
+    addIngredient('rice-stock', 'rice', 'kg', 1);
+
+    const preview = readPreview(
+      db,
+      householdId,
+      { startDate: '2026-10-14', endDate: '2026-10-14' },
+      '2026-10-13'
+    );
+
+    const needed = preview.requiredIngredients.map((item) => ({
+      unit: item.unit,
+      grams: (item.missingQuantity ?? NaN) * (item.unit === 'kg' ? 1000 : 1)
+    }));
+    expect(needed).toHaveLength(2);
+    expect(needed.reduce((sum, item) => sum + item.grams, 0)).toBeCloseTo(200, 3);
   });
 
   it('includes only future meals still pending consumption and purchase', () => {

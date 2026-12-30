@@ -614,12 +614,12 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
             data-test="household-planning-panel-settings"
           >
             <app-household-planning-automation
-              *ngIf="activePlanningTab() === 'settings'"
+              *ngIf="settingsVisited()"
               [householdId]="household.id"
               [canEdit]="household.myPermissions?.settings ?? household.myRole === 'admin'"
             />
             <app-household-meal-settings
-              *ngIf="activePlanningTab() === 'settings'"
+              *ngIf="settingsVisited()"
               [householdId]="household.id"
               [canEdit]="household.myPermissions?.settings ?? household.myRole === 'admin'"
             />
@@ -1363,7 +1363,11 @@ export class HouseholdComponent implements OnInit, OnDestroy {
   readonly activeTab = signal<HouseholdTab>('home');
   readonly activePlanningTab = signal<HouseholdPlanningTab>('tasks');
   readonly mealPlannerVisited = signal(false);
+  readonly settingsVisited = signal(false);
   private readonly tasks = viewChild(HouseholdTasksComponent);
+  private readonly planEditor = viewChild(HouseholdPlanEditorComponent);
+  private readonly automation = viewChild(HouseholdPlanningAutomationComponent);
+  private readonly mealSettings = viewChild(HouseholdMealSettingsComponent);
   readonly selectedTaskSpaceId = signal<string | null>(null);
   readonly tasksRefreshToken = signal(0);
   readonly tabOptions: Array<{ value: HouseholdTab; label: TranslationKey }> = [
@@ -1465,6 +1469,7 @@ export class HouseholdComponent implements OnInit, OnDestroy {
       const planningTab = resolveHouseholdPlanningTab(planningQuery);
       this.activePlanningTab.set(planningTab);
       if (planningTab === 'meals') this.mealPlannerVisited.set(true);
+      if (planningTab === 'settings') this.settingsVisited.set(true);
       this.selectedTaskSpaceId.set(params.get('space'));
       requestAnimationFrame(() => this.revealHouseholdTab(this.activeTab()));
       if (!isCanonicalHouseholdTabQuery(queryTab)) {
@@ -1511,6 +1516,7 @@ export class HouseholdComponent implements OnInit, OnDestroy {
   selectPlanningTab(tab: HouseholdPlanningTab): void {
     this.activePlanningTab.set(tab);
     if (tab === 'meals') this.mealPlannerVisited.set(true);
+    if (tab === 'settings') this.settingsVisited.set(true);
     if (tab === 'tasks') this.refreshTasksAfterPlanOrAssignmentSave();
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -1842,6 +1848,18 @@ export class HouseholdComponent implements OnInit, OnDestroy {
   }
 
   confirmLeave(): Promise<boolean> {
+    if (
+      this.planEditor()?.isDirty() ||
+      this.automation()?.configurationDirty ||
+      this.mealSettings()?.hasUnsavedChanges()
+    ) {
+      return this.confirmService.confirm({
+        title: this.i18n.t('household.unsaved_title'),
+        message: this.i18n.t('household.unsaved_message'),
+        confirmText: this.i18n.t('household.tasks_discard_confirm'),
+        variant: 'danger'
+      });
+    }
     return this.tasks()?.confirmDiscard() ?? Promise.resolve(true);
   }
 

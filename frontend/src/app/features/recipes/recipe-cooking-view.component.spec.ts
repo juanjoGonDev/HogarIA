@@ -123,6 +123,22 @@ describe('RecipeCookingViewComponent', () => {
     expect(component.completionPercent()).toBe(0);
   });
 
+  it('asks before changing the level when steps are ticked', async () => {
+    const levels: string[] = [];
+    component.detailLevel = 'basic';
+    component.detailLevelChange.subscribe((level) => levels.push(level));
+    await component.selectDetailLevel('expert');
+    expect(confirmService.confirm).not.toHaveBeenCalled();
+    expect(levels).toEqual(['expert']);
+
+    component.setStepComplete(0, { target: { checked: true } } as unknown as Event);
+    await component.selectDetailLevel('expert');
+    expect(levels).toEqual(['expert']);
+    confirmService.confirm.and.resolveTo(true);
+    await component.selectDetailLevel('expert');
+    expect(levels).toEqual(['expert', 'expert']);
+  });
+
   it('resets step-bound cooking state when the selected instruction level changes', () => {
     const checkbox = (checked: boolean) => ({ target: { checked } }) as unknown as Event;
     component.focusStep(1);

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { householdMealConsumptionSchema } from '../schemas/household-meal-consumption.schema.js';
 import { activeHouseholdId } from './household-context.js';
 import { normalizeIngredientMatchKey } from './ingredient-match.js';
+import { convertPantryQuantity, matchPantryUnit } from './pantry-unit.js';
 
 type SqliteDb = import('better-sqlite3').Database;
 type ConsumptionStatus = 'realized' | 'not_realized';
@@ -242,10 +243,7 @@ function findExactIngredient(
   const named = ingredients.filter(
     (ingredient) => normalizeIngredientMatchKey(ingredient.name) === normalizedName
   );
-  const exact = named.filter(
-    (ingredient) =>
-      normalizeIngredientMatchKey(ingredient.unit) === normalizeIngredientMatchKey(unit)
-  );
+  const exact = matchPantryUnit(named, unit);
   if (exact.length === 1) return { match: exact[0] };
   if (exact.length > 1) {
     return {
@@ -308,7 +306,7 @@ function applyStockDelta(
     const restore = -delta;
     const changed = db
       .prepare(
-        `UPDATE ingredients SET quantity = quantity + ?, updated_at = CURRENT_TIMESTAMP
+        `UPDATE ingredients SET quantity = round(quantity + ?, 6), updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND household_id = ?`
       )
       .run(restore, latest.id, latest.household_id);
@@ -334,7 +332,7 @@ function applyStockDelta(
   if (applied > EPSILON) {
     const changed = db
       .prepare(
-        `UPDATE ingredients SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP
+        `UPDATE ingredients SET quantity = round(quantity - ?, 6), updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND quantity >= ? AND household_id = ?`
       )
       .run(applied, latest.id, applied, latest.household_id);
@@ -406,25 +404,31 @@ function reconcileDeductions(
     seenIndices.add(lineIndex);
     const prior = previous.get(lineIndex);
     const isOptional = 'isOptional' in line && line.isOptional === true;
-    const target = status === 'realized' && !isOptional ? line.quantity * servings : 0;
+    const needed = status === 'realized' && !isOptional ? line.quantity * servings : 0;
     let ingredientId = prior?.ingredient_id ?? null;
     let selected: IngredientRow | undefined = ingredientId
       ? ingredientById(db, meal.household_id, ingredientId)
       : undefined;
     let deducted = prior?.deducted_quantity ?? 0;
 
-    if (!ingredientId && target > 0 && deducted <= EPSILON && meal.shared_pantry === 1) {
+    if (!ingredientId && needed > 0 && deducted <= EPSILON && meal.shared_pantry === 1) {
       const resolution = findExactIngredient(ingredients, line.name, line.unit);
       selected = resolution.match;
       ingredientId = selected?.id ?? null;
       if (resolution.warning) warnings.push(resolution.warning);
-    } else if (!ingredientId && target > 0 && meal.shared_pantry !== 1) {
+    } else if (!ingredientId && needed > 0 && meal.shared_pantry !== 1) {
       warnings.push({
         code: 'HOUSEHOLD_PANTRY_NOT_SHARED',
         ingredientName: line.name,
         unit: line.unit
       });
     }
+
+    // The ledger keeps the unit of the deducted product, so a later unit change is detected.
+    const ledgerUnit = prior?.ingredient_id ? prior.unit : (selected?.unit ?? line.unit);
+    const converted = convertPantryQuantity(needed, line.unit, ledgerUnit);
+    const unit = converted === null ? line.unit : ledgerUnit;
+    const target = converted ?? needed;
 
     if (ingredientId && !selected) {
       if (Math.abs(target - deducted) > EPSILON) {
@@ -450,7 +454,7 @@ function reconcileDeductions(
         lineIndex,
         selected,
         line.name,
-        line.unit,
+        unit,
         deducted,
         target,
         meal.shared_pantry
@@ -463,7 +467,7 @@ function reconcileDeductions(
       line_index: lineIndex,
       ingredient_id: selected ? ingredientId : null,
       ingredient_name: line.name,
-      unit: line.unit,
+      unit,
       target_quantity: target,
       deducted_quantity: deducted
     });
