@@ -1,3 +1,4 @@
+import { onHouseholdContextChange } from '../utils/household-context';
 import { Injectable, DestroyRef, inject, signal } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable, interval, of } from 'rxjs';
@@ -63,6 +64,13 @@ export class ReceiptsService {
   private watching = 0;
 
   constructor() {
+    onHouseholdContextChange(() => {
+      this.receipts.set([]);
+      this.history.set([]);
+      this.historyHasMore.set(false);
+      this.historyLoading.set(false);
+      this.queue.set({ jobs: [], counts: { queued: 0, running: 0, failed: 0 } });
+    });
     // El latido de la cola: un tick por segundo MIENTRAS alguien mira. `watching` es un
     // contador de suscriptores (icono de la cabecera + ficha abierta): cuando nadie
     // mira, no hay latido —la cola del server es la que trabaja, el poll solo refleja.

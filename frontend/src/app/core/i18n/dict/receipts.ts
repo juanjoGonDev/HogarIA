@@ -150,6 +150,8 @@ export const receiptsEs = {
   'receipts.parar_todo': 'Parar todo',
   'receipts.borrar': 'Borrar',
   'receipts.borrar_el_ticket': 'Borrar el ticket',
+  'receipts.borrar_conserva_datos':
+    'Lo que ya sumó al inventario y al historial de precios se conserva.',
   'receipts.ticket_borrado': 'Ticket borrado',
 
   // ── el icono de la cola ──
@@ -306,6 +308,8 @@ export const receiptsEn: Record<keyof typeof receiptsEs, string> = {
   'receipts.parar_todo': 'Stop all',
   'receipts.borrar': 'Delete',
   'receipts.borrar_el_ticket': 'Delete the receipt',
+  'receipts.borrar_conserva_datos':
+    'What it already added to the inventory and the price history is kept.',
   'receipts.ticket_borrado': 'Receipt deleted',
 
   'receipts.cola_de_lectura': 'Receipt reading queue',

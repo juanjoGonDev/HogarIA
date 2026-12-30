@@ -1,3 +1,4 @@
+import { parseQuickAddLine } from '../../features/shopping/quick-add';
 import { Injectable, DestroyRef, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable, defaultIfEmpty, fromEvent, of, firstValueFrom } from 'rxjs';
@@ -643,10 +644,24 @@ export class ShoppingService {
     return this.request(() =>
       this.http
         .post<{
-          data: { added: number; merged: number; skipped: { name: string; reason: string }[] };
-        }>(`${this.apiUrl}/lists/${listId}/items/bulk`, { lines: text })
+          data: {
+            added: unknown[];
+            merged: unknown[];
+            skipped: { name: string; reason: string }[];
+          };
+        }>(`${this.apiUrl}/lists/${listId}/items/bulk`, {
+          lines: '',
+          items: text
+            .split(/\r?\n/)
+            .map(parseQuickAddLine)
+            .filter((line) => line.name)
+        })
         .pipe(
-          map((response) => response.data),
+          map(({ data }) => ({
+            added: data.added.length,
+            merged: data.merged.length,
+            skipped: data.skipped
+          })),
           tap(() => this.loadList(listId))
         )
     );

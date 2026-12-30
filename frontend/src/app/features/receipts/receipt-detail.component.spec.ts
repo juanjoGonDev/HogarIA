@@ -955,6 +955,15 @@ describe('ReceiptDetailComponent', () => {
     expect(navigate).toHaveBeenCalledOnceWith(['/receipts']);
   });
 
+  it('says what stays when a confirmed receipt is deleted', async () => {
+    service.receipt.set(makeReceipt({ status: 'confirmed', store: 'Mercado' }));
+    confirm.confirm.and.resolveTo(false);
+    await component.borrar();
+    expect(confirm.confirm.calls.mostRecent().args[0].message).toBe(
+      'Mercado. receipts.borrar_conserva_datos'
+    );
+  });
+
   it('uses the file name or an empty string when confirming receipt deletion without a store', async () => {
     service.receipt.set(makeReceipt({ store: null, fileName: 'receipt.pdf' }));
     await component.borrar();

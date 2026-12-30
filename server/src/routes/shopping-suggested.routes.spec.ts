@@ -78,7 +78,16 @@ function sembrarPrecio(
   db.prepare(
     `INSERT INTO price_observations (id, user_id, product_key, product_name, store_name, price_minor, quantity, observed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(`obs-${clave}-${tienda}-${cuando}`, user.id, clave, clave, tienda, priceMinor, quantity, `${cuando} 10:00:00`);
+  ).run(
+    `obs-${clave}-${tienda}-${cuando}`,
+    user.id,
+    clave,
+    clave,
+    tienda,
+    priceMinor,
+    quantity,
+    `${cuando} 10:00:00`
+  );
 }
 
 let alice: User;
@@ -133,9 +142,9 @@ describe('GET /suggested', () => {
     });
     // No ha nacido ninguna lista: la previsualizacion no escribe.
     expect(cuerpo.lista).toBeNull();
-    expect(
-      (db.prepare('SELECT COUNT(*) AS n FROM shopping_lists').get() as { n: number }).n
-    ).toBe(0);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM shopping_lists').get() as { n: number }).n).toBe(
+      0
+    );
   });
 });
 
@@ -194,11 +203,17 @@ describe('POST /suggested', () => {
     expect(segunda.id).toBe(primera.id);
     // Sigue habiendo UNA lista sugerida, no dos.
     expect(
-      (db.prepare(`SELECT COUNT(*) AS n FROM shopping_lists WHERE source = 'sugerida'`).get() as { n: number }).n
+      (
+        db.prepare(`SELECT COUNT(*) AS n FROM shopping_lists WHERE source = 'sugerida'`).get() as {
+          n: number;
+        }
+      ).n
     ).toBe(1);
 
     const filas = db
-      .prepare(`SELECT * FROM shopping_list_items WHERE list_id = ? AND deleted_at IS NULL ORDER BY position`)
+      .prepare(
+        `SELECT * FROM shopping_list_items WHERE list_id = ? AND deleted_at IS NULL ORDER BY position`
+      )
       .all(primera.id) as any[];
     // El pan comprado sigue (checked), el detergente manual sigue, y la leche se re-sugiere.
     const pan = filas.find((f) => f.product_key === 'pan barra');
@@ -227,12 +242,37 @@ describe('POST /suggested', () => {
 
     const cuerpo = await data(await call(alice, 'POST', '/suggested', {}));
     const nombres = (
-      db
-        .prepare(`SELECT name FROM shopping_list_items WHERE list_id = ?`)
-        .all(cuerpo.id) as { name: string }[]
+      db.prepare(`SELECT name FROM shopping_list_items WHERE list_id = ?`).all(cuerpo.id) as {
+        name: string;
+      }[]
     ).map((f) => f.name);
     expect(nombres).toContain('Pescado fresco');
     expect(nombres).toContain('Tomate');
+
+    db.exec(
+      `INSERT OR IGNORE INTO households (id, name, invite_code) VALUES ('home', 'Home', 'SUGGESTED');
+       INSERT INTO meal_consumptions (meal_id, household_id, status, servings, version)
+       VALUES ('m-1', 'home', 'realized', 4, 1);`
+    );
+    const after = await data(await call(alice, 'GET', '/suggested'));
+    expect(after.sugerencias.map((fila: any) => fila.name)).not.toContain('Tomate');
+  });
+
+  it('does not repeat what is already pending by hand', async () => {
+    sembrarDespensa(alice, 'Leche entera', 0);
+    sembrarPrecio(alice, 'leche entera', 'Mercadona', 720, 6, dia(-14));
+    sembrarPrecio(alice, 'leche entera', 'Mercadona', 720, 6, dia(-7));
+    const lista = await data(await call(alice, 'POST', '/suggested', {}));
+    db.prepare(`UPDATE shopping_list_items SET source = 'manual', quantity = 1`).run();
+    const again = await data(await call(alice, 'POST', '/suggested', {}));
+    expect(again.sugeridos).toBe(0);
+    expect(
+      db
+        .prepare(
+          'SELECT quantity FROM shopping_list_items WHERE list_id = ? AND deleted_at IS NULL'
+        )
+        .all(lista.id)
+    ).toEqual([{ quantity: 1 }]);
   });
 
   it('sin sugerencias no nace una lista vacia', async () => {
@@ -240,8 +280,8 @@ describe('POST /suggested', () => {
     const cuerpo = await data(await call(alice, 'POST', '/suggested', {}));
     expect(cuerpo.lista ?? cuerpo.id ?? null).toBeNull();
     expect(cuerpo.sugeridos).toBe(0);
-    expect(
-      (db.prepare('SELECT COUNT(*) AS n FROM shopping_lists').get() as { n: number }).n
-    ).toBe(0);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM shopping_lists').get() as { n: number }).n).toBe(
+      0
+    );
   });
 });

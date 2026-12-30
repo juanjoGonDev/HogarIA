@@ -1,3 +1,4 @@
+import { onHouseholdContextChange } from '../utils/household-context';
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams, HttpContext } from '@angular/common/http';
 import { Observable, tap, catchError, map, of, shareReplay, switchMap, throwError } from 'rxjs';
@@ -68,6 +69,11 @@ export class RecipeService {
   private readonly stepPhotoObjectUrls = new Map<string, string>();
 
   constructor() {
+    onHouseholdContextChange(() => {
+      this.recipesSignal.set([]);
+      this.totalSignal.set(0);
+      this.totalCookedSignal.set(0);
+    });
     this.destroyRef.onDestroy(() => {
       for (const url of this.stepPhotoObjectUrls.values()) URL.revokeObjectURL(url);
       this.stepPhotoObjectUrls.clear();

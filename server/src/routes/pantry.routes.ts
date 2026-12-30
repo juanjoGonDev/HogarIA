@@ -320,7 +320,10 @@ pantryRoutes.post('/ingredients', async (c) => {
         );
         if (
           visibleIngredients.some((ingredient) =>
-            assistantPantryIngredientIdentitiesMatch(ingredient, input)
+            assistantPantryIngredientIdentitiesMatch(ingredient, {
+              ...input,
+              location: input.location ?? 'pantry'
+            })
           )
         ) {
           return {

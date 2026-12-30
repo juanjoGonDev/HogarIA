@@ -51,7 +51,7 @@ export const createIngredientSchema = z.object({
   expirationDate: formField(
     z.string().refine((value) => !Number.isNaN(Date.parse(value)), 'Fecha no valida')
   ),
-  location: formDefault(storageLocationEnum, 'pantry'),
+  location: formField(storageLocationEnum),
   image: formField(z.string().url()),
   barcode: formField(z.string()),
   notes: formField(z.string().max(500))

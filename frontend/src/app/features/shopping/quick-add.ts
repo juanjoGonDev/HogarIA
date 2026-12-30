@@ -10,7 +10,7 @@ export type QuickAddLine = {
 export function parseQuickAddLine(raw: string): QuickAddLine {
   const cleaned = raw
     .trim()
-    .replace(/^[-•*]\s*/, '')
+    .replace(/^(?:[-•*]\s*|\d+[).]\s+)/, '')
     .trim();
   const match = /^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(cleaned);
   if (!match || !match[2].trim()) return { name: cleaned, quantity: 1, unit: null };

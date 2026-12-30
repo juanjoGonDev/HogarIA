@@ -49,6 +49,8 @@ describe('shopping quick-add parser', () => {
       unit: null
     });
     expect(parseQuickAddLine('- 2 Leche')).toEqual({ name: 'Leche', quantity: 2, unit: null });
+    expect(parseQuickAddLine('1. Pan')).toEqual({ name: 'Pan', quantity: 1, unit: null });
+    expect(parseQuickAddLine('1.5 kg Pan')).toEqual({ name: 'Pan', quantity: 1.5, unit: 'kg' });
     expect(parseQuickAddLine('*2 Leche')).toEqual({ name: 'Leche', quantity: 2, unit: null });
   });
 });

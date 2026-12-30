@@ -273,7 +273,8 @@ export interface CreateIngredientInput {
   quantity: number;
   unit: MeasurementUnit;
   expirationDate?: Date | string;
-  location: StorageLocation;
+  /** Omitted: joins the product wherever it already is. */
+  location?: StorageLocation;
   image?: string;
   barcode?: string;
   notes?: string;

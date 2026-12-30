@@ -15,11 +15,15 @@ describe('AiActionAssistantExecutionService', () => {
   let householdContext: {
     activeHouseholdId: ReturnType<typeof signal<string | null>>;
     household: ReturnType<typeof signal<Household | null>>;
+    contextRevision: ReturnType<typeof signal<number>>;
+    switchingHousehold: ReturnType<typeof signal<boolean>>;
   };
 
   beforeEach(() => {
     householdContext = {
       activeHouseholdId: signal<string | null>(null),
+      contextRevision: signal(0),
+      switchingHousehold: signal(false),
       household: signal<Household | null>(null)
     };
     TestBed.configureTestingModule({
