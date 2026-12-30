@@ -437,6 +437,45 @@ describe('initializeDatabase con fichero heredado', () => {
     }
   });
 
+  it('iguala al arrancar la tienda de los precios con la de su ticket confirmado', async () => {
+    const databaseFile = target();
+    let mod = await dbModuleWith(databaseFile);
+    await mod.initializeDatabase();
+    mod.getDatabase().exec(`
+      INSERT INTO users (id, email, name, password_hash)
+      VALUES ('synthetic-user', 'synthetic@test.local', 'Synthetic', 'hash');
+      INSERT INTO receipts (id, user_id, status, store, store_id, file_url, file_kind) VALUES
+        ('corrected', 'synthetic-user', 'confirmed', ' New ', 'new', '/uploads/a.png', 'png'),
+        ('unlinked', 'synthetic-user', 'confirmed', 'New', NULL, '/uploads/b.png', 'png');
+      INSERT INTO price_observations
+        (id, user_id, receipt_id, product_key, product_name, price_minor, store_id, store_name, source)
+      VALUES
+        ('corrected', 'synthetic-user', 'corrected', 'milk', 'Milk', 100, 'old', 'Old', 'receipt'),
+        ('manual', 'synthetic-user', NULL, 'milk', 'Milk', 100, 'old', 'Old', 'manual'),
+        ('unlinked', 'synthetic-user', 'unlinked', 'milk', 'Milk', 100, 'old', 'Old', 'receipt');
+    `);
+    mod.closeDatabase();
+
+    for (let restart = 0; restart < 2; restart += 1) {
+      mod = await dbModuleWith(databaseFile);
+      try {
+        await mod.initializeDatabase();
+        expect(
+          mod
+            .getDatabase()
+            .prepare('SELECT id, store_id, store_name FROM price_observations ORDER BY id')
+            .all()
+        ).toEqual([
+          { id: 'corrected', store_id: 'new', store_name: 'New' },
+          { id: 'manual', store_id: 'old', store_name: 'Old' },
+          { id: 'unlinked', store_id: 'old', store_name: 'Old' }
+        ]);
+      } finally {
+        mod.closeDatabase();
+      }
+    }
+  });
+
   it('renombra antes de abrir y migra la adoptada, sin perder filas', async () => {
     const legacy = join(dir, 'recipeapp.db');
     const handle = new Database(legacy);

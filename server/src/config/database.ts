@@ -1057,6 +1057,16 @@ async function runMigrations(db: Database.Database): Promise<void> {
       WHERE r.id = price_observations.receipt_id
         AND r.purchase_date <= date('now', '+1 day')
         AND r.purchase_date <> price_observations.observed_at
+    );
+    UPDATE price_observations
+    SET (store_id, store_name) = (
+      SELECT r.store_id, trim(r.store) FROM receipts r WHERE r.id = price_observations.receipt_id
+    )
+    WHERE source = 'receipt' AND EXISTS (
+      SELECT 1 FROM receipts r
+      WHERE r.id = price_observations.receipt_id
+        AND r.store_id IS NOT NULL
+        AND r.store_id IS NOT price_observations.store_id
     )
   `);
   addColumnIfMissing('household_members', 'permissions', "TEXT DEFAULT '{}'");
