@@ -1,5 +1,15 @@
 import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
-import { Component, DestroyRef, inject, OnInit, computed, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  inject,
+  OnInit,
+  computed,
+  signal,
+  viewChild,
+  effect,
+  untracked
+} from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -46,6 +56,7 @@ import type { PantryCategoryKey } from '../../shared/models/pantry.model';
 import type { TranslationKey } from '../../core/i18n';
 import { I18nService } from '../../core/services/i18n.service';
 import { pantryUnitOptions } from './pantry-units';
+import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 
 type PantryTab = 'ingredients' | 'utensils' | 'manage';
 
@@ -1466,6 +1477,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
   ]
 })
 export class PantryComponent implements OnInit {
+  private readonly assistantChanges = inject(AssistantChangesService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly i18n = inject(I18nService);
   private readonly document = inject(DOCUMENT);
@@ -1869,6 +1881,13 @@ export class PantryComponent implements OnInit {
       fallback: 'ingredients',
       current: () => this.activeTab(),
       onChange: (tab) => this.activeTab.set(tab)
+    });
+
+    const shownRevision = this.assistantChanges.revision();
+    effect(() => {
+      if (this.assistantChanges.revision() !== shownRevision) {
+        untracked(() => void this.recargarInventario());
+      }
     });
   }
 

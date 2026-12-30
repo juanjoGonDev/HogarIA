@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { HouseholdService } from './household.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -53,6 +55,33 @@ describe('AiService', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('replaces the providers of the previous home once the switch ends', () => {
+    const contextRevision = signal(0);
+    const switchingHousehold = signal(false);
+    TestBed.resetTestingModule().configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: HouseholdService, useValue: { contextRevision, switchingHousehold } }
+      ]
+    });
+    service = TestBed.inject(AiService);
+    http = TestBed.inject(HttpTestingController);
+    service.loadConfigs();
+    http.expectOne('/api/ai/configs').flush({ data: [CONFIG] });
+
+    switchingHousehold.set(true);
+    contextRevision.set(1);
+    TestBed.flushEffects();
+    http.expectNone('/api/ai/configs');
+    switchingHousehold.set(false);
+    TestBed.flushEffects();
+    expect(service.configs()).toEqual([]);
+    http.expectOne('/api/ai/configs').flush({ data: [{ ...CONFIG, id: 'home-b' }] });
+    expect(service.configs().map((config) => config.id)).toEqual(['home-b']);
+    http.expectNone('/api/ai/function-providers');
+  });
 
   it('loads configurations, publishes loading state, and distinguishes a failed load', () => {
     service.loadConfigs();

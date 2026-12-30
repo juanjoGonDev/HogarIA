@@ -46,6 +46,23 @@ describe('RecipeService', () => {
 
   afterEach(() => http.verify());
 
+  it('reads the recipe when a replayed assistant update answers without it', () => {
+    let result: Recipe | undefined;
+    service
+      .updateRecipeWithAssistant(
+        'recipe-1',
+        'action-1',
+        { changes: {} } as unknown as Parameters<typeof service.updateRecipeWithAssistant>[2],
+        {} as unknown as Parameters<typeof service.updateRecipeWithAssistant>[3]
+      )
+      .subscribe((recipe) => (result = recipe));
+    http
+      .expectOne('/api/recipes/recipe-1/assistant-update')
+      .flush({ success: true, idempotent: true });
+    http.expectOne('/api/recipes/recipe-1').flush({ data: makeRecipe() });
+    expect(result?.name).toBe(makeRecipe().name);
+  });
+
   it('loads recipes, maps all supported filters, and resets loading after a server error', () => {
     service.loadRecipes();
     expect(service.isLoading()).toBeTrue();

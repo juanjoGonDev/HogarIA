@@ -1,3 +1,4 @@
+import { AssistantChangesService } from './assistant-changes.service';
 import { HttpRequest } from '@angular/common/http';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -115,6 +116,22 @@ describe('CalendarService visible range concurrency', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('reloads the visible range after an assistant action, even from another page', () => {
+    service.loadRange(RANGE_A.start, RANGE_A.end);
+    http
+      .expectOne((request) => request.url === '/api/calendar/range')
+      .flush({ data: { meals: [], tasks: [] } });
+    TestBed.flushEffects();
+    http.expectNone((request) => request.url === '/api/calendar/range');
+
+    TestBed.inject(AssistantChangesService).notify();
+    TestBed.flushEffects();
+    http
+      .expectOne((request) => request.url === '/api/calendar/range')
+      .flush({ data: { meals: [], tasks: [] } });
+    http.expectOne((request) => request.url === '/api/calendar/events').flush({ data: [] });
+  });
 
   it('loads one meal detail through the authorized endpoint and maps a shared recipe snapshot', () => {
     let result: CalendarMeal | null | undefined;

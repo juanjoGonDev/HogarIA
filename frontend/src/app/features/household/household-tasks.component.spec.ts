@@ -564,6 +564,35 @@ describe('HouseholdTasksComponent', () => {
     expect(component.draftTasks()).toEqual([]);
   });
 
+  it('never edits a week that did not load and offers to load it', async () => {
+    await mount();
+    component.newTitle.set('Barrer');
+    component.addTask();
+    expect(component.draftTasks()).toHaveSize(1);
+    component.discardChanges();
+
+    tasksService.load.and.returnValue(throwError(() => new Error('offline')));
+    await component.shiftWeek(1);
+    expect(component.draftTasks()).toEqual([]);
+    component.newTitle.set('Fregar');
+    component.addTask();
+    component.saveWeek();
+    expect(component.draftTasks()).toEqual([]);
+    expect(tasksService.save).not.toHaveBeenCalled();
+    fixture.detectChanges();
+
+    tasksService.load.and.callFake((_householdId, weekStart) =>
+      of({ weekStart, version: 3, tasks: [] })
+    );
+    (
+      fixture.nativeElement.querySelector('[data-test="tasks-reload"]') as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.snapshot().version).toBe(3);
+    expect(fixture.nativeElement.querySelector('[data-test="tasks-reload"]')).toBeNull();
+  });
+
   it('handles loading failures, refresh inputs, and stale plan responses safely', async () => {
     await mount();
     tasksService.load.and.returnValue(throwError(() => new Error('offline')));

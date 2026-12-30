@@ -1,4 +1,4 @@
-import { effect, Injectable, computed, inject, signal } from '@angular/core';
+import { effect, Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable, catchError, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -17,6 +17,7 @@ import { HouseholdService } from './household.service';
 import { LatestRequest } from '../utils/latest-request';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
 import type { AIRecipeResponse, AIGuestPreferences } from '../../shared/models/ai-config.model';
+import { AssistantChangesService } from './assistant-changes.service';
 
 /** Fila cruda de `meals` tal y como la devuelve la API (snake_case). */
 interface MealRow {
@@ -143,6 +144,7 @@ function toHouseholdTask(row: HouseholdTaskRow): CalendarHouseholdTask {
   providedIn: 'root'
 })
 export class CalendarService {
+  private readonly assistantChanges = inject(AssistantChangesService);
   private readonly i18n = inject(I18nService);
   private readonly householdService = inject(HouseholdService);
   private readonly apiUrl = `${environment.apiUrl}/calendar`;
@@ -182,6 +184,13 @@ export class CalendarService {
 
       this.loadRange(range.start, range.end, true);
       this.loadHouseholdEvents(range.start, range.end, true);
+    });
+    effect(() => {
+      if (!this.assistantChanges.revision()) return;
+      untracked(() => {
+        this.refresh();
+        this.refreshHouseholdEvents();
+      });
     });
   }
 

@@ -341,10 +341,16 @@ function jsonColumn(row: Record<string, unknown>, column: string): unknown {
   }
 }
 
+function plannedMealTypes(events: NormalizedSharedMealEvent[], recipeId: string): string {
+  const types = events.filter((event) => event.recipeId === recipeId).map((e) => e.mealType);
+  return JSON.stringify([...new Set(types)].sort());
+}
+
 function storedRecipeMatches(
   row: Record<string, unknown> | undefined,
   actorId: string,
-  recipe: NormalizedMealRecipeToCreate
+  recipe: NormalizedMealRecipeToCreate,
+  mealTypes: string
 ): boolean {
   if (
     !row ||
@@ -372,7 +378,8 @@ function storedRecipeMatches(
     row.difficulty === candidate.difficulty &&
     row.cuisine === candidate.cuisine &&
     row.country_code == null &&
-    row.meal_type === '[]' &&
+    // Older confirmations stored no meal type.
+    (row.meal_type === mealTypes || row.meal_type === '[]') &&
     row.total_time === candidate.totalTime &&
     row.prep_time === candidate.prepTime &&
     row.cook_time === candidate.cookTime &&
@@ -393,7 +400,8 @@ function storedRecipeMatches(
 function writeNewRecipes(
   db: SqliteDb,
   actorId: string,
-  recipes: NormalizedMealRecipeToCreate[]
+  recipes: NormalizedMealRecipeToCreate[],
+  events: NormalizedSharedMealEvent[]
 ): void {
   if (!recipes.length) return;
   const find = db.prepare('SELECT id FROM recipes WHERE id = ?');
@@ -402,7 +410,7 @@ function writeNewRecipes(
      (id, name, description, difficulty, cuisine, country_code, meal_type, total_time, prep_time,
       cook_time, rest_time, servings, calories, image, ingredients, utensils, steps, recipe_guidance,
       nutrition, storage, author, author_id, tags, is_public)
-     VALUES (?, ?, ?, ?, ?, NULL, '[]', ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'ai', ?, ?, 0)`
+     VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'ai', ?, ?, 0)`
   );
 
   for (const entry of recipes) {
@@ -429,6 +437,7 @@ function writeNewRecipes(
       recipe.description,
       recipe.difficulty,
       recipe.cuisine,
+      plannedMealTypes(events, entry.recipeId),
       recipe.totalTime,
       recipe.prepTime,
       recipe.cookTime,
@@ -621,7 +630,8 @@ export function persistSharedMeals(
       for (const recipe of input.recipesToCreate) {
         const stored = db.prepare('SELECT * FROM recipes WHERE id = ?').get(recipe.recipeId) as
           Record<string, unknown> | undefined;
-        if (!storedRecipeMatches(stored, actorId, recipe)) {
+        const mealTypes = plannedMealTypes(input.events, recipe.recipeId);
+        if (!storedRecipeMatches(stored, actorId, recipe, mealTypes)) {
           throw new SharedMealPersistenceError(
             'PROPOSAL_CONFLICT',
             'La receta privada de la propuesta ya no coincide con la receta confirmada'
@@ -669,7 +679,7 @@ export function persistSharedMeals(
 
     // Recipes, meals, calendar rows and participants share this immediate transaction. Any later
     // calendar write failure rolls back these private recipe rows too.
-    writeNewRecipes(db, actorId, input.recipesToCreate);
+    writeNewRecipes(db, actorId, input.recipesToCreate, input.events);
 
     const calendars = new Map<string, ReturnType<typeof ensureWeekCalendar>>();
     const writeMeal = db.prepare(

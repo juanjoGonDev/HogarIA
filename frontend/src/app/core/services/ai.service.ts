@@ -1,8 +1,9 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, tap, map, catchError, of, finalize } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
+import { HouseholdService } from './household.service';
 import {
   AIProviderConfig,
   AiFunctionKey,
@@ -52,6 +53,7 @@ function isActiveTestDeleteConflict(error: unknown): boolean {
 export class AiService {
   private readonly apiUrl = `${environment.apiUrl}/ai`;
   private http = inject(HttpClient);
+  private readonly household = inject(HouseholdService);
   private configLoadGeneration = 0;
 
   // Signals
@@ -64,6 +66,7 @@ export class AiService {
   private generatedRecipesSignal = signal<AIRecipeResponse[]>([]);
   private functionProvidersSignal = signal<AiFunctionProviderAssignment[]>([]);
   private functionAssignmentGeneration = new Map<AiFunctionKey, number>();
+  private functionProvidersGeneration = 0;
 
   readonly configs = this.configsSignal.asReadonly();
   readonly configsLoading = this.configsLoadingSignal.asReadonly();
@@ -73,6 +76,28 @@ export class AiService {
   readonly generatedRecipe = this.generatedRecipeSignal.asReadonly();
   readonly generatedRecipes = this.generatedRecipesSignal.asReadonly();
   readonly functionProviders = this.functionProvidersSignal.asReadonly();
+
+  constructor() {
+    let shownRevision = this.household.contextRevision();
+    effect(() => {
+      const revision = this.household.contextRevision();
+      if (this.household.switchingHousehold() || revision === shownRevision) return;
+      shownRevision = revision;
+      untracked(() => this.reloadForHousehold());
+    });
+  }
+
+  /** Providers belong to the active home: reload only what some page had already asked for. */
+  private reloadForHousehold(): void {
+    if (this.configLoadGeneration) {
+      this.configsSignal.set([]);
+      this.loadConfigs();
+    }
+    if (this.functionProvidersGeneration) {
+      this.functionProvidersSignal.set([]);
+      this.loadFunctionProviders();
+    }
+  }
 
   // ═══════════════════════════════════════════════════════════════
   // Configurations
@@ -87,6 +112,7 @@ export class AiService {
   }
 
   loadFunctionProvidersSnapshot(): Observable<AiFunctionProviderAssignment[] | null> {
+    const generation = ++this.functionProvidersGeneration;
     return this.http
       .get<{ data?: AiFunctionProviderAssignment[] }>(`${this.apiUrl}/function-providers`, {
         context: this.silentContext()
@@ -94,6 +120,7 @@ export class AiService {
       .pipe(
         map((response) => (Array.isArray(response?.data) ? response.data : [])),
         tap((assignments) => {
+          if (generation !== this.functionProvidersGeneration) return;
           this.functionProvidersSignal.set(assignments);
           this.syncConfigAssignments(assignments);
         }),

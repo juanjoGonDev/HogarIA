@@ -653,7 +653,7 @@ describe('persistSharedMeal', () => {
       freezingDuration: '2 meses'
     });
     expect(JSON.parse(saved!.tags as string)).toEqual(generatedRecipe.tags);
-    expect(saved!.meal_type).toBe('[]');
+    expect(saved!.meal_type).toBe('["lunch"]');
     expect(saved!.image).toBeNull();
     expect(result.meals[0].recipe_id).toBe(recipeToCreate.recipeId);
     expect(JSON.parse(result.meals[0].recipe_snapshot!)).toEqual(generatedRecipeSnapshot);

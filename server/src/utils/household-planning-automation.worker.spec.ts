@@ -325,6 +325,47 @@ describe('household planning automation worker', () => {
     addAiConfig();
   });
 
+  it('waits for a slow answer that the configured provider is allowed to give', async () => {
+    addCurrentPlan();
+    configureAutomation('generate', ['tasks']);
+    db.prepare('UPDATE ai_configs SET timeout = 900000').run();
+    let now = RUN_NOW;
+    const provider = providerForGeneratedPlans();
+    const slow = (minutes: number) =>
+      vi.fn(async (messages: AiMessage[], format: AiResponseFormat) => {
+        now = new Date(now.getTime() + minutes * 60_000);
+        return provider(messages, format);
+      });
+
+    const result = await runHouseholdPlanningAutomationOccurrence(baseInput(), {
+      provider: slow(12),
+      clock: () => now
+    });
+
+    expect(result.outcome).toBe('completed');
+  });
+
+  it('does not publish into a week that started while the provider was answering', async () => {
+    addCurrentPlan();
+    configureAutomation('generate', ['tasks']);
+    let now = RUN_NOW;
+    const provider = providerForGeneratedPlans();
+    const result = await runHouseholdPlanningAutomationOccurrence(baseInput(), {
+      provider: async (messages, format) => {
+        now = new Date(`${TARGET_WEEK}T08:00:00.000Z`);
+        return provider(messages, format as AiResponseFormat);
+      },
+      clock: () => now
+    });
+
+    expect(result.outcome).toBe('skipped');
+    expect(
+      db
+        .prepare('SELECT COUNT(*) AS count FROM household_task_weeks WHERE week_start = ?')
+        .get(TARGET_WEEK)
+    ).toEqual({ count: 0 });
+  });
+
   it('generates both scopes with strict JSON, assigns tasks locally, and publishes atomically', async () => {
     addCurrentPlan();
     configureAutomation();
