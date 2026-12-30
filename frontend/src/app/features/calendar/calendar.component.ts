@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { defaultIfEmpty } from 'rxjs';
+import { defaultIfEmpty, finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CalendarService } from '../../core/services/calendar.service';
@@ -569,6 +569,40 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
       </app-modal>
 
       <app-modal
+        [isOpen]="!!viewedEvent()"
+        [title]="viewedEvent()?.title ?? ''"
+        size="md"
+        (onClose)="viewedEvent.set(null)"
+      >
+        <div class="meal-form" *ngIf="viewedEvent() as event" data-test="event-details">
+          <p>{{ viewedEventWhen(event) }}</p>
+          <p *ngIf="event.location">{{ event.location }}</p>
+          <p *ngIf="event.notes">{{ event.notes }}</p>
+          <p class="cal-muted">
+            {{
+              'calendar.lo_apunto_de'
+                | t: { name: event.authorName ?? ('calendar.otra_persona_de_la' | t) }
+            }}
+          </p>
+          <div class="meal-form__actions">
+            <span class="meal-form__grow"></span>
+            <button
+              *ngIf="canLeaveEvent(event)"
+              type="button"
+              class="cal-btn cal-btn--ghost"
+              data-test="event-leave"
+              (click)="leaveEvent(event)"
+            >
+              {{ 'calendar.salirme' | t }}
+            </button>
+            <button type="button" class="cal-btn cal-btn--primary" (click)="viewedEvent.set(null)">
+              {{ 'ui.close' | t }}
+            </button>
+          </div>
+        </div>
+      </app-modal>
+
+      <app-modal
         class="calendar-event-modal"
         [isOpen]="isEventModalOpen()"
         [title]="eventDraft.id ? ('calendar.edit_event' | t) : ('calendar.new_event' | t)"
@@ -1091,7 +1125,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
             <button
               type="button"
               class="cal-btn cal-btn--primary"
-              [disabled]="!draftValid()"
+              [disabled]="!draftValid() || isSavingMeal()"
               (click)="saveMeal()"
             >
               {{ draft.id ? ('calendar.save_changes' | t) : ('ui.anadir' | t) }}
@@ -1361,6 +1395,7 @@ export class CalendarComponent implements OnInit {
   readonly goalsSaveError = signal(false);
   /** Pestaña del modal de comida: `?mealTab=recipe` mientras está abierto. */
   readonly mealTab = signal<'custom' | 'recipe'>('custom');
+  readonly isSavingMeal = signal(false);
   readonly selectedGoal = signal<GoalType | null>(null);
 
   draft: MealDraft = emptyDraft(toISODate(new Date()), 'lunch');
@@ -1981,13 +2016,15 @@ export class CalendarComponent implements OnInit {
   }
 
   saveMeal(): void {
-    if (!this.draftValid()) return;
+    if (!this.draftValid() || this.isSavingMeal()) return;
+    this.isSavingMeal.set(true);
 
+    const fromRecipe = this.mealTab() === 'recipe';
     const payload = {
       date: this.draft.date,
       mealType: this.draft.mealType,
-      customMeal: this.draft.customMeal.trim() || undefined,
-      recipeId: this.draft.recipeId || undefined,
+      customMeal: fromRecipe ? undefined : this.draft.customMeal.trim(),
+      recipeId: (fromRecipe && this.draft.recipeId) || undefined,
       time: this.draft.time || undefined,
       servings: this.draft.servings || 1,
       notes: this.draft.notes.trim() || undefined
@@ -2007,7 +2044,7 @@ export class CalendarComponent implements OnInit {
       ? this.calendarService.updateMeal(this.draft.id, patch as never)
       : this.calendarService.addMeal(payload);
 
-    request.subscribe({
+    request.pipe(finalize(() => this.isSavingMeal.set(false))).subscribe({
       next: (saved) => {
         if (!saved) {
           this.toastService.error(
@@ -2184,6 +2221,7 @@ export class CalendarComponent implements OnInit {
   readonly eventKinds = HOUSEHOLD_EVENT_KINDS;
   readonly eventColors = HOUSEHOLD_EVENT_COLORS;
   readonly isEventModalOpen = signal(false);
+  readonly viewedEvent = signal<HouseholdEvent | null>(null);
   readonly isRecurrenceModalOpen = signal(false);
   readonly eventMoreOptions = signal(false);
   customRecurrenceDraft: CalendarRecurrenceRule = {
@@ -2556,9 +2594,7 @@ export class CalendarComponent implements OnInit {
     // (12t-R), y escribir aqui el dia pulsado convertia un cambio de titulo en un cambio de martes.
     const serie = event?.seriesDate ?? iso;
     if (event && event.editable === false) {
-      // No es un «no tienes permiso» seco: lo que esa persona quiere hacer aqui es salirse, y eso si
-      // puede hacerlo. Abrir un formulario de solo lectura seria enseñarle campos que no puede tocar.
-      void this.leaveEvent(event);
+      this.viewedEvent.set(event);
       return;
     }
     const recurrence = event?.recurrence ?? 'none';
@@ -2574,7 +2610,7 @@ export class CalendarComponent implements OnInit {
       color: event?.color ?? null,
       location: event?.location ?? '',
       notes: event?.notes ?? '',
-      sharedWithHousehold: event ? true : true,
+      sharedWithHousehold: event?.sharedWithHousehold ?? true,
       attendeeIds: selectedInvitees(event),
       recurrence,
       repeatPreset: this.presetForEvent(recurrence, recurrenceRule, serie),
@@ -2613,6 +2649,16 @@ export class CalendarComponent implements OnInit {
     return 'custom';
   }
 
+  canLeaveEvent(event: HouseholdEvent): boolean {
+    return !!event.attendeeIds?.includes(this.authService.userId() ?? '');
+  }
+
+  viewedEventWhen(event: HouseholdEvent): string {
+    const date = parseISODate(event.date);
+    const time = event.allDay ? this.i18n.t('calendar.todo_el_dia') : eventTimeLabel(event);
+    return [date ? labels.longDay(date) : '', time].filter(Boolean).join(' · ');
+  }
+
   /**
    * Salirse de un evento que escribio otra persona. Es un DELETE en la tabla de invitados, no en el
    * evento: lo que se borra es la relacion, la cena de la casa sigue en pie.
@@ -2629,6 +2675,7 @@ export class CalendarComponent implements OnInit {
     if (!accepted) return;
     const done = await this.calendarService.leaveHouseholdEvent(event.id);
     if (done) {
+      this.viewedEvent.set(null);
       this.toastService.show({
         type: 'info',
         title: this.i18n.t('calendar.te_has_salido_del'),
@@ -2736,7 +2783,7 @@ export class CalendarComponent implements OnInit {
     // Con recurrencia se vuelve a leer: lo que el servicio guarda en local es UNA fila, y los dias que
     // ocupa los calcula el servidor. Sin esto, crear «todos los dias» pintaba un dia y pareciera que no
     // se guardo nada. El parpadeo es el precio de no tener dos reglas de expansion (una aqui y otra alla).
-    if (draft.recurrence !== 'none' || draft.recurrenceRule) {
+    if (draft.id || draft.recurrence !== 'none' || draft.recurrenceRule) {
       this.calendarService.refreshHouseholdEvents();
     }
     this.closeEventModal();

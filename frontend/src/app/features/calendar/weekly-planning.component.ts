@@ -46,6 +46,8 @@ import {
   proposalShoppingList
 } from './weekly-plan-proposal.util';
 import { isCompleteRecipeSnapshot } from './calendar-recipe.util';
+import { clearTabParam } from '../../core/utils/tab-url';
+import { canReplanMeal } from './calendar-view.util';
 
 const MEAL_TYPES: MealType[] = [...MEAL_ORDER];
 const MAX_CHAT_MEALS = 28;
@@ -543,7 +545,7 @@ const MAX_CHAT_MEALS = 28;
               <input
                 type="checkbox"
                 [checked]="selectedMealIds.includes(meal.id)"
-                [disabled]="meal.completed"
+                [disabled]="!canReplan(meal)"
                 [attr.aria-label]="
                   'calendar.planning.select_meal'
                     | t: { meal: meal.title, date: formatDate(meal.date) }
@@ -1256,7 +1258,8 @@ export class WeeklyPlanningComponent implements OnDestroy {
         0
       ) ?? 0
   );
-  readonly eligibleMeals = computed(() => this.meals().filter((meal) => !meal.completed));
+  protected readonly canReplan = canReplanMeal;
+  readonly eligibleMeals = computed(() => this.meals().filter(canReplanMeal));
   readonly caducanPronto = computed(() =>
     this.pantry
       .caducidades()
@@ -1285,6 +1288,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
   private householdId: string | null = null;
   private initializedHouseholdId: string | null = null;
   private restoredHouseholdId: string | null = null;
+  private requestedWeek: string | null = null;
   private tasteDefaultsAppliedHouseholdId: string | null = null;
   private mealLoad?: Subscription;
 
@@ -1299,6 +1303,12 @@ export class WeeklyPlanningComponent implements OnDestroy {
       this.initializedHouseholdId = id;
       this.householdId = id;
       if (this.restoreSession(id)) this.restoredHouseholdId = id;
+      if (this.requestedWeek) {
+        // La peticion vale una vez: al recargar manda la semana en la que se estaba.
+        this.requestedWeek = null;
+        this.saveSession();
+        clearTabParam(this.router, this.route, 'startDate');
+      }
       if (this.householdMemberIds.length === 0) {
         this.householdMemberIds = household.members
           .filter((member) => member.isActive)
@@ -1331,7 +1341,10 @@ export class WeeklyPlanningComponent implements OnDestroy {
     const restoredTab = this.route.snapshot.queryParamMap.get('tab');
     if (restoredTab === 'list' || restoredTab === 'plan') this.tab.set(restoredTab);
     const requestedStart = parseISODate(this.route.snapshot.queryParamMap.get('startDate'));
-    if (requestedStart) this.weekStart = toISODate(startOfWeek(requestedStart));
+    if (requestedStart) {
+      this.requestedWeek = toISODate(startOfWeek(requestedStart));
+      this.weekStart = this.requestedWeek;
+    }
     this.planStartDate = this.weekStart;
     this.planEndDate = toISODate(
       addDays(parseISODate(this.planStartDate) ?? startOfWeek(new Date()), 6)
@@ -1566,12 +1579,25 @@ export class WeeklyPlanningComponent implements OnDestroy {
             this.errorKey.set('calendar.planning.save_failed');
             return;
           }
+          if (!saved.created) {
+            this.errorKey.set('calendar.planning.nothing_saved');
+            return;
+          }
           clearWeeklyPlanningState(this.householdId ?? undefined);
           this.proposal.set(null);
           this.step.set(1);
+          const added = this.i18n.t('calendar.planning.saved_count', { count: saved.created });
+          const kept = saved.skipped
+            ? this.i18n.t(
+                saved.skipped === 1
+                  ? 'calendar.hueco_ocupado_uno'
+                  : 'calendar.huecos_ocupados_varios',
+                { n: saved.skipped }
+              )
+            : '';
           this.toast.success(
             this.i18n.t('calendar.plan_guardado'),
-            this.i18n.t('calendar.planning.saved_count', { count: saved.created })
+            [added, kept].filter(Boolean).join(' ')
           );
           this.tab.set('list');
           this.loadMeals();
@@ -1721,7 +1747,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
 
   toggleMealSelection(id: string, checked: boolean): void {
     const meal = this.meals().find((item) => item.id === id);
-    if (!meal || meal.completed) return;
+    if (!meal || !canReplanMeal(meal)) return;
     const selected = new Set(this.selectedMealIds);
     if (checked) selected.add(id);
     else selected.delete(id);
@@ -1872,6 +1898,14 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.selectedMealIds = [...state.selectedMealIds];
     this.selectedProposalMealIds = [...(state.selectedProposalMealIds ?? [])];
     this.feedback = state.feedback;
+    if (this.requestedWeek) {
+      this.weekStart = this.requestedWeek;
+      // Una propuesta sin guardar conserva sus fechas: cambiarlas la dejaria fuera de rango.
+      if (!state.proposal) {
+        this.planStartDate = this.requestedWeek;
+        this.planEndDate = toISODate(addDays(parseISODate(this.planStartDate) ?? new Date(), 6));
+      }
+    }
     return true;
   }
 
@@ -1907,7 +1941,7 @@ export class WeeklyPlanningComponent implements OnDestroy {
     this.mealLoad = this.calendar.getMealsForRange(this.weekStart, this.weekEnd).subscribe({
       next: (meals) => {
         this.meals.set(meals);
-        const valid = new Set(meals.filter((meal) => !meal.completed).map((meal) => meal.id));
+        const valid = new Set(meals.filter(canReplanMeal).map((meal) => meal.id));
         this.selectedMealIds = this.selectedMealIds.filter((id) => valid.has(id));
         this.isLoadingMeals.set(false);
         this.saveSession();

@@ -139,6 +139,12 @@ function completeRecipeSnapshot(name = 'Arroz mediterráneo') {
 
 describe('calendario de la casa (§8f)', () => {
   const householdId = 'hh-cal';
+  const joinHousehold = (userId: string, role: 'admin' | 'member') =>
+    db
+      .prepare(
+        "INSERT INTO household_members (id, household_id, user_id, role, permissions) VALUES (?, ?, ?, ?, '{}')"
+      )
+      .run(`hm-${userId}`, householdId, userId, role);
 
   beforeAll(async () => {
     const { calendarRoutes } = await import('./calendar.routes.js');
@@ -1162,6 +1168,22 @@ describe('calendario de la casa (§8f)', () => {
     expect(rejected.status).toBe(400);
     const stillSaved = (await data(await call(alice, 'GET', `/meals/${created.id}`))) as any;
     expect(JSON.parse(stillSaved.recipe_snapshot)).toEqual(snapshot);
+
+    const sameDish = (await data(
+      await call(alice, 'PATCH', `/meals/${created.id}`, {
+        recipeId: null,
+        customMeal: stillSaved.custom_meal,
+        time: '14:00'
+      })
+    )) as any;
+    expect(JSON.parse(sameDish.recipe_snapshot)).toEqual(snapshot);
+    const otherDish = (await data(
+      await call(alice, 'PATCH', `/meals/${created.id}`, {
+        recipeId: null,
+        customMeal: 'Bocadillo'
+      })
+    )) as any;
+    expect(otherDish).toMatchObject({ custom_meal: 'Bocadillo', recipe_snapshot: null });
   });
 
   it('sustituye varios platos seleccionados juntos y conserva sus horarios y raciones', async () => {
@@ -1557,6 +1579,71 @@ describe('calendario de la casa (§8f)', () => {
     const body = (await response.json()) as any;
     expect(body.code).toBe('ATTENDEE_NOT_IN_HOUSEHOLD');
     expect(body.data.rejected).toEqual(['no-existe']);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM calendar_events').get()).toEqual({ n: 0 });
+  });
+
+  it('un invitado imposible al editar no cambia el evento ni echa a los que ya estaban', async () => {
+    const alice = await makeUser('cal-alice', householdId, 'Alice');
+    const bob = await makeUser('cal-bob', householdId, 'Bob');
+    joinHousehold(alice.id, 'admin');
+    joinHousehold(bob.id, 'member');
+    const created = (await data(
+      await call(alice, 'POST', '/events', {
+        title: 'Cena',
+        date: '2026-03-14',
+        attendeeIds: [bob.id]
+      })
+    )) as any;
+
+    const rejected = await call(alice, 'PATCH', `/events/${created.id}`, {
+      title: 'Otra cosa',
+      attendeeIds: [bob.id, 'no-existe']
+    });
+    expect(rejected.status).toBe(400);
+    expect(db.prepare('SELECT title FROM calendar_events WHERE id = ?').get(created.id)).toEqual({
+      title: 'Cena'
+    });
+    expect(
+      db.prepare('SELECT user_id FROM calendar_event_attendees WHERE event_id = ?').all(created.id)
+    ).toEqual([{ user_id: bob.id }]);
+
+    db.prepare('DELETE FROM household_members WHERE user_id = ?').run(bob.id);
+    const kept = await call(alice, 'PATCH', `/events/${created.id}`, {
+      title: 'Cena larga',
+      attendeeIds: [bob.id]
+    });
+    expect(kept.status).toBe(200);
+    expect(((await kept.json()) as any).data.attendeeIds).toEqual([bob.id]);
+  });
+
+  it('un evento se deja de compartir y se vuelve a compartir al editarlo', async () => {
+    const alice = await makeUser('cal-alice', householdId, 'Alice');
+    const bob = await makeUser('cal-bob', householdId, 'Bob');
+    joinHousehold(alice.id, 'admin');
+    joinHousehold(bob.id, 'member');
+    const created = (await data(
+      await call(alice, 'POST', '/events', {
+        title: 'Dentista',
+        date: '2026-03-14',
+        sharedWithHousehold: true
+      })
+    )) as any;
+    expect(created.sharedWithHousehold).toBe(true);
+    const seenByBob = async () =>
+      ((await data(await call(bob, 'GET', '/events?from=2026-03-01&to=2026-03-31'))) as any[])
+        .length;
+    expect(await seenByBob()).toBe(1);
+
+    const hidden = (await data(
+      await call(alice, 'PATCH', `/events/${created.id}`, { sharedWithHousehold: false })
+    )) as any;
+    expect(hidden.sharedWithHousehold).toBe(false);
+    expect(await seenByBob()).toBe(0);
+
+    await call(alice, 'PATCH', `/events/${created.id}`, { title: 'Dentista (tarde)' });
+    expect(await seenByBob()).toBe(0);
+    await call(alice, 'PATCH', `/events/${created.id}`, { sharedWithHousehold: true });
+    expect(await seenByBob()).toBe(1);
   });
 
   it('quitar a todos los invitados con una lista vacia funciona', async () => {

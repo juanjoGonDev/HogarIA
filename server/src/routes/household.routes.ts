@@ -535,6 +535,17 @@ householdRoutes.delete('/leave', authMiddleware, async (c) => {
       .get(selectedHouseholdId, userId) as { role: string } | undefined;
     if (!membership) return null;
 
+    const others = db
+      .prepare(
+        `SELECT COUNT(*) AS members, COALESCE(SUM(role = 'admin'), 0) AS admins
+           FROM household_members
+          WHERE household_id = ? AND user_id != ? AND is_active = 1`
+      )
+      .get(selectedHouseholdId, userId) as { members: number; admins: number };
+    if (membership.role === 'admin' && others.members > 0 && others.admins === 0) {
+      return 'last-admin';
+    }
+
     db.prepare('DELETE FROM household_members WHERE household_id = ? AND user_id = ?').run(
       selectedHouseholdId,
       userId
@@ -554,6 +565,9 @@ householdRoutes.delete('/leave', authMiddleware, async (c) => {
     return selectedHouseholdId;
   })();
   if (!leftHouseholdId) return c.json({ success: false, message: 'No household found' }, 404);
+  if (leftHouseholdId === 'last-admin') {
+    return c.json({ success: false, code: 'LAST_ACTIVE_ADMIN' }, 409);
+  }
 
   return c.json({ success: true, message: 'Left household' });
 });

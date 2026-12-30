@@ -308,6 +308,7 @@ export interface HouseholdEvent {
   recurrenceRule?: CalendarRecurrenceRule | null;
   /** El dia que define la serie. No es `date` cuando se abre la serie desde un martes cualquiera. */
   seriesDate?: string;
+  sharedWithHousehold?: boolean;
 }
 
 export const HOUSEHOLD_EVENT_META: Record<

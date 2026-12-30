@@ -164,7 +164,15 @@ export function persistWeeklyPlan(
 
   const types = resolveMealTypes(input.mealTypes);
   const existing = db.prepare(
-    'SELECT id FROM meals WHERE calendar_id = ? AND date = ? AND meal_type = ?'
+    `SELECT m.id FROM meals m
+     WHERE m.date = ? AND m.meal_type = ?
+       AND (m.calendar_id = ? OR m.id IN (
+         SELECT mp.meal_id FROM meal_participants mp
+         JOIN meals shared ON shared.id = mp.meal_id
+         JOIN weekly_calendars wc ON wc.id = shared.calendar_id
+         WHERE mp.user_id = ?
+           AND wc.household_id = (SELECT household_id FROM weekly_calendars WHERE id = ?)
+       ))`
   );
   const insert = db.prepare(
     `INSERT INTO meals (id, calendar_id, date, meal_type, recipe_id, custom_meal, time, servings, notes, recipe_snapshot)
@@ -188,7 +196,7 @@ export function persistWeeklyPlan(
       const name = mealName(meals[type]);
       if (!name) continue;
 
-      if (existing.get(dayCalendar.id, iso, type)) {
+      if (existing.get(iso, type, dayCalendar.id, input.userId, dayCalendar.id)) {
         result.skipped++;
         continue;
       }

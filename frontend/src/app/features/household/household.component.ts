@@ -13,7 +13,8 @@ import {
   OnDestroy,
   OnInit,
   signal,
-  untracked
+  untracked,
+  viewChild
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -594,7 +595,6 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
             data-test="household-planning-panel-tasks"
           >
             <app-household-tasks
-              *ngIf="activePlanningTab() === 'tasks'"
               [householdId]="household.id"
               [canEdit]="household.myPermissions?.calendar?.edit ?? household.myRole === 'admin'"
               [members]="household.members"
@@ -1363,6 +1363,7 @@ export class HouseholdComponent implements OnInit, OnDestroy {
   readonly activeTab = signal<HouseholdTab>('home');
   readonly activePlanningTab = signal<HouseholdPlanningTab>('tasks');
   readonly mealPlannerVisited = signal(false);
+  private readonly tasks = viewChild(HouseholdTasksComponent);
   readonly selectedTaskSpaceId = signal<string | null>(null);
   readonly tasksRefreshToken = signal(0);
   readonly tabOptions: Array<{ value: HouseholdTab; label: TranslationKey }> = [
@@ -1510,6 +1511,7 @@ export class HouseholdComponent implements OnInit, OnDestroy {
   selectPlanningTab(tab: HouseholdPlanningTab): void {
     this.activePlanningTab.set(tab);
     if (tab === 'meals') this.mealPlannerVisited.set(true);
+    if (tab === 'tasks') this.refreshTasksAfterPlanOrAssignmentSave();
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { planning: tab === 'tasks' ? null : tab },
@@ -1839,11 +1841,17 @@ export class HouseholdComponent implements OnInit, OnDestroy {
       });
   }
 
+  confirmLeave(): Promise<boolean> {
+    return this.tasks()?.confirmDiscard() ?? Promise.resolve(true);
+  }
+
   joinHousehold(): void {
-    if (!this.joinForm.inviteCode || this.isSaving()) return;
+    // «Copiar» copia el enlace entero, asi que aqui se pega tanto el enlace como el codigo.
+    const inviteCode = this.joinForm.inviteCode.trim().replace(/^.*\/invite\/([^/?#]+).*$/, '$1');
+    if (!inviteCode || this.isSaving()) return;
 
     this.isSaving.set(true);
-    this.householdService.joinHousehold(this.joinForm.inviteCode).subscribe({
+    this.householdService.joinHousehold(inviteCode).subscribe({
       next: (result) => {
         if (result?.success !== true) {
           this.notifyMutationError('household.codigo_invalido_o_ya');
@@ -1895,7 +1903,11 @@ export class HouseholdComponent implements OnInit, OnDestroy {
     this.householdService.leaveHousehold().subscribe({
       next: (left) => {
         if (left !== true) {
-          this.notifyMutationError('household.no_se_pudo_salir');
+          this.notifyMutationError(
+            left === 'last-admin'
+              ? 'household.no_puedes_salir_ultimo_admin'
+              : 'household.no_se_pudo_salir'
+          );
           return;
         }
         this.toastService.success(

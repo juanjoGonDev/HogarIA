@@ -330,15 +330,15 @@ export class HouseholdService {
       );
   }
 
-  leaveHousehold(): Observable<boolean> {
+  leaveHousehold(): Observable<boolean | 'last-admin'> {
     return this.http
       .delete<any>(`${this.apiUrl}/leave`, { context: this.silentToastContext() })
       .pipe(
-        tap(() => {
-          this.householdSignal.set(null);
-        }),
+        switchMap(() => this.refreshMembershipAndHousehold()),
         map(() => true),
-        catchError(() => of(false))
+        catchError((error) =>
+          of(error?.error?.code === 'LAST_ACTIVE_ADMIN' ? ('last-admin' as const) : false)
+        )
       );
   }
 
