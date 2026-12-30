@@ -215,6 +215,17 @@ describe('LogsComponent', () => {
     expect(component.isSelected(ENTRIES[1])).toBeFalse();
   });
 
+  it('adds and removes lines with plain taps on touch screens and selects every visible line', () => {
+    spyOn(window, 'matchMedia').and.returnValue({ matches: true } as MediaQueryList);
+    component.onLineClick(new MouseEvent('click'), ENTRIES[2], 2);
+    component.onLineClick(new MouseEvent('click'), ENTRIES[0], 0);
+    expect(component.selectedEntries()).toEqual([ENTRIES[0], ENTRIES[2]]);
+    component.onLineClick(new MouseEvent('click'), ENTRIES[2], 2);
+    expect(component.selectedEntries()).toEqual([ENTRIES[0]]);
+    component.selectAll();
+    expect(component.selectedCount()).toBe(component.visibleCount());
+  });
+
   it('formats entries and reports each transport state', () => {
     expect(component.keyOf(ENTRIES[0])).toBe('error-1');
     expect(component.trackByEntry(0, ENTRIES[0])).toBe('error-1');

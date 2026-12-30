@@ -6,7 +6,12 @@ import { I18nService } from '../../core/services/i18n.service';
 import { PantryService } from '../../core/services/pantry.service';
 import { ToastService } from '../../core/services/toast.service';
 import { of, throwError } from 'rxjs';
-import type { Ingredient, PantryCategory, Utensil } from '../../shared/models/pantry.model';
+import type {
+  Ingredient,
+  MeasurementUnit,
+  PantryCategory,
+  Utensil
+} from '../../shared/models/pantry.model';
 import { PantryComponent } from './pantry.component';
 
 describe('PantryComponent', () => {
@@ -931,7 +936,7 @@ describe('PantryComponent', () => {
     await Promise.resolve();
     expect(pantryService.updateIngredient).toHaveBeenCalledOnceWith(
       'harina',
-      jasmine.objectContaining({ name: 'Harina integral', quantity: 3 })
+      jasmine.objectContaining({ name: 'Harina integral', quantity: 3, unit: undefined })
     );
     expect(toastService.success).toHaveBeenCalledWith(
       'ai_config.actualizado',
@@ -940,6 +945,28 @@ describe('PantryComponent', () => {
     expect(component.editingIngredient()).toBeNull();
     expect(component.formData.name).toBe('');
     expect(component.isSaving()).toBeFalse();
+  });
+
+  it('keeps the unit of a receipt product and only sends it when it changes', () => {
+    const component = createComponent();
+    const bread = { ...ingredient('Bocadillo', 2, 'other'), unit: 'ud' as MeasurementUnit };
+    component.editIngredient(bread);
+    expect(component.editingCustomUnit()).toBe(bread.unit);
+    component.formData.category = 'bakery';
+    component.saveIngredient();
+    expect(pantryService.updateIngredient.calls.mostRecent().args[1]).toEqual(
+      jasmine.objectContaining({ category: 'bakery', unit: undefined })
+    );
+
+    component.editIngredient(bread);
+    component.formData.unit = 'unit';
+    component.saveIngredient();
+    expect(pantryService.updateIngredient.calls.mostRecent().args[1]).toEqual(
+      jasmine.objectContaining({ unit: 'unit' })
+    );
+
+    component.editIngredient(ingredient('Avena', 1, 'grains'));
+    expect(component.editingCustomUnit()).toBeNull();
   });
 
   it('keeps the ingredient modal open and reports failed create and update requests', () => {

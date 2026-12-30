@@ -156,10 +156,46 @@ test.describe('Logs page', () => {
     const lines = page.locator('.terminal__line', { hasText: tag });
     await expect(lines).toHaveCount(3);
     const selected = page.locator('.terminal__line--selected');
-    const countBtn = page.getByRole('button', { name: /Copiar seleccionado/ });
+    const countBtn = page.getByRole('button', { name: /Copiar \(/ });
     /** El (N) del boton; NaN mientras la seleccion aun no esta pintada. */
     const readCount = () =>
       countBtn.textContent().then((t) => Number(t?.match(/\((\d+)\)/)?.[1] ?? NaN));
+
+    if (test.info().project.name === 'mobile-chrome') {
+      await lines.nth(0).tap();
+      await lines.nth(1).tap();
+      await lines.nth(2).tap();
+      await expect(countBtn).toContainText('(3)');
+      await lines.nth(1).tap();
+      await expect(countBtn).toContainText('(2)');
+      for (const width of [320, 393]) {
+        await page.setViewportSize({ width, height: 851 });
+        const controls = page.locator('.logs-toolbar button, .logs-selection button');
+        for (const control of await controls.all()) {
+          const box = (await control.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        }
+        await page.screenshot({
+          path: join(SCREENSHOT_DIR, `mobile-${width}-selection.png`),
+          animations: 'disabled'
+        });
+      }
+      await countBtn.tap();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      expect(copied.split('\n')).toHaveLength(2);
+      expect(copied).toMatch(new RegExp(`${tag} alpha[\\s\\S]*${tag} gamma`));
+      await page.getByRole('button', { name: 'Seleccionar todo', exact: true }).tap();
+      await expect.poll(readCount).toBeGreaterThanOrEqual(3);
+      await page.getByRole('button', { name: /Limpiar selección/ }).tap();
+      await expect(selected).toHaveCount(0);
+      await page.screenshot({
+        path: join(SCREENSHOT_DIR, 'mobile-idle.png'),
+        animations: 'disabled'
+      });
+      return;
+    }
 
     // Clic normal: una línea
     await lines.nth(0).click();
@@ -191,6 +227,11 @@ test.describe('Logs page', () => {
     await expect.poll(readCount).toBe(range - 1);
     await expect(lines.nth(1)).not.toHaveClass(/terminal__line--selected/);
     await expect(selected).toHaveCount(range - 1);
+
+    await page.screenshot({
+      path: join(SCREENSHOT_DIR, 'desktop-selection.png'),
+      animations: 'disabled'
+    });
 
     // Copiar solo lo seleccionado
     await countBtn.click();

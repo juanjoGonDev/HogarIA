@@ -1,4 +1,4 @@
-import { UnitLabelPipe } from '../../shared/pipes/unit-label.pipe';
+import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -466,10 +466,14 @@ export class PantryItemEditComponent implements OnInit {
 
   readonly opcionesUnidad = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
-    return this.UNIDADES.map((unidad) => ({
-      value: unidad.valor,
+    const opciones = this.UNIDADES.map((unidad) => ({
+      value: unidad.valor as string,
       label: this.i18n.t(unidad.clave)
     }));
+    const propia = this.articulo()?.unit;
+    return !propia || opciones.some((opcion) => opcion.value === propia)
+      ? opciones
+      : [...opciones, { value: propia, label: unitLabel(propia, (key) => this.i18n.t(key)) }];
   });
 
   readonly opcionesUbicacion = computed<PickerOption[]>(() => {
@@ -541,9 +545,12 @@ export class PantryItemEditComponent implements OnInit {
     }
     this.guardando.set(true);
     const resultado = await this.pantry.updateProduct(this.id, {
-      name: nombre,
+      name: nombre === this.inicial.name ? undefined : nombre,
       category: this.formulario.category,
-      unit: this.formulario.unit as MeasurementUnit,
+      unit:
+        this.formulario.unit === this.inicial.unit
+          ? undefined
+          : (this.formulario.unit as MeasurementUnit),
       location: this.formulario.location as StorageLocation,
       expirationDate: this.formulario.expirationDate || null,
       barcode: this.formulario.barcode.trim() || null,
