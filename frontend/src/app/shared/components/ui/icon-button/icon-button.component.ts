@@ -90,11 +90,11 @@ export type IconButtonSize = 'sm' | 'md' | 'lg';
         background: var(--border-default);
       }
       .icon-btn--primary {
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
       }
       .icon-btn--primary:hover:not(:disabled) {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
       }
       .icon-btn--danger {
         color: var(--error);
@@ -123,7 +123,7 @@ export type IconButtonSize = 'sm' | 'md' | 'lg';
         min-width: 15px;
         padding: 0 3px;
         border-radius: var(--radius-full);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
         font-size: 10px;
         font-weight: var(--font-semibold);

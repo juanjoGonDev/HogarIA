@@ -16,8 +16,10 @@ test.describe('Preferencias', () => {
     // comensal ni una tarjeta que lo recuerde
     await page.goto('/settings');
     await expect(page.locator('.settings-title')).toBeVisible();
-    // Tema, idioma, resumen de hoy y modulos: son ajustes de la app, no del comensal
-    await expect(page.locator('.settings-group')).toHaveCount(4);
+    // Apariencia, avisos y modulos: son ajustes de la app, no del comensal
+    await expect(page.locator('.settings-page [role="tab"]')).toHaveCount(3);
+    await expect(page.locator('.settings-group')).toHaveCount(2);
+    await page.locator('[data-test="settings-tab-alerts"]').click();
     await expect(page.locator('[data-test="settings-today"]')).toHaveCount(1);
     // La tarjeta de acceso rapido se fue: no queda ni su enlace
     await expect(page.locator('.settings-group__link')).toHaveCount(0);
@@ -134,7 +136,7 @@ test.describe('Preferencias', () => {
     await expect(page.locator('[data-level="expert"]')).toHaveClass(/--on/);
 
     // Cambiar el nivel aqui no toca los modulos de Configuracion
-    await page.goto('/settings');
+    await page.goto('/settings?tab=modules');
     await expect(page.locator('[data-module-switch="meals"]')).toHaveAttribute(
       'aria-checked',
       'true'

@@ -181,12 +181,12 @@ test('returns to a non-empty page when the final row on the last page disappears
 
   const range = page.locator('.tray__pager-text');
   await expect(range).toHaveText('1-1 de 26');
-  await page.getByRole('button', { name: 'Pagina siguiente' }).click();
+  await page.getByRole('button', { name: 'Página siguiente' }).click();
   await expect(range).toHaveText('1-1 de 25');
   await expect(page.locator('.tray__empty-title')).toHaveCount(0);
   expect(listOffsets).toContain('25');
   expect(listOffsets.slice(listOffsets.indexOf('25') + 1)).toContain('0');
-  await expect(page.getByRole('button', { name: 'Pagina siguiente' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
 
   const screenshotRoot = process.env.E2E_SCREENSHOT_DIR
     ? resolve(process.env.E2E_SCREENSHOT_DIR)

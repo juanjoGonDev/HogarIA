@@ -119,7 +119,7 @@ type PlaybackState = 'idle' | 'preparing' | 'ready' | 'error';
         gap: var(--space-1) var(--space-2);
       }
       .recipe-step-video__credit a {
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: underline;
         text-underline-offset: 0.15em;
       }

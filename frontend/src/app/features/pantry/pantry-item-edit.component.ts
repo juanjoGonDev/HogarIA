@@ -348,7 +348,7 @@ const VACIO: FormularioArticulo = {
       .editar__anadir {
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
-        color: var(--primary);
+        color: var(--primary-dark);
         background: none;
         border: 1px dashed var(--border-strong);
         border-radius: var(--radius-md);
@@ -397,7 +397,7 @@ const VACIO: FormularioArticulo = {
       .editar__seguir {
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: none;
       }
       .editar__cargando {

@@ -343,7 +343,7 @@ import { RECIPE_MEASUREMENT_UNITS } from '../recipes/recipe-detail.util';
       }
       .planning-detail__button--primary {
         border-color: var(--primary);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: #fff;
       }
       .planning-detail__facts {

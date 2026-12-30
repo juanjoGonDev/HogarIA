@@ -207,7 +207,7 @@ test('pide consentimiento al marcar y permite elegir o editar una tienda', async
   await page.locator('[data-test="tab-cart"]').click();
   const locatedRow = page.locator('[data-test="item-row"]').filter({ hasText: 'Pimientos QA' });
   await expect(locatedRow).toBeVisible();
-  await locatedRow.getByRole('button', { name: 'Acciones de la linea' }).click();
+  await locatedRow.getByRole('button', { name: 'Acciones de la línea' }).click();
   await page.locator('[data-test="edit-item-location"]').click();
   await expect(page.locator('[data-test="location-manual-form"]')).toBeVisible();
   await expect(page.locator('[data-test="location-name"]')).toHaveValue('Mercado sintético QA');

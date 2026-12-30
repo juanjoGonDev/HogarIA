@@ -1510,7 +1510,7 @@ type RecipeEditorTab =
         border: 1px solid var(--border-default);
         border-radius: var(--radius-md);
         background: var(--bg-tertiary);
-        color: var(--primary);
+        color: var(--primary-dark);
         font: inherit;
         font-size: var(--text-sm);
         text-align: start;
@@ -1625,7 +1625,7 @@ type RecipeEditorTab =
       }
       .recipe-editor__tab.is-active,
       .recipe-editor__level-tab.is-active {
-        color: var(--primary);
+        color: var(--primary-dark);
         font-weight: var(--font-semibold);
       }
       .recipe-editor__tab.is-active::after,
@@ -1635,7 +1635,7 @@ type RecipeEditorTab =
         bottom: -1px;
         left: var(--space-2);
         height: 2px;
-        background: var(--primary);
+        background: var(--primary-fill);
         content: '';
       }
       .recipe-editor__tab:focus-visible,
@@ -1777,7 +1777,7 @@ type RecipeEditorTab =
         font-size: var(--text-xs);
       }
       .editor-cover-preview a {
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: underline;
         text-underline-offset: 0.15em;
       }
@@ -1825,7 +1825,7 @@ type RecipeEditorTab =
       }
       .editor-photo-result__action {
         margin-top: var(--space-1);
-        color: var(--primary);
+        color: var(--primary-dark);
         font-weight: var(--font-medium);
       }
       .editor-step-media-search {
@@ -1874,7 +1874,7 @@ type RecipeEditorTab =
       }
       .editor-step-media-search__photo a,
       .editor-video-result a {
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: underline;
         text-underline-offset: 0.15em;
       }
@@ -1942,7 +1942,7 @@ type RecipeEditorTab =
         border: 0;
         padding: 0;
         background: none;
-        color: var(--primary);
+        color: var(--primary-dark);
         font: inherit;
         font-size: var(--text-sm);
         text-decoration: underline;

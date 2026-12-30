@@ -35,7 +35,7 @@ async function price(page: Page, index: number, value: string) {
   await page
     .locator('[data-test="item-row"]')
     .nth(index)
-    .getByRole('button', { name: 'Acciones de la linea' })
+    .getByRole('button', { name: 'Acciones de la línea' })
     .click();
   await page.locator('[data-test="price-input"]').fill(value);
   await page.locator('[data-test="edit-sheet"]').getByRole('button', { name: /Hecho/i }).click();

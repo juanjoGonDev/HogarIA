@@ -17,12 +17,17 @@ function watchPageErrors(page: Page): () => string {
  * avatar se fueron a `account.spec.ts` cuando /account tuvo pagina propia (ronda 13).
  */
 test.describe('el calendario es de la casa, no de la cocina', () => {
-  test('con la cocina apagada queda la agenda, y no quedan los botones de comer', async ({ page }) => {
+  test('con la cocina apagada queda la agenda, y no quedan los botones de comer', async ({
+    page
+  }) => {
     const echo = watchPageErrors(page);
-    await registerAndGoto(page, '/settings', 'r12-cal-settings');
+    await registerAndGoto(page, '/settings?tab=modules', 'r12-cal-settings');
 
     await page.locator('[data-module-switch="meals"]').click();
-    await expect(page.locator('[data-module-switch="meals"]')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('[data-module-switch="meals"]')).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
 
     // La agenda de la casa sigue donde estaba: apagar la cocina no la borra del menu.
     await expect(page.locator('a[href="/calendar"]')).not.toHaveCount(0);
@@ -66,7 +71,9 @@ test.describe('el calendario es de la casa, no de la cocina', () => {
 });
 
 test.describe('los chips de quitar se leen como lo que son', () => {
-  test('«Sin oferta» y «Sin descuento» son de quite, y reclicar el activo lo apaga', async ({ page }) => {
+  test('«Sin oferta» y «Sin descuento» son de quite, y reclicar el activo lo apaga', async ({
+    page
+  }) => {
     const echo = watchPageErrors(page);
     await registerAndGoto(page, '/shopping', 'r12-chips');
     await shoppingNewListAction(page).click();
@@ -75,7 +82,11 @@ test.describe('los chips de quitar se leen como lo que son', () => {
     await page.locator('[data-test="add-input"]').fill('2 Yogur');
     await page.locator('[data-test="add-submit"]').click();
 
-    await page.locator('[data-test="item-row"]').first().getByRole('button', { name: 'Acciones de la linea' }).click();
+    await page
+      .locator('[data-test="item-row"]')
+      .first()
+      .getByRole('button', { name: 'Acciones de la línea' })
+      .click();
     const sheet = page.locator('[data-test="edit-sheet"]');
 
     // «Sin oferta» solo existe cuando hay oferta, y se pinta como un quite (borde discontinuo).

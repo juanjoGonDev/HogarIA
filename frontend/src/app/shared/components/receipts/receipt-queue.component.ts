@@ -281,7 +281,7 @@ import {
         height: 16px;
         padding: 0 4px;
         border-radius: 999px;
-        background: var(--primary, #4f7df9);
+        background: var(--primary-fill);
         color: #fff;
         font-size: 10px;
         font-weight: var(--font-bold, 700);
@@ -380,7 +380,7 @@ import {
       }
 
       .rq__job-dot--running {
-        background: var(--primary, #4f7df9);
+        background: var(--primary-fill);
         animation: rq-latir 1.1s ease-in-out infinite;
       }
 

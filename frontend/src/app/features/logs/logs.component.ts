@@ -84,6 +84,7 @@ interface FilterOption<T extends string> {
             <option *ngFor="let opt of levelOptions" [value]="opt.value">{{ opt.labelKey | t }}</option>
           </select>
 
+          <div class="logs-toolbar__rail">
           <label class="logs-only-errors" data-test="logs-only-errors-control">
             <input
               type="checkbox"
@@ -138,6 +139,7 @@ interface FilterOption<T extends string> {
             <app-icon name="delete_sweep" [size]="16" [label]="null" />
             {{ 'logs.limpiar' | t }}
           </app-button>
+          </div>
         </div>
       </div>
 
@@ -216,7 +218,7 @@ interface FilterOption<T extends string> {
       display: flex;
       flex-direction: column;
       gap: var(--space-3);
-      height: calc(100vh - 56px - 64px - env(safe-area-inset-bottom));
+      height: calc(100dvh - 56px - var(--space-6) - env(safe-area-inset-bottom));
     }
 
     @media (min-width: 1024px) {
@@ -252,6 +254,10 @@ interface FilterOption<T extends string> {
       gap: var(--space-2);
       flex-wrap: wrap;
       align-items: center;
+    }
+
+    .logs-toolbar__rail {
+      display: contents;
     }
 
     .logs-runtime {
@@ -528,6 +534,44 @@ interface FilterOption<T extends string> {
       margin: 0;
       padding-left: var(--space-2);
       border-left: 2px solid rgba(255,107,107,0.4);
+    }
+
+    @media (max-width: 767px) {
+      .logs-toolbar__filters {
+        width: 100%;
+      }
+      .logs-select {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 44px;
+      }
+      .logs-toolbar__rail {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+        scrollbar-width: none;
+        white-space: nowrap;
+
+        > * {
+          flex: 0 0 auto;
+        }
+      }
+      .logs-runtime__item {
+        flex: 1 1 0;
+        flex-direction: column;
+        gap: 0;
+      }
+      .terminal__line {
+        grid-template-columns: auto auto 1fr;
+        padding-block: var(--space-1);
+      }
+      .terminal__msg,
+      .terminal__stack {
+        grid-column: 1 / -1;
+      }
     }
   `]
 })

@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { registerWithHousehold } from './helpers/auth';
+import { openCalendarAction } from './helpers/calendar-ui';
 
 const isoOf = (date: Date): string =>
   `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, '0')}-${`${date.getDate()}`.padStart(2, '0')}`;
@@ -53,7 +54,7 @@ test.describe('Guardado de objetivos del hogar activo', () => {
       await route.continue();
     });
 
-    await page.locator('.cal-pill', { hasText: 'Objetivo' }).click();
+    await openCalendarAction(page, /Objetivo/);
     const modal = page.locator('.modal-overlay');
     await expect(modal).toBeVisible();
     await modal.locator('.goal-option', { hasText: 'Perder peso' }).click();
@@ -124,7 +125,7 @@ test.describe('Guardado de objetivos del hogar activo', () => {
 
     await page.reload();
     await expect(page.locator('h1.calendar__title')).toBeVisible();
-    await page.locator('.cal-pill', { hasText: 'Objetivo' }).click();
+    await openCalendarAction(page, /Objetivo/);
     const savedModal = page.locator('.modal-overlay');
     await expect(savedModal.locator('.goal-option', { hasText: 'Perder peso' })).toHaveAttribute(
       'aria-pressed',

@@ -1356,7 +1356,7 @@ test.describe('Calendario — repeticiones', () => {
       root.append(probe);
       probe.style.backgroundColor = 'var(--bg-secondary)';
       const surface = getComputedStyle(probe).backgroundColor;
-      probe.style.backgroundColor = 'var(--primary)';
+      probe.style.backgroundColor = 'var(--primary-fill)';
       const primary = getComputedStyle(probe).backgroundColor;
       probe.remove();
       const button = element.querySelector<HTMLElement>('.cal-btn--primary');

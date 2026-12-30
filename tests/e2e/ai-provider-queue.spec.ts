@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page } from './fixtures';
+import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 
 type QueueJob = {
@@ -583,7 +584,7 @@ test.describe('gestor de cola de IA por proveedor', () => {
     await expect(manager).toBeVisible();
     await expect(manager.getByRole('heading', { name: 'Queue manager' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Back to providers' }).click();
+    await backControl(page).click();
     const configCard = page.locator('.config-card').filter({ hasText: 'Synthetic queue 1' });
     await configCard.getByRole('button', { name: 'Edit' }).click();
     await expect(page.getByLabel('Maximum concurrency')).toBeVisible();
@@ -613,6 +614,6 @@ test.describe('gestor de cola de IA por proveedor', () => {
     await expect(page.locator('[data-test="ai-provider-queue"]')).toHaveCount(0);
     await page.goto(`/ai-config/${configId}/queue`);
     await expect(page.locator('[data-test="ai-provider-queue"]')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Back to providers' })).toBeVisible();
+    await expect(backControl(page)).toBeVisible();
   });
 });

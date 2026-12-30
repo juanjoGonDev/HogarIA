@@ -169,7 +169,7 @@ const CONFIRM_PASSWORD_ERROR_KEYS: Record<RegisterConfirmPasswordIssue, Translat
 
       .register-form__link {
         font-weight: var(--font-semibold);
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: none;
 
         &:hover {

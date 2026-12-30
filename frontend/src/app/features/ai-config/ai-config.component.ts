@@ -45,7 +45,7 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
   template: `
     <div class="ai-config" [class.ai-config--embedded]="embedded">
       <!-- Header -->
-      <div class="ai-config__header">
+      <div class="ai-config__header" data-fill>
         <div class="ai-config__title-section">
           <app-icon name="smart_toy" [size]="24" [label]="null" />
           <h1 *ngIf="!embedded; else embeddedTitle" class="ai-config__title app-bar-title">
@@ -70,13 +70,35 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
         </app-button>
       </div>
 
-      <!-- Info -->
-      <div *ngIf="aiService.configs().length > 0" class="ai-config__info">
-        <p>{{ 'ai_config.conecta_tu_proveedor_de' | t }}</p>
-      </div>
+      <nav
+        *ngIf="aiService.configs().length > 0"
+        class="ai-config__tabs"
+        data-tab-bar
+        role="tablist"
+        [attr.aria-label]="'ai_config.configuracion_ia' | t"
+      >
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === 'providers'"
+          data-test="ai-tab-providers"
+          (click)="activeTab.set('providers')"
+        >
+          {{ 'ai_config.tab_providers' | t }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === 'functions'"
+          data-test="ai-tab-functions"
+          (click)="activeTab.set('functions')"
+        >
+          {{ 'ai_config.tab_functions' | t }}
+        </button>
+      </nav>
 
       <section
-        *ngIf="aiService.configs().length > 0"
+        *ngIf="aiService.configs().length > 0 && activeTab() === 'functions'"
         class="function-provider-settings"
         aria-labelledby="ai-function-providers-title"
         data-test="ai-function-providers"
@@ -119,7 +141,10 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
       </section>
 
       <!-- Configs List -->
-      <div class="ai-config__list">
+      <div
+        *ngIf="aiService.configs().length === 0 || activeTab() === 'providers'"
+        class="ai-config__list"
+      >
         <div
           *ngIf="aiService.configsLoading() && aiService.configs().length === 0"
           class="ai-config__loading"
@@ -191,7 +216,7 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
             </div>
           </div>
 
-          <div class="config-card__actions">
+          <div class="config-card__actions" data-fill>
             <a
               *ngIf="config.concurrency > 0"
               class="config-card__queue-link"
@@ -506,28 +531,21 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
 
       @media (max-width: 600px) {
         .ai-config__header {
-          align-items: flex-start;
+          align-items: stretch;
           flex-direction: column;
-          gap: var(--space-3);
         }
 
-        .ai-config__title-section {
-          flex-wrap: wrap;
-          gap: var(--space-2);
-          max-width: 100%;
+        .ai-config--embedded .ai-config__title-section {
+          margin-bottom: var(--space-3);
+        }
+
+        .ai-config:not(.ai-config--embedded) .ai-config__title-section > :not(h1) {
+          display: none;
         }
       }
 
-      .ai-config__info {
-        padding: var(--space-4);
-        background: var(--info-subtle);
-        border-radius: var(--radius-lg);
-        margin-bottom: var(--space-6);
-
-        p {
-          font-size: var(--text-sm);
-          color: var(--color-info-700);
-        }
+      .ai-config__tabs {
+        margin-bottom: var(--space-5);
       }
 
       .function-provider-settings {
@@ -552,8 +570,7 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
 
       .function-provider-settings__grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-        gap: var(--space-2) var(--space-5);
+        gap: var(--space-2);
       }
 
       .function-provider-row {
@@ -593,22 +610,6 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
         color: var(--text-secondary);
         font-size: var(--text-sm);
         text-align: right;
-      }
-
-      @media (max-width: 480px) {
-        .function-provider-row {
-          align-items: flex-start;
-          flex-direction: column;
-          justify-content: center;
-          gap: var(--space-1);
-        }
-
-        .function-provider-row select,
-        .function-provider-row__value {
-          width: 100%;
-          max-width: none;
-          text-align: left;
-        }
       }
 
       .ai-config__list {
@@ -805,7 +806,7 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
       }
 
       .test-result__icon--success {
-        color: var(--success);
+        color: var(--color-success-700);
       }
 
       .test-result__icon--error {
@@ -869,6 +870,18 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
 
         .config-card__details {
           grid-template-columns: 1fr;
+          gap: var(--space-2);
+        }
+
+        .config-detail {
+          flex-direction: row;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: var(--space-3);
+        }
+
+        .config-detail__value {
+          text-align: right;
         }
       }
     `
@@ -902,6 +915,7 @@ export class AiConfigComponent implements OnInit {
     'shopping_pantry',
     'household_automation'
   ];
+  readonly activeTab = signal<'providers' | 'functions'>('providers');
   readonly activeProviders = computed(() =>
     this.aiService.configs().filter((config) => config.isActive)
   );

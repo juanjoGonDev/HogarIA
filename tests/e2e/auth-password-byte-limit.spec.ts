@@ -218,7 +218,7 @@ test.describe('límite de bytes UTF-8 para contraseñas nuevas', () => {
     await page.locator('[data-test="account-password-save"]').click();
     expect((await changePromise).status()).toBe(200);
     await expect(page.locator('.toast--success')).toContainText(
-      /contrasena cambiada|password changed/i
+      /contraseña cambiada|password changed/i
     );
 
     const oldLogin = await page.request.post('/api/auth/login', {

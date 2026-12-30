@@ -97,6 +97,7 @@ test.describe('AI provider settings in household', () => {
 
     const oldestId = await createSyntheticProvider(page, 'Proveedor sintético antiguo');
     await expect(embedded.locator('.config-card')).toHaveCount(1);
+    await embedded.locator('[data-test="ai-tab-functions"]').click();
     await expect(embedded.locator('.function-provider-row')).toHaveCount(5);
     const assistantRow = embedded
       .locator('.function-provider-row')
@@ -114,9 +115,11 @@ test.describe('AI provider settings in household', () => {
     const newCard = embedded
       .locator('.config-card')
       .filter({ hasText: 'Proveedor sintético reciente' });
+    await embedded.locator('[data-test="ai-tab-providers"]').click();
     await expect(oldCard.locator('app-badge').first()).toContainText('Activo');
     await expect(newCard.locator('app-badge').first()).toContainText('Activo');
 
+    await embedded.locator('[data-test="ai-tab-functions"]').click();
     const assistantProvider = embedded.locator('[data-test="ai-function-provider-assistant"]');
     await expect(assistantProvider).toBeVisible();
     const assignmentSaved = page.waitForResponse(
@@ -135,6 +138,7 @@ test.describe('AI provider settings in household', () => {
       'multiple-active-providers'
     );
 
+    await embedded.locator('[data-test="ai-tab-providers"]').click();
     await newCard.getByRole('button', { name: /Desactivar/ }).click();
     const confirmation = page.locator('app-confirm-dialog [role="dialog"]');
     await expect(confirmation).toContainText('Asistente');
@@ -160,6 +164,7 @@ test.describe('AI provider settings in household', () => {
       oldestId
     );
     await expect(newCard.locator('app-badge').first()).toContainText('Inactivo');
+    await embedded.locator('[data-test="ai-tab-functions"]').click();
     await expect(assistantRow).toContainText('Proveedor sintético antiguo');
   });
 

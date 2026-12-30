@@ -289,7 +289,7 @@ type Columna = 'caduca' | 'nombre' | 'dura';
         padding: var(--space-2, 8px) var(--space-3, 12px);
         border-radius: var(--radius-md, 10px);
         background: var(--success-subtle, #e8f5ec);
-        color: var(--success);
+        color: var(--color-success-700);
         font-size: var(--text-sm, 14px);
       }
 
@@ -348,7 +348,7 @@ type Columna = 'caduca' | 'nombre' | 'dura';
 
       .cad__chip--semana {
         background: var(--warning-subtle, #fdf3e4);
-        color: var(--warning);
+        color: var(--color-warning-700);
       }
 
       .cad__hint {
@@ -453,7 +453,7 @@ type Columna = 'caduca' | 'nombre' | 'dura';
       }
 
       .cad-barra__dias--semana {
-        color: var(--warning);
+        color: var(--color-warning-700);
       }
 
       .cad__grafica-mas {
@@ -552,7 +552,7 @@ type Columna = 'caduca' | 'nombre' | 'dura';
       }
 
       .cad-tabla__dias--semana {
-        color: var(--warning);
+        color: var(--color-warning-700);
       }
 
       .cad-tabla__dias--sin {

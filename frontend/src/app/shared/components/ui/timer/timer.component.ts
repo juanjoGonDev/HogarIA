@@ -90,7 +90,7 @@ export type TimerState = 'idle' | 'running' | 'paused' | 'finished';
 
       .timer__progress-bar {
         height: 100%;
-        background: var(--primary);
+        background: var(--primary-fill);
         border-radius: var(--radius-full);
         transition: width 1s linear;
       }
@@ -128,15 +128,15 @@ export type TimerState = 'idle' | 'running' | 'paused' | 'finished';
 
       /* States */
       .timer--running .timer__display {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
 
       .timer--paused .timer__display {
-        color: var(--warning);
+        color: var(--color-warning-700);
       }
 
       .timer--finished .timer__display {
-        color: var(--success);
+        color: var(--color-success-700);
         animation: pulse 1s infinite;
       }
 

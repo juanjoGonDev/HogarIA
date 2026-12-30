@@ -88,7 +88,7 @@ export type InputSize = 'sm' | 'md' | 'lg';
        nada. Un anillo de foco aparte no hace falta —el del campo ya lo cubre—, pero el puntero y el
        tintado si, que es lo que separa «icono decorativo» de «esto se pulsa». */
       .input__toggle:hover {
-        color: var(--primary);
+        color: var(--primary-dark);
         background: var(--primary-subtle);
       }
 

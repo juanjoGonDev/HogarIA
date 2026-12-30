@@ -329,8 +329,8 @@ import {
         font: inherit;
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
-        color: var(--bg-secondary);
-        background: var(--primary);
+        color: var(--white);
+        background: var(--primary-fill);
         border: none;
         border-radius: var(--radius-full);
         cursor: pointer;
@@ -338,7 +338,7 @@ import {
         white-space: nowrap;
       }
       .gestor__nueva:hover:not(:disabled) {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
       }
       .gestor__nueva:focus-visible {
         outline: 2px solid var(--primary);
@@ -395,7 +395,7 @@ import {
         align-items: center;
         gap: var(--space-1);
         font-size: var(--text-xs);
-        color: var(--success);
+        color: var(--color-success-700);
         background: var(--success-subtle);
         border-radius: var(--radius-full);
         padding: 2px var(--space-2);
@@ -416,7 +416,7 @@ import {
         transition: var(--transition-fast);
       }
       .celda__accion:hover:not(:disabled) {
-        color: var(--primary);
+        color: var(--primary-dark);
         background: color-mix(in srgb, var(--primary) 10%, transparent);
       }
       .celda__accion:focus-visible {

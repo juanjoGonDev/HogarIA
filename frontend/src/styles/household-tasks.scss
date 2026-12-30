@@ -93,7 +93,7 @@
 
 .tasks-button--primary {
   border-color: var(--primary);
-  background: var(--primary);
+  background: var(--primary-fill);
   color: var(--color-neutral-900);
   font-weight: var(--font-semibold);
 }
@@ -149,7 +149,7 @@
 
 .tasks-editor__message--success {
   border-color: color-mix(in srgb, var(--success) 30%, var(--border-default));
-  color: var(--success);
+  color: var(--color-success-700);
   padding: 0;
   border: 0;
   background: transparent;
@@ -434,7 +434,7 @@
 }
 
 .tasks-map-empty__icon {
-  color: var(--primary);
+  color: var(--primary-dark);
   font-size: 52px;
   line-height: 1;
 }

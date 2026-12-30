@@ -238,7 +238,7 @@
 
 .plan-button--primary {
   border-color: var(--primary);
-  background: var(--primary);
+  background: var(--primary-fill);
   color: var(--color-neutral-900);
   font-weight: var(--font-semibold);
 }
@@ -283,7 +283,7 @@
 
 .plan-editor__message--success {
   border-color: color-mix(in srgb, var(--success) 35%, var(--border-default));
-  color: var(--success);
+  color: var(--color-success-700);
   padding-block: var(--space-2);
 }
 
@@ -381,7 +381,7 @@
 }
 
 .plan-setup__dwelling-card.is-selected .plan-setup__dwelling-icon {
-  color: var(--primary);
+  color: var(--primary-dark);
 }
 
 .plan-setup__radio,
@@ -1008,7 +1008,7 @@
 }
 
 .plan-tool.is-selected > span {
-  color: var(--primary);
+  color: var(--primary-dark);
 }
 
 .plan-tool > span svg,
@@ -1921,7 +1921,7 @@
 
 .plan-assignment-message {
   margin: 0;
-  color: var(--success);
+  color: var(--color-success-700);
   font-size: var(--text-xs);
 }
 
@@ -2189,7 +2189,7 @@
   padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   background: var(--success-subtle);
-  color: var(--success);
+  color: var(--color-success-700);
   font-size: var(--text-xs);
 }
 
@@ -2349,7 +2349,7 @@
 .plan-review__zoom-group button:hover,
 .plan-review__map-controls > button:hover {
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--primary-dark);
 }
 
 .plan-review__zoom-group button:focus-visible,
@@ -2409,7 +2409,7 @@
   width: 24px;
   height: 24px;
   flex: 0 0 auto;
-  color: var(--primary);
+  color: var(--primary-dark);
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -2445,7 +2445,7 @@
   flex: 0 0 32px;
   place-items: center;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--primary-fill);
   color: #fff;
 }
 

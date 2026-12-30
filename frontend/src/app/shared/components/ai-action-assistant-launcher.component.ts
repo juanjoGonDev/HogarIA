@@ -58,7 +58,8 @@ import { AiActionAssistantDialogComponent } from './ai-action-assistant-dialog.c
         pointer-events: none;
         --assistant-household-extra-lift: 0px;
         --primary: var(--color-primary-700);
-        --primary-dark: var(--color-primary-800);
+        --primary-fill: var(--color-primary-700);
+        --primary-hover: var(--color-primary-800);
       }
 
       :host(.assistant-launcher--open) {
@@ -75,7 +76,7 @@ import { AiActionAssistantDialogComponent } from './ai-action-assistant-dialog.c
         height: 52px;
         border: 1px solid var(--border-strong);
         border-radius: var(--radius-lg);
-        background: var(--primary);
+        background: var(--primary-fill);
         color: var(--white);
         box-shadow: var(--shadow-md);
         cursor: pointer;
@@ -85,7 +86,7 @@ import { AiActionAssistantDialogComponent } from './ai-action-assistant-dialog.c
       }
 
       .assistant-launcher__button:hover {
-        background: var(--primary-dark);
+        background: var(--primary-hover);
       }
 
       .assistant-launcher__button--household {
@@ -112,7 +113,7 @@ import { AiActionAssistantDialogComponent } from './ai-action-assistant-dialog.c
           height: 44px;
           border: 0;
           background: var(--bg-secondary);
-          color: var(--primary);
+          color: var(--primary-dark);
           box-shadow: none;
           transform: none;
         }

@@ -113,6 +113,7 @@ test('la configuración IA del hogar respeta settings en navegación directa y l
     };
     await createProvider('Geometría 1');
     await createProvider('Geometría 2');
+    await memberPage.locator('[data-test="ai-tab-functions"]').click();
     await expect(memberPage.locator('.function-provider-row select')).toHaveCount(5);
     const householdAction = await memberPage
       .locator('.ai-config__header app-button button')
@@ -123,6 +124,7 @@ test('la configuración IA del hogar respeta settings en navegación directa y l
 
     await memberPage.goto('/ai-config');
     await expect(memberPage).toHaveURL(/\/ai-config$/);
+    await memberPage.locator('[data-test="ai-tab-functions"]').click();
     await expect(memberPage.locator('.function-provider-row select')).toHaveCount(5);
     const directAction = await memberPage
       .locator('.ai-config__header app-button button')

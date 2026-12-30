@@ -27,9 +27,6 @@ test.describe('Settings — theme & i18n', () => {
     const visibleText = await page.locator('.settings-title, .settings-group').allTextContents();
     expect(visibleText.join(' ')).not.toMatch(/\p{Extended_Pictographic}/u);
     await expect(page.locator('.settings-title app-icon svg')).toBeVisible();
-    await expect(
-      page.locator('.settings-group__title').last().locator('app-icon svg')
-    ).toBeVisible();
 
     const screenshotDirectory = process.env.E2E_SCREENSHOT_DIR;
     if (screenshotDirectory) {

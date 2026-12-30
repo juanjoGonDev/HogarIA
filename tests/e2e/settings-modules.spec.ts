@@ -23,17 +23,21 @@ test.describe('Configuración — módulos', () => {
     const mobile = testInfo.project.name.startsWith('mobile-');
     const viewport = mobile ? { width: 390, height: 950 } : { width: 1280, height: 970 };
     await page.setViewportSize(viewport);
-    await registerAndGoto(page, '/settings', 'shared-switch-geometry');
+    await registerAndGoto(page, '/settings?tab=modules', 'shared-switch-geometry');
 
     const selector = '[data-module-switch="pantry"]';
     await assertSwitchGeometry(page, selector);
     await expect(page.locator(selector)).toHaveAttribute('aria-disabled', 'false');
 
+    await page.locator('[data-test="settings-tab-appearance"]').click();
     await page.getByRole('button', { name: /^(Oscuro|Dark)$/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.locator('[data-test="settings-tab-modules"]').click();
     await assertSwitchGeometry(page, selector);
+    await page.locator('[data-test="settings-tab-appearance"]').click();
     await page.getByRole('button', { name: /^(Claro|Light)$/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.locator('[data-test="settings-tab-modules"]').click();
 
     if (mobile) {
       for (const size of [
@@ -64,7 +68,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('lista las cinco secciones y marca las que aún no llegan', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-list');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-list');
 
     await expect(page.locator('.settings-module')).toHaveCount(5);
     // Desde la ## 12aj los tickets llegan en el build: solo queda «pronto» el modulo de tareas.
@@ -97,7 +101,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('apagar una sección la quita de la navegación sin recargar', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-off');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-off');
 
     await expect(page.locator('a[href="/pantry"]')).not.toHaveCount(0);
 
@@ -122,7 +126,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('activar por adelantado lo que aún no existe no crea rutas muertas', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-soon');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-soon');
 
     // El modulo de tareas es el que este build aun no trae (los tickets llegaron en la ## 12aj).
     await page.locator('[data-module-switch="home"]').click();
@@ -147,7 +151,7 @@ test.describe('Configuración — módulos', () => {
   test('la última sección visible no se apaga, y se puede restablecer', async ({
     page
   }, testInfo) => {
-    await registerAndGoto(page, '/settings', 'mods-last');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-last');
 
     // Hay que apagar las TRES secciones de mas: con cuatro vivas en este build (los
     // tickets llegaron en la ## 12aj), quitar dos deja tres visibles y ninguna al limite.
@@ -224,7 +228,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('el núcleo de la app no se puede apagar', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-core');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-core');
 
     await page.locator('[data-module-switch="pantry"]').click();
 
@@ -237,7 +241,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('los interruptores de módulo responden a Espacio y conservan el foco', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-keyboard-toggle');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-keyboard-toggle');
     const pantrySwitch = page.locator('[data-module-switch="pantry"]');
     await expect(pantrySwitch).toHaveAttribute('aria-disabled', 'false');
     await expect(pantrySwitch).toHaveAttribute('tabindex', '0');
@@ -282,7 +286,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('no se pueden cambiar módulos hasta cargar el perfil inicial', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-profile-load');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-profile-load');
 
     let signalProfileRequest!: () => void;
     let releaseProfile!: () => void;
@@ -300,7 +304,7 @@ test.describe('Configuración — módulos', () => {
       await route.continue();
     });
 
-    await page.goto('/settings');
+    await page.goto('/settings?tab=modules');
     await profileRequest;
 
     const pantrySwitch = page.locator('[data-module-switch="pantry"]');
@@ -329,7 +333,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('una sección apagada sigue accesible por URL: no se expulsa a nadie', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-direct');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-direct');
 
     await page.locator('[data-module-switch="pantry"]').click();
     await expect(page.locator('a[href="/pantry"]')).toHaveCount(0);
@@ -342,7 +346,7 @@ test.describe('Configuración — módulos', () => {
   });
 
   test('restablecer espera a que termine el guardado actual', async ({ page }) => {
-    await registerAndGoto(page, '/settings', 'mods-reset-pending');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-reset-pending');
 
     let signalPatch!: () => void;
     let releasePatch!: () => void;
@@ -377,7 +381,7 @@ test.describe('Configuración — módulos', () => {
   test('los interruptores conservan un objetivo táctil de 44 px y el layout cabe en los breakpoints', async ({
     page
   }) => {
-    await registerAndGoto(page, '/settings', 'mods-responsive-bounds');
+    await registerAndGoto(page, '/settings?tab=modules', 'mods-responsive-bounds');
     const pantrySwitch = page.locator('[data-module-switch="pantry"]');
 
     for (const viewport of [

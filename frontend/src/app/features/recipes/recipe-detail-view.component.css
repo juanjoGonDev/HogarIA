@@ -125,7 +125,7 @@
 }
 
 .recipe-detail__image-credit a {
-  color: var(--primary);
+  color: var(--primary-dark);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
@@ -267,7 +267,7 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   background: var(--bg-secondary);
-  color: var(--primary);
+  color: var(--primary-dark);
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
@@ -400,7 +400,7 @@
   left: 0;
   height: 3px;
   border-radius: var(--radius-full) var(--radius-full) 0 0;
-  background: var(--primary);
+  background: var(--primary-fill);
   content: '';
 }
 
@@ -705,7 +705,7 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-full);
   background: var(--bg-secondary);
-  color: var(--primary);
+  color: var(--primary-dark);
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
@@ -756,7 +756,7 @@
   height: 32px;
   border-radius: 50%;
   background: var(--primary-subtle);
-  color: var(--primary);
+  color: var(--primary-dark);
 }
 
 .step-card__time {
@@ -1049,7 +1049,7 @@
   .recipe-detail__cover--empty {
     display: grid !important;
     place-items: center;
-    color: var(--primary);
+    color: var(--primary-dark);
   }
 
   .recipe-detail--preparation .recipe-detail__hero,

@@ -139,7 +139,7 @@ type PhotoState = 'loading' | 'photo' | 'empty' | 'error';
 
       .step-photo a,
       .step-photo__fallback button {
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: underline;
         text-underline-offset: 0.15em;
       }

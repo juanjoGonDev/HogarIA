@@ -255,7 +255,7 @@ test.describe('Pantry — inventario en tabla', () => {
     await expect(tabla(page).locator('[data-test="tabla-orden-quantity"] .th__ord')).toHaveCount(0); // fuera del orden
     await expect(tabla(page).locator('[data-test="tabla-orden-name"] .th__ord')).toHaveCount(0); // y Nombre manda solo
 
-    // y a 100 por pagina, la cuenta del pie dice la realidad
+    // y a 100 por página, la cuenta del pie dice la realidad
     await ponTamano(tabla(page), 100);
     await expect(tabla(page).locator('[data-test="tabla-rango"]')).toContainText('de 3');
   });
@@ -277,10 +277,10 @@ test.describe('Pantry — inventario en tabla', () => {
     // vaciar = PATCH {quantity:0} en bucle, con el dialogo propio de la app en medio
     await page.locator('[data-test="pantry-lote-vaciar"]').click();
     const dialogo = page.locator('.modal-overlay');
-    await expect(dialogo.locator('.modal__title')).toContainText('¿Vaciar los articulos elegidos?');
-    await expect(dialogo.locator('.confirm__message')).toContainText('2 articulos');
+    await expect(dialogo.locator('.modal__title')).toContainText('¿Vaciar los artículos elegidos?');
+    await expect(dialogo.locator('.confirm__message')).toContainText('2 artículos');
     await dialogo.getByRole('button', { name: 'Vaciar' }).click();
-    await expect(page.locator('.toast--success').last()).toContainText('2 articulos vaciados');
+    await expect(page.locator('.toast--success').last()).toContainText('2 artículos vaciados');
     await expect(tabla(page).locator('tr.tabla__fila')).toHaveCount(0); // ya no hay filas con cantidad: 0
     await expect(page.locator('.stat-card--total .stat-card__value')).toHaveText('0');
 
@@ -296,9 +296,9 @@ test.describe('Pantry — inventario en tabla', () => {
       .locator('button[role="checkbox"]')
       .click();
     await page.locator('[data-test="pantry-lote-borrar"]').click();
-    await expect(dialogo.locator('.modal__title')).toContainText('¿Borrar los articulos elegidos?');
+    await expect(dialogo.locator('.modal__title')).toContainText('¿Borrar los artículos elegidos?');
     await dialogo.getByRole('button', { name: 'Borrar' }).click();
-    await expect(page.locator('.toast--success').last()).toContainText('1 articulos borrados');
+    await expect(page.locator('.toast--success').last()).toContainText('1 artículos borrados');
     await expect(fila(page, 'C borrado')).toHaveCount(0);
   });
 
@@ -441,7 +441,7 @@ test.describe('Pantry — inventario en tabla', () => {
   test('paginar: el tamano corta y las flechas mueven la ventana de filas', async ({
     page
   }, testInfo) => {
-    // Once filas con nombre numerado: a 10 por pagina, la onceava vive en la pagina 2
+    // Once filas con nombre numerado: a 10 por página, la onceava vive en la pagina 2
     for (let i = 1; i <= 11; i++) {
       await darAlta(page, { nombre: `Fila ${String(i).padStart(2, '0')}`, cantidad: String(i) });
     }
@@ -480,7 +480,7 @@ test.describe('Pantry — inventario en tabla', () => {
     }
     await expect(tabla(page).locator('[data-test="tabla-rango"]')).toContainText('1-10 de 11');
 
-    // Re-ancla (## 12ad): en la pagina 2, pasar a 50 por pagina devuelve a la 1 (la onceava fila viaja ahi).
+    // Re-ancla (## 12ad): en la pagina 2, pasar a 50 por página devuelve a la 1 (la onceava fila viaja ahi).
     await tabla(page).locator('[data-test="tabla-siguiente"]').click();
     await expect(tabla(page).locator('[data-test="tabla-rango"]')).toContainText('11-11 de 11');
     await ponTamano(tabla(page), 50);

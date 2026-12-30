@@ -770,7 +770,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         width: 7px;
         height: 7px;
         border-radius: var(--radius-full);
-        background: var(--primary);
+        background: var(--primary-fill);
         border: 1.5px solid var(--bg-tertiary);
       }
       /* Capa flotante anclada en coordenadas de pantalla: dentro del lienzo (overflow) cualquier absoluto
@@ -817,7 +817,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         color: var(--text-tertiary);
       }
       .celda__si {
-        color: var(--success, var(--primary));
+        color: var(--color-success-700);
       }
 
       .vacia {
@@ -915,8 +915,8 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         border-radius: var(--radius-md);
       }
       .pag--on {
-        color: var(--bg-secondary);
-        background: var(--primary);
+        color: var(--white);
+        background: var(--primary-fill);
         border-color: var(--primary);
         font-weight: var(--font-bold);
       }
@@ -1076,6 +1076,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       .movil {
         display: inline-flex;
         align-items: center;
+        min-height: 44px;
         gap: var(--space-2);
         font: inherit;
         font-size: var(--text-sm);

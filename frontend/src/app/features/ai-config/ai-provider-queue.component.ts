@@ -534,7 +534,7 @@ type QueueJobDiagnosticMetadata = {
 
       .ai-queue__copy-feedback {
         margin: var(--space-2) 0 0;
-        color: var(--success);
+        color: var(--color-success-700);
         font-size: var(--text-xs);
       }
 
@@ -567,7 +567,7 @@ type QueueJobDiagnosticMetadata = {
       }
 
       .ai-queue__action-button--retry {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
 
       .ai-queue__icon-button:hover:not(:disabled),
@@ -613,7 +613,7 @@ type QueueJobDiagnosticMetadata = {
       }
 
       .ai-queue__status-dot--running {
-        background: var(--primary);
+        background: var(--primary-fill);
       }
 
       .ai-queue__status-dot--failed {

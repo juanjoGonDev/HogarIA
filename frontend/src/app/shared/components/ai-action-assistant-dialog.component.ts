@@ -1807,7 +1807,8 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
       :host {
         display: block;
         --primary: var(--color-primary-700);
-        --primary-dark: var(--color-primary-800);
+        --primary-fill: var(--color-primary-700);
+        --primary-hover: var(--color-primary-800);
       }
 
       .assistant__compose,

@@ -334,7 +334,7 @@ export type PickerRow =
         border-top: 1px dashed var(--border-default);
         border-radius: 0;
         margin-top: var(--space-1);
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .picker__option[aria-disabled='true'] {
         opacity: 0.45;
@@ -353,7 +353,7 @@ export type PickerRow =
         font-weight: var(--font-normal);
       }
       .picker__check {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .picker__none {
         padding: var(--space-3);

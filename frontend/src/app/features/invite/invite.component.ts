@@ -140,7 +140,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
         margin-inline: auto;
       }
       .invite-card__icon {
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .invite-card__title {
         font-family: var(--font-display);

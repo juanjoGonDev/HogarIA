@@ -103,6 +103,7 @@ type FilaProducto = PantryProduct & { listLines: number };
           <div class="gestor__vistas">
             @for (opcion of filtros; track opcion.value) {
               <app-filter-tag
+                [touchTarget]="true"
                 [selected]="filtro() === opcion.value"
                 (onClick)="cambiarFiltro(opcion.value)"
                 [attr.data-test]="'gestor-productos-filtro-' + opcion.value"
@@ -571,8 +572,8 @@ type FilaProducto = PantryProduct & { listLines: number };
         font: inherit;
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
-        color: var(--bg-secondary);
-        background: var(--primary);
+        color: var(--white);
+        background: var(--primary-fill);
         border: 1px solid transparent;
         border-radius: var(--radius-full);
         cursor: pointer;
@@ -695,7 +696,7 @@ type FilaProducto = PantryProduct & { listLines: number };
         padding: var(--space-1) 0;
         font: inherit;
         font-size: var(--text-sm);
-        color: var(--primary);
+        color: var(--primary-dark);
         background: none;
         border: none;
         cursor: pointer;
@@ -734,8 +735,8 @@ type FilaProducto = PantryProduct & { listLines: number };
         cursor: not-allowed;
       }
       .boton--primario {
-        color: var(--bg-secondary);
-        background: var(--primary);
+        color: var(--white);
+        background: var(--primary-fill);
         border-color: transparent;
         font-weight: var(--font-semibold);
         margin-inline-start: auto;
@@ -822,7 +823,7 @@ type FilaProducto = PantryProduct & { listLines: number };
       }
       .boton--primario:hover:not(:disabled) {
         filter: brightness(1.06);
-        background: var(--primary);
+        background: var(--primary-fill);
       }
       .boton--primario:focus-visible {
         outline: 2px solid var(--primary);
@@ -995,7 +996,7 @@ type FilaProducto = PantryProduct & { listLines: number };
       }
       .celda__grupo {
         display: inline-flex;
-        gap: var(--space-1);
+        gap: var(--space-3);
       }
       .celda__accion {
         display: grid;
@@ -1011,7 +1012,7 @@ type FilaProducto = PantryProduct & { listLines: number };
         transition: var(--transition-fast);
       }
       .celda__accion:hover:not(:disabled) {
-        color: var(--primary);
+        color: var(--primary-dark);
         background: color-mix(in srgb, var(--primary) 10%, transparent);
       }
       .celda__accion:focus-visible {

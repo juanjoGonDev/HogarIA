@@ -73,7 +73,7 @@ import { IconComponent } from '../icon/icon.component';
         transition: var(--transition-fast);
       }
       .hg-check--on .hg-check__box {
-        background: var(--primary);
+        background: var(--primary-fill);
         border-color: var(--primary);
       }
       .hg-check:focus-visible {

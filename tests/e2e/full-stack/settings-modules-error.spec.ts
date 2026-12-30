@@ -19,7 +19,7 @@ test('un fallo al guardar módulos revierte, desbloquea y permite reintentar', a
   const isMobile = testInfo.project.name === 'mobile-chrome';
   const initialViewport = isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 };
   await page.setViewportSize(initialViewport);
-  await registerAndGoto(page, '/settings');
+  await registerAndGoto(page, '/settings?tab=modules');
 
   const pantrySwitch = page.locator('[data-module-switch="pantry"]');
   await expect(pantrySwitch).toHaveAttribute('aria-checked', 'true');

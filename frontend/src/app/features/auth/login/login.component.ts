@@ -87,7 +87,7 @@ import { I18nService } from '../../../core/services/i18n.service';
 
       .login-form__link {
         font-size: var(--text-sm);
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: none;
         transition: var(--transition-fast);
 

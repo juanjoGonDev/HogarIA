@@ -187,7 +187,7 @@ import {
         right: var(--space-2);
         width: 16px;
         height: 16px;
-        color: var(--primary);
+        color: var(--primary-dark);
       }
       .profile-picker__effect {
         margin: var(--space-3) 0 0;
@@ -238,7 +238,7 @@ import {
         margin-top: 1px;
         border: 1px solid var(--border-strong, var(--border-default));
         border-radius: var(--radius-sm);
-        color: var(--primary);
+        color: var(--primary-dark);
         display: grid;
         place-items: center;
       }

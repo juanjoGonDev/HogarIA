@@ -597,7 +597,7 @@ interface DashboardAiQueueRow {
 
       .dashboard__section-link {
         font-size: var(--text-sm);
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: none;
         &:hover {
           color: var(--primary-dark);
@@ -789,7 +789,7 @@ interface DashboardAiQueueRow {
       }
 
       .meal-card__next {
-        color: var(--primary);
+        color: var(--primary-dark);
         font-size: var(--text-xs);
         font-weight: var(--font-medium);
       }
@@ -961,7 +961,7 @@ interface DashboardAiQueueRow {
       .empty-state__link {
         font-size: var(--text-sm);
         font-weight: var(--font-medium);
-        color: var(--primary);
+        color: var(--primary-dark);
         text-decoration: none;
         &:hover {
           color: var(--primary-dark);

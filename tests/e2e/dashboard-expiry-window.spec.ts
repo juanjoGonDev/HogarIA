@@ -98,7 +98,7 @@ test('Dashboard aplica el horizonte de caducidad guardado en Settings', async ({
     await expect(section).not.toContainText('QA limite cinco días');
     await expect(section).not.toContainText('QA fecha desconocida');
 
-    await page.goto('/settings');
+    await page.goto('/settings?tab=alerts');
     const horizon = page.getByRole('spinbutton', {
       name: /Avisar antes de caducidad|Expiry warning window/i
     });
@@ -176,7 +176,7 @@ test('Dashboard aplica el horizonte de caducidad guardado en Settings', async ({
       await page.evaluate(() => window.scrollTo(0, 0));
       await capture(page, 'dashboard', testInfo.project.name, viewport.width);
 
-      await page.goto('/settings');
+      await page.goto('/settings?tab=alerts');
       const settingsHorizon = page.getByRole('spinbutton', {
         name: /Avisar antes de caducidad|Expiry warning window/i
       });

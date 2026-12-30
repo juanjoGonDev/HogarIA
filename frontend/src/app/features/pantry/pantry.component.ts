@@ -837,7 +837,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
           color: var(--text-primary);
         }
         &--active {
-          color: var(--primary);
+          color: var(--primary-dark);
           border-bottom-color: var(--primary);
         }
       }
@@ -906,7 +906,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
         color: var(--text-secondary);
       }
       .stat-card--warning .stat-card__value {
-        color: var(--warning);
+        color: var(--color-warning-700);
       }
       .stat-card--danger .stat-card__value {
         color: var(--error);
@@ -1025,7 +1025,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
         transition: var(--transition-fast);
       }
       .stock-btn:hover {
-        color: var(--primary);
+        color: var(--primary-dark);
         border-color: var(--border-strong);
         background: var(--primary-subtle);
       }
@@ -1063,7 +1063,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
         color: var(--text-secondary);
         &:hover {
           background: var(--bg-tertiary);
-          color: var(--primary);
+          color: var(--primary-dark);
         }
         &:focus-visible {
           outline: 2px solid var(--primary);
@@ -1265,7 +1265,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
         border-radius: var(--radius-full);
       }
       .chip__plus {
-        color: var(--primary);
+        color: var(--primary-dark);
         font-weight: var(--font-bold);
       }
 
@@ -1444,6 +1444,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
         }
         .pantry__tabs .tab {
           flex: 1 1 auto;
+          min-height: 44px;
           justify-content: center;
           white-space: nowrap;
           padding-inline: var(--space-2);

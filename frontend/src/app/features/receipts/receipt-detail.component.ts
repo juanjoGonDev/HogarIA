@@ -924,7 +924,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
       }
 
       .ficha__metadatos-estado {
-        color: var(--success, #3e9e5b);
+        color: var(--color-success-700);
       }
 
       .ficha__metadatos-error {
@@ -944,7 +944,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        color: var(--primary, #4f7df9);
+        color: var(--primary-dark);
         text-decoration: none;
       }
 
@@ -1049,7 +1049,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
       .ficha__lectura-lineas {
         font-size: var(--text-sm, 14px);
         font-weight: var(--font-semibold, 600);
-        color: var(--primary, #4f7df9);
+        color: var(--primary-dark);
       }
 
       .ficha__cabecera {
@@ -1363,7 +1363,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
         padding: var(--space-4, 16px);
         border-radius: var(--radius-lg, 12px);
         background: color-mix(in srgb, var(--success, #3e9e5b) 10%, transparent);
-        color: var(--success, #3e9e5b);
+        color: var(--color-success-700);
       }
 
       .ficha__confirmada > div {

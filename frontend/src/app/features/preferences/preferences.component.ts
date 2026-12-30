@@ -75,9 +75,6 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
             {{ 'preferences.tu_perfil_alergias_gustos' | t }}
           </p>
         </div>
-        <a class="preferences__redo" routerLink="/onboarding">{{
-          'preferences.rehacer_la_configuracion_inicial' | t
-        }}</a>
       </header>
 
       <div class="preferences__tabs" role="tablist">
@@ -107,13 +104,20 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
           <h2 class="preferences__panel-title">{{ 'preferences.tu_perfil' | t }}</h2>
           <p class="preferences__panel-hint">
             {{ 'preferences.lo_que_contestaste_al' | t }}
-            <a routerLink="/settings" class="preferences__inline-link">{{ 'nav.settings' | t }}</a
+            <a
+              routerLink="/settings"
+              [queryParams]="{ tab: 'modules' }"
+              class="preferences__inline-link"
+              >{{ 'nav.settings' | t }}</a
             >{{ 'preferences.son_de_la_app' | t }}
           </p>
           <app-home-profile-picker
             [(profile)]="profile"
             [askForModules]="false"
           ></app-home-profile-picker>
+          <a class="preferences__redo" routerLink="/onboarding">{{
+            'preferences.rehacer_la_configuracion_inicial' | t
+          }}</a>
         </ng-container>
 
         <!-- ── Alergias e intolerancias ── -->
@@ -247,7 +251,7 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
         </ng-container>
       </section>
 
-      <footer class="preferences__actions">
+      <footer class="preferences__actions" data-form-bar>
         <app-button variant="primary" [loading]="tasteService.isLoading()" (onClick)="save()">
           {{ 'preferences.guardar_preferencias' | t }}
         </app-button>
@@ -292,7 +296,7 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
       }
       .preferences__redo {
         font-size: var(--text-sm);
-        color: var(--primary);
+        color: var(--primary-dark);
         white-space: nowrap;
         &:hover {
           text-decoration: underline;
@@ -331,7 +335,7 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
           color: var(--text-primary);
         }
         &--active {
-          color: var(--primary);
+          color: var(--primary-dark);
           border-bottom-color: var(--primary);
         }
       }
@@ -439,17 +443,10 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
         font-size: var(--text-sm);
         color: var(--text-secondary);
         a {
-          color: var(--primary);
+          color: var(--primary-dark);
         }
       }
 
-      .preferences__actions {
-        display: flex;
-        align-items: center;
-        gap: var(--space-3);
-        padding-top: var(--space-3);
-        border-top: 1px solid var(--border-default);
-      }
       .preferences__state {
         font-size: var(--text-sm);
         color: var(--text-secondary);
@@ -458,19 +455,20 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
         display: inline-flex;
         align-items: center;
         gap: var(--space-1);
-        color: var(--success);
+        color: var(--color-success-700);
       }
 
-      @media (max-width: 600px) {
+      @media (max-width: 767px) {
+        .preferences__head {
+          position: absolute;
+        }
+        .preferences__subtitle,
+        .tab app-icon {
+          display: none;
+        }
         .preferences__actions {
           flex-wrap: wrap;
-          align-items: flex-start;
         }
-
-        .preferences__actions > app-button {
-          max-width: 100%;
-        }
-
         .preferences__state {
           flex: 1 1 100%;
         }

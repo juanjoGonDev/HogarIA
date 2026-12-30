@@ -103,6 +103,7 @@ type FilaCategoria = PantryCategory & {
           <div class="gestor__vistas">
             @for (opcion of vistas; track opcion.value) {
               <app-filter-tag
+                [touchTarget]="true"
                 [selected]="view() === opcion.value"
                 (onClick)="cambiarVista(opcion.value)"
                 [attr.data-test]="'gestor-categorias-vista-' + opcion.value"
@@ -533,8 +534,8 @@ type FilaCategoria = PantryCategory & {
         font: inherit;
         font-size: var(--text-sm);
         font-weight: var(--font-semibold);
-        color: var(--bg-secondary);
-        background: var(--primary);
+        color: var(--white);
+        background: var(--primary-fill);
         border: 1px solid transparent;
         border-radius: var(--radius-full);
         cursor: pointer;
@@ -642,7 +643,7 @@ type FilaCategoria = PantryCategory & {
         padding: var(--space-1) 0;
         font: inherit;
         font-size: var(--text-sm);
-        color: var(--primary);
+        color: var(--primary-dark);
         background: none;
         border: none;
         cursor: pointer;
@@ -681,8 +682,8 @@ type FilaCategoria = PantryCategory & {
         cursor: not-allowed;
       }
       .boton--primario {
-        color: var(--bg-secondary);
-        background: var(--primary);
+        color: var(--white);
+        background: var(--primary-fill);
         border-color: transparent;
         font-weight: var(--font-semibold);
         margin-inline-start: auto;
@@ -773,7 +774,7 @@ type FilaCategoria = PantryCategory & {
       }
       .boton--primario:hover:not(:disabled) {
         filter: brightness(1.06);
-        background: var(--primary);
+        background: var(--primary-fill);
       }
       .boton--primario:focus-visible {
         outline: 2px solid var(--primary);
@@ -932,7 +933,7 @@ type FilaCategoria = PantryCategory & {
       }
       .celda__grupo {
         display: inline-flex;
-        gap: var(--space-1);
+        gap: var(--space-3);
       }
       .celda__accion {
         display: grid;
@@ -948,7 +949,7 @@ type FilaCategoria = PantryCategory & {
         transition: var(--transition-fast);
       }
       .celda__accion:hover:not(:disabled) {
-        color: var(--primary);
+        color: var(--primary-dark);
         background: color-mix(in srgb, var(--primary) 10%, transparent);
       }
       .celda__accion:focus-visible {

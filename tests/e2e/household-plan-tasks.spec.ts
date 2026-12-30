@@ -1156,7 +1156,7 @@ test('plano por hogar, propuesta revisable y tareas semanales zonificadas en PC 
     .first()
     .evaluate((path) => {
       const probe = document.createElement('span');
-      probe.style.color = 'var(--primary)';
+      probe.style.color = 'var(--primary-dark)';
       document.body.append(probe);
       const primary = getComputedStyle(probe).color;
       probe.remove();
@@ -1890,7 +1890,7 @@ test('plano por hogar, propuesta revisable y tareas semanales zonificadas en PC 
       expect(icon.width, 'desktop toolbar SVGs match the prototype 32px size').toBe(32);
       expect(icon.height, 'desktop toolbar SVGs keep a square 32px box').toBe(32);
     }
-    expect(drawingDockMetrics.selectedIconColor).toBe('rgb(249, 115, 22)');
+    expect(drawingDockMetrics.selectedIconColor).toBe('rgb(194, 65, 12)');
     expect(drawingDockMetrics.selectedLabelColor).not.toBe(drawingDockMetrics.unselectedLabelColor);
     const editorAlignment = await page.evaluate(() => {
       const editor = document.querySelector<HTMLElement>('.plan-editor');

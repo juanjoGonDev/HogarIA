@@ -202,9 +202,9 @@ import type { IconName } from '../icon/icon-paths';
       flex-shrink: 0;
     }
 
-    .toast--success .toast__icon { color: var(--success); }
+    .toast--success .toast__icon { color: var(--color-success-700); }
     .toast--error .toast__icon { color: var(--error); }
-    .toast--warning .toast__icon { color: var(--warning); }
+    .toast--warning .toast__icon { color: var(--color-warning-700); }
     .toast--info .toast__icon { color: var(--info); }
 
     .toast__content {
@@ -229,7 +229,7 @@ import type { IconName } from '../icon/icon-paths';
       flex-shrink: 0;
       border: 1px solid var(--primary);
       background: var(--primary-subtle);
-      color: var(--primary);
+      color: var(--primary-dark);
       border-radius: var(--radius-md);
       font-size: var(--text-sm);
       font-weight: var(--font-semibold);
@@ -258,7 +258,7 @@ import type { IconName } from '../icon/icon-paths';
       bottom: 0;
       height: 3px;
       width: 100%;
-      background: var(--primary);
+      background: var(--primary-fill);
       transform-origin: left center;
       animation-name: toast-countdown;
       animation-timing-function: linear;

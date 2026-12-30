@@ -35,7 +35,7 @@ test.describe('Pantry — catalogo de utensilios en tabla', () => {
     //  con la URL limpia y la tabla paginando el catalogo entero)
     await expect(page).not.toHaveURL(/section=/);
 
-    // Paginacion de la tabla (24 por pagina por defecto): las 54 no caben de golpe, y no hace falta.
+    // Paginacion de la tabla (24 por página por defecto): las 54 no caben de golpe, y no hace falta.
     await expect(filas(page)).toHaveCount(24);
     await expect(tabla(page).locator('[data-test="tabla-rango"]')).toContainText('de 54');
 
@@ -109,7 +109,7 @@ test.describe('Pantry — catalogo de utensilios en tabla', () => {
   });
 
   test('marcar no mueve la vista: la fila no se re-renderiza entera', async ({ page }) => {
-    // A 100 por pagina entran las 54: la pagina scrollea de verdad.
+    // A 100 por página entran las 54: la pagina scrollea de verdad.
     await ponTamano(tabla(page), 100);
 
     const ultima = filas(page).nth(53);

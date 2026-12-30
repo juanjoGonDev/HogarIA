@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
 
 /**
- * Cambia las filas por pagina desde el picker del pie (## 12ad): los botones `tabla-tamano-<n>` estan
+ * Cambia las filas por página desde el picker del pie (## 12ad): los botones `tabla-tamano-<n>` estan
  * jubilados. Ratón primero, que es el gesto de siempre; si el hit-test no cuaja (en movil el pie de la
  * tarjeta roza con el borde de la ultima fila), se cae al teclado del picker, que no pisa geometria.
  */
