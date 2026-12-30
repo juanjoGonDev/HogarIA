@@ -29,7 +29,7 @@ describe('LoginComponent', () => {
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
 
     authService.login.and.returnValue(loginResponse as never);
-    householdService.joinByCode.and.returnValue(of({} as never));
+    householdService.joinByCode.and.returnValue(of({ success: true } as never));
     router.navigate.and.resolveTo(true);
 
     await TestBed.configureTestingModule({
@@ -139,7 +139,7 @@ describe('LoginComponent', () => {
     expect(router.navigate).toHaveBeenCalledOnceWith(['/dashboard']);
   });
 
-  it('falls back to the dashboard when joining the invite fails', () => {
+  it('returns to the invite when joining fails', () => {
     inviteCode = 'SYNTHETIC-CODE';
     householdService.joinByCode.and.returnValue(
       throwError(() => new Error('synthetic invite failure'))
@@ -148,7 +148,7 @@ describe('LoginComponent', () => {
     loginResponse.next({ token: 'synthetic-token' });
 
     expect(householdService.joinByCode).toHaveBeenCalledOnceWith('SYNTHETIC-CODE');
-    expect(router.navigate).toHaveBeenCalledOnceWith(['/dashboard']);
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/invite', 'SYNTHETIC-CODE']);
     expect(toastService.success).toHaveBeenCalledOnceWith(
       'auth.bienvenido',
       'auth.has_iniciado_sesion_correctamente'

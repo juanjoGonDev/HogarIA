@@ -2742,7 +2742,8 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
           this.setRequestError(error);
           this.loading.set(false);
           this.requestSubscription = null;
-        }
+        },
+        complete: () => this.loading.set(false)
       });
   }
 
@@ -3620,7 +3621,8 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
             this.setRequestError(error);
             this.loading.set(false);
             this.requestSubscription = null;
-          }
+          },
+          complete: () => this.loading.set(false)
         });
       return;
     }
@@ -3665,7 +3667,8 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
           this.setRequestError(error);
           this.loading.set(false);
           this.requestSubscription = null;
-        }
+        },
+        complete: () => this.loading.set(false)
       });
   }
 

@@ -129,11 +129,15 @@ export class LoginComponent {
     const code = this.route.snapshot.queryParamMap.get('code');
     if (code) {
       this.householdService.joinByCode(code).subscribe({
-        next: () => {
+        next: (result) => {
+          if (result?.success !== true) {
+            void this.router.navigate(['/invite', code]);
+            return;
+          }
           this.toastService.success(this.i18n.t('auth.unido'), this.i18n.t('auth.te_has_unido_al'));
           this.router.navigate(['/household']);
         },
-        error: () => this.router.navigate(['/dashboard'])
+        error: () => this.router.navigate(['/invite', code])
       });
     } else {
       this.router.navigate(['/dashboard']);

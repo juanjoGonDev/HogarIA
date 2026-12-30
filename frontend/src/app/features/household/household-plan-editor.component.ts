@@ -1218,6 +1218,9 @@ export class HouseholdPlanEditorComponent implements OnChanges, OnDestroy {
           if (!this.isCurrentRequest(generation, requestedHouseholdId)) return;
           this.proposing.set(false);
           this.errorKey.set(this.proposalErrorKey(error));
+        },
+        complete: () => {
+          if (this.isCurrentRequest(generation, requestedHouseholdId)) this.proposing.set(false);
         }
       });
   }

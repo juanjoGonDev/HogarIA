@@ -350,6 +350,26 @@ describe('errorInterceptor', () => {
     expect(toastService.error).not.toHaveBeenCalled();
   });
 
+  it('keeps the server response readable without unwrapping it', () => {
+    const original = new HttpErrorResponse({ status: 409, error: { code: 'SYNTHETIC_CONFLICT' } });
+    const propagated = intercept(original) as unknown as HttpErrorResponse;
+
+    expect(propagated instanceof HttpErrorResponse).toBeTrue();
+    expect(propagated.error.code).toBe('SYNTHETIC_CONFLICT');
+    expect(propagated.status).toBe(409);
+  });
+
+  it('leaves an expired signed-in request to the session refresh', () => {
+    const request = new HttpRequest('GET', '/api/protected', {
+      headers: new HttpHeaders({ Authorization: 'Bearer synthetic' })
+    });
+    TestBed.runInInjectionContext(() =>
+      errorInterceptor(request, () => throwError(() => new HttpErrorResponse({ status: 401 })))
+    ).subscribe({ error: () => undefined });
+
+    expect(toastService.error).not.toHaveBeenCalled();
+  });
+
   it('honors SILENT_TOAST but still rejects with the translated failure', () => {
     const original = new HttpErrorResponse({ status: 503 });
     const propagated = intercept(

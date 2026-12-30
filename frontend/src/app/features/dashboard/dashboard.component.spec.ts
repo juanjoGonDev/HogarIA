@@ -128,6 +128,7 @@ describe('DashboardComponent', () => {
   let recipes: {
     recipes: ReturnType<typeof signal<Array<Record<string, unknown>>>>;
     total: ReturnType<typeof signal<number>>;
+    totalCooked: ReturnType<typeof signal<number>>;
     isLoading: ReturnType<typeof signal<boolean>>;
     loadRecipes: jasmine.Spy;
   };
@@ -187,6 +188,7 @@ describe('DashboardComponent', () => {
     recipes = {
       recipes: signal<Array<Record<string, unknown>>>([]),
       total: signal(9),
+      totalCooked: signal(3),
       isLoading: signal(false),
       loadRecipes: jasmine.createSpy('loadRecipes')
     };
@@ -568,7 +570,7 @@ describe('DashboardComponent', () => {
     calendar.range.set({ start: createComponent().todayIso, end: createComponent().todayIso });
     const component = createComponent();
 
-    expect(component.quickStats().map((stat) => stat.value)).toEqual([4, 9, 1, 0]);
+    expect(component.quickStats().map((stat) => stat.value)).toEqual([4, 9, 1, 3]);
     expect(component.suggestedRecipes()).toHaveSize(6);
     expect(component.suggestedRecipes()[0].time).toBe(0);
     expect(component.calendarReady()).toBeTrue();

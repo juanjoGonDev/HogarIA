@@ -19,7 +19,7 @@ describe('authInterceptor refresh failure regression', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthService, useValue: authService },
-        { provide: I18nService, useValue: { resolved: () => 'en' } }
+        { provide: I18nService, useValue: { resolved: () => 'en', t: (key: string) => key } }
       ]
     });
   });

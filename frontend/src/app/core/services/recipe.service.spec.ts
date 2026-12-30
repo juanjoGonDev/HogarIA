@@ -355,13 +355,13 @@ describe('RecipeService', () => {
     service.loadRecipes();
     http.expectOne('/api/recipes').flush({ data: { recipes: [initial], total: 1 } });
 
-    service.toggleFavorite(initial.id);
+    service.toggleFavorite(initial.id).subscribe();
     http
       .expectOne({ method: 'POST', url: `/api/recipes/${initial.id}/favorite` })
       .flush({ data: { isFavorite: true } });
     expect(service.recipes()[0].isFavorite).toBeTrue();
 
-    service.toggleFavorite(initial.id);
+    service.toggleFavorite(initial.id).subscribe();
     http
       .expectOne({ method: 'POST', url: `/api/recipes/${initial.id}/favorite` })
       .flush({}, { status: 500, statusText: 'Server Error' });
@@ -376,14 +376,14 @@ describe('RecipeService', () => {
       data: { recipes: [first, second], total: 2 }
     });
 
-    service.toggleFavorite(first.id);
+    service.toggleFavorite(first.id).subscribe();
     http
       .expectOne({ method: 'POST', url: `/api/recipes/${first.id}/favorite` })
       .flush({}, { status: 500, statusText: 'Server Error' });
     expect(service.recipes()).toEqual([first, second]);
     expect(service.total()).toBe(2);
 
-    service.toggleFavorite(first.id);
+    service.toggleFavorite(first.id).subscribe();
     http
       .expectOne({ method: 'POST', url: `/api/recipes/${first.id}/favorite` })
       .flush({ data: { isFavorite: false } });
@@ -398,7 +398,7 @@ describe('RecipeService', () => {
     service.loadRecipes();
     http.expectOne('/api/recipes').flush({ data: { recipes: [first, second], total: 2 } });
 
-    service.toggleFavorite(first.id);
+    service.toggleFavorite(first.id).subscribe();
     http
       .expectOne({ method: 'POST', url: `/api/recipes/${first.id}/favorite` })
       .flush({ data: { isFavorite: false } });
@@ -420,7 +420,7 @@ describe('RecipeService', () => {
     expect(service.recipesLoadError()).toBeTrue();
     expect(service.recipes()).toEqual([first, second]);
 
-    service.toggleFavorite(first.id);
+    service.toggleFavorite(first.id).subscribe();
     http
       .expectOne({ method: 'POST', url: `/api/recipes/${first.id}/favorite` })
       .flush({ data: { isFavorite: false } });

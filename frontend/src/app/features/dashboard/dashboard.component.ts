@@ -1107,9 +1107,8 @@ export class DashboardComponent implements OnDestroy, OnInit {
     },
     {
       icon: 'kitchen',
-      // Sin registro de comidas cocinadas por usuario todavia
       labelKey: 'dashboard.cooked',
-      value: 0,
+      value: this.recipeService.totalCooked(),
       color: 'var(--warning)'
     }
   ]);

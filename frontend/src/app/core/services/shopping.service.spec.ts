@@ -1,5 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { EMPTY } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { AuthService } from './auth.service';
@@ -408,6 +410,16 @@ describe('ShoppingService', () => {
   });
 
   describe('photo input and list mutations', () => {
+    it('returns an answer when the missing-provider notice stopped the photo', async () => {
+      spyOn(TestBed.inject(HttpClient), 'post').and.returnValue(EMPTY);
+      await expectAsync(service.analyzePhoto(LIST_ID, 'synthetic-image')).toBeResolvedTo({
+        ok: false,
+        status: 0,
+        message: 'AI_NOT_CONFIGURED',
+        data: {}
+      });
+    });
+
     it('analyzes a photo without writing and returns inline error details', async () => {
       const analysis: PhotoAnalysis = {
         listId: LIST_ID,

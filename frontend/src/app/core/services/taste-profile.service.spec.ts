@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { MealPlan, MealTimes } from '../meal-times';
 import { emptyTasteProfile, TasteResponse } from '../../shared/models/taste-profile';
 import { environment } from '../../../environments/environment';
+import { AuthService } from './auth.service';
+import { signal } from '@angular/core';
 import { TasteProfileService } from './taste-profile.service';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
 
@@ -23,11 +25,13 @@ function completeResponse(overrides: Partial<TasteResponse> = {}): TasteResponse
 describe('TasteProfileService', () => {
   let service: TasteProfileService;
   let httpMock: HttpTestingController;
+  const userId = signal('user-a');
 
   beforeEach(() => {
+    userId.set('user-a');
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
-      providers: [TasteProfileService]
+      providers: [TasteProfileService, { provide: AuthService, useValue: { userId } }]
     });
 
     service = TestBed.inject(TasteProfileService);
@@ -50,6 +54,40 @@ describe('TasteProfileService', () => {
     expect(service.isLoading()).toBeFalse();
     expect(service.isLoaded()).toBeFalse();
     expect(service.hasProfile()).toBeFalse();
+  });
+
+  it('never shows one account the profile of the previous one', () => {
+    service.ensureLoaded();
+    httpMock.expectOne(TASTE_URL).flush(
+      response(
+        completeResponse({
+          taste: { ...emptyTasteProfile(), allergies: ['cacahuete'] },
+          profile: { cookingLevel: 'expert', modules: ['pantry'] }
+        })
+      )
+    );
+
+    userId.set('user-b');
+    service.ensureLoaded();
+    expect(service.taste()).toEqual(emptyTasteProfile());
+    expect(service.profile().modules).toEqual([]);
+    expect(service.isLoaded()).toBeFalse();
+    httpMock.expectOne(TASTE_URL).flush(response(completeResponse()));
+    expect(service.isLoaded()).toBeTrue();
+  });
+
+  it('ignores a profile that arrives after switching accounts', () => {
+    service.ensureLoaded();
+    const late = httpMock.expectOne(TASTE_URL);
+    userId.set('user-b');
+    service.ensureLoaded();
+    const current = httpMock.expectOne(TASTE_URL);
+    late.flush(
+      response(completeResponse({ taste: { ...emptyTasteProfile(), allergies: ['cacahuete'] } }))
+    );
+    expect(service.taste().allergies).toEqual([]);
+    current.flush(response(completeResponse()));
+    expect(service.isLoaded()).toBeTrue();
   });
 
   it('loads once when multiple consumers call ensureLoaded and skips after success', () => {

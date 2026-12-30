@@ -597,7 +597,9 @@ describe('RecipesComponent', () => {
     expect(component.selectedRecipeDetailLevel()).toBe('expert');
     expect(component.recipeServings()).toBe(5);
     expect(component.getRecipeSteps(owned, 'basic')).toEqual(owned.steps ?? []);
+    recipes.toggleFavorite.and.returnValue(of(true));
     component.toggleFavorite(owned);
+    expect(component.selectedRecipe()?.isFavorite).toBeTrue();
     component.cookRecipe(owned);
     expect(recipes.toggleFavorite).toHaveBeenCalledWith(owned.id);
     expect(recipes.recordCooking).toHaveBeenCalledWith(owned.id);

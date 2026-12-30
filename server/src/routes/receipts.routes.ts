@@ -1037,6 +1037,16 @@ receiptsRoutes.post('/:id/retry', async (c) => {
   if (recibo.status === 'queued' || recibo.status === 'analyzing') {
     return c.json({ success: true, data: { requeued: false, reason: 'already-running' } });
   }
+  if (recibo.status === 'confirmed') {
+    return c.json(
+      {
+        success: false,
+        error: 'RECEIPT_ALREADY_CONFIRMED',
+        message: 'Este ticket ya está confirmado'
+      },
+      409
+    );
+  }
   const trabajo = db
     .prepare('SELECT id FROM ai_jobs WHERE receipt_id = ? ORDER BY created_at DESC LIMIT 1')
     .get(String(recibo.id)) as { id: string } | undefined;

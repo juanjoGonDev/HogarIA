@@ -1,7 +1,7 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap, map, catchError, of } from 'rxjs';
+import { Observable, tap, map, catchError, of, throwError } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { LEGACY_AUTH_KEYS, STORAGE_KEYS } from './storage.service';
@@ -47,7 +47,10 @@ export class AuthService {
     const token = this.getToken();
     const user = this.getStoredUser();
 
-    if (token && user && !this.isTokenExpired(token)) {
+    const refreshToken = this.getRefreshToken();
+    const renewable = refreshToken !== null && !this.isTokenExpired(refreshToken);
+
+    if (token && user && (renewable || !this.isTokenExpired(token))) {
       this.currentUserSignal.set(user);
       this.isAuthenticatedSignal.set(true);
     } else {
@@ -133,7 +136,8 @@ export class AuthService {
     return this.http.post<any>(`${this.apiUrl}/refresh`, { refreshToken }).pipe(
       map((response) => this.unwrap(response)),
       tap((response) => this.handleAuthResponse(response)),
-      catchError(() => {
+      catchError((error: { status?: number }) => {
+        if (error?.status !== 401) return throwError(() => error);
         this.logout();
         return of();
       })

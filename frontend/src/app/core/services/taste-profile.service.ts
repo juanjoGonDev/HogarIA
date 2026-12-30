@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable, finalize, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -11,6 +11,7 @@ import {
   TasteProfile,
   TasteResponse
 } from '../../shared/models/taste-profile';
+import { AuthService } from './auth.service';
 import { MealPlan, MealTimes, resolveMealPlan, resolveMealTimes } from '../meal-times';
 import { MealType } from '../../shared/models/calendar.model';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
@@ -27,6 +28,8 @@ import { DEFAULT_HOME_PROFILE, HomeProfile, toHomeProfile } from '../../shared/m
 })
 export class TasteProfileService {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+  private owner: string | null = null;
   private readonly apiUrl = `${environment.apiUrl}/auth/taste`;
 
   readonly taste = signal<TasteProfile>(emptyTasteProfile());
@@ -56,18 +59,40 @@ export class TasteProfileService {
 
   /** Carga una sola vez: lo usan las vistas que solo leen el perfil. */
   ensureLoaded(): void {
+    this.syncOwner();
     if (this.isLoaded() || this.isLoading()) return;
     this.load().subscribe({ error: () => undefined });
   }
 
   load(): Observable<TasteResponse> {
+    this.syncOwner();
+    const owner = this.owner;
     this.isLoading.set(true);
 
     return this.http.get<any>(this.apiUrl).pipe(
       map((response) => response.data as TasteResponse),
-      tap((data) => this.apply(data)),
-      finalize(() => this.isLoading.set(false))
+      tap((data) => {
+        if (owner === this.owner) this.apply(data);
+      }),
+      finalize(() => {
+        if (owner === this.owner) this.isLoading.set(false);
+      })
     );
+  }
+
+  /** Cerrar sesión no recarga la página: el perfil de una cuenta no puede servir a la siguiente. */
+  private syncOwner(): void {
+    const owner = untracked(this.auth.userId);
+    const previous = this.owner;
+    this.owner = owner;
+    if (previous === null || previous === owner) return;
+    this.taste.set(emptyTasteProfile());
+    this.mealTimes.set(resolveMealTimes(null));
+    this.mealPlan.set(resolveMealPlan(null));
+    this.profile.set(DEFAULT_HOME_PROFILE);
+    this.onboarding.set({ status: 'pending', completedAt: null });
+    this.isLoading.set(false);
+    this.isLoaded.set(false);
   }
 
   /**

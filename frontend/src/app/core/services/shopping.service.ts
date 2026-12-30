@@ -1,6 +1,6 @@
 import { Injectable, DestroyRef, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable, fromEvent, of, firstValueFrom } from 'rxjs';
+import { Observable, defaultIfEmpty, fromEvent, of, firstValueFrom } from 'rxjs';
 import { catchError, finalize, map, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { openResilientStream } from '../../core/sse';
@@ -369,7 +369,8 @@ export class ShoppingService {
             return of(
               failure(response?.status ?? 0, body.message ?? 'AI_UNAVAILABLE', body.data ?? {})
             );
-          })
+          }),
+          defaultIfEmpty(failure(0, 'AI_NOT_CONFIGURED', {}))
         )
     );
   }

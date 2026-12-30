@@ -1024,6 +1024,7 @@ describe('catálogo editorial y datos personales', () => {
     expect((await call('POST', `/${id}/cook`)).status).toBe(200);
     expect((await call('POST', `/${id}/cook`)).status).toBe(200);
     expect((await call('GET', `/${id}`)).payload.data.timesCooked).toBe(2);
+    expect((await call('GET', '?search=no-such-recipe')).payload.data.totalCooked).toBe(2);
     expect(
       (
         db.prepare('SELECT times_cooked FROM recipes WHERE id = ?').get(id) as {

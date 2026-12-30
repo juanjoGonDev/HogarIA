@@ -265,6 +265,27 @@ describe('la cuenta de la persona', () => {
     expect(reloaded.data.preferences).toMatchObject(preferences);
   });
 
+  it('changing a display preference keeps allergies, modules and meal times', async () => {
+    const { token } = await register('PreferenciasMezcladas');
+    const patch = (path: string, body: unknown) =>
+      app.request(path, withAuth(token, { method: 'PATCH', body: JSON.stringify(body) }));
+    await patch('/api/auth/taste', {
+      taste: { allergies: ['cacahuete'] },
+      modules: ['pantry'],
+      mealTimes: { dinner: '21:45' },
+      onboardingStatus: 'done'
+    });
+
+    const saved = await patch('/api/auth/profile', { preferences: { recipeViewMode: 'list' } });
+    expect((await json(saved)).data.preferences.recipeViewMode).toBe('list');
+
+    const { data } = await json(await app.request('/api/auth/taste', withAuth(token)));
+    expect(data.taste.allergies).toEqual(['cacahuete']);
+    expect(data.profile.modules).toEqual(['pantry']);
+    expect(data.mealTimes.dinner).toBe('21:45');
+    expect(data.onboarding.status).toBe('done');
+  });
+
   it('cambiar la contrasena exige la anterior, y con la nueva se entra', async () => {
     const { token, email } = await register('Luis');
     const assertDefaultPasswordStillWorks = async () => {

@@ -340,6 +340,32 @@ describe('AuthService', () => {
       expect(localStorage.getItem(STORAGE_KEYS.currentUser)).toBeNull();
     });
 
+    it('keeps the session when only the short-lived token has expired', () => {
+      localStorage.setItem(STORAGE_KEYS.authToken, createToken(-3600));
+      localStorage.setItem(STORAGE_KEYS.refreshToken, createToken(3600));
+      localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify(TEST_USER));
+
+      const restored = new AuthService(TestBed.inject(HttpClient), router);
+
+      expect(restored.isAuthenticated()).toBeTrue();
+      expect(restored.currentUser()?.id).toBe(TEST_USER.id);
+    });
+
+    it('closes the session only when the server rejects the renewal', () => {
+      const signedIn = createSignedInService();
+      let failure: { status?: number } | undefined;
+      signedIn.refreshToken().subscribe({ error: (error) => (failure = error) });
+      httpMock.expectOne('/api/auth/refresh').flush({}, { status: 503, statusText: 'Unavailable' });
+      expect(failure?.status).toBe(503);
+      expect(signedIn.isAuthenticated()).toBeTrue();
+
+      signedIn.refreshToken().subscribe();
+      httpMock
+        .expectOne('/api/auth/refresh')
+        .flush({}, { status: 401, statusText: 'Unauthorized' });
+      expect(signedIn.isAuthenticated()).toBeFalse();
+    });
+
     it('clears a token it cannot decode', () => {
       localStorage.setItem(STORAGE_KEYS.authToken, 'not-a-jwt');
       localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify(TEST_USER));
