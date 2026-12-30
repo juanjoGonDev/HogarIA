@@ -1,6 +1,7 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { catchError, firstValueFrom, map, of, type Observable } from 'rxjs';
+import { SILENT_TOAST } from '../interceptors/error.interceptor';
 import type {
   ActionDecision,
   PendingAction,
@@ -22,15 +23,23 @@ export class PendingActionsService {
 
   readonly pending = signal(0);
 
-  async list(state: 'pending' | 'resolved', offset = 0, limit = ACTIONS_PAGE) {
+  async list(
+    state: 'pending' | 'resolved',
+    offset = 0,
+    limit = ACTIONS_PAGE,
+    context = new HttpContext()
+  ) {
     const params = new HttpParams().set('state', state).set('offset', offset).set('limit', limit);
-    const page = await this.first(this.http.get<{ data: ActionPage }>(this.apiUrl, { params }));
+    const page = await this.first(
+      this.http.get<{ data: ActionPage }>(this.apiUrl, { params, context })
+    );
     if (page) this.pending.set(page.pending);
     return page;
   }
 
   async refreshCount(): Promise<void> {
-    await this.list('pending', 0, 1);
+    // Runs on its own after signing in: someone without access must not be told off for it.
+    await this.list('pending', 0, 1, new HttpContext().set(SILENT_TOAST, true));
   }
 
   edit(id: string, payload: ProductLink): Promise<PendingAction | null> {

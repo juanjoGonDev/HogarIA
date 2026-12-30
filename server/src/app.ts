@@ -10,7 +10,7 @@ import { config } from './config/app.config.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { timestampMiddleware } from './middleware/timestamp.middleware.js';
 import { authRoutes } from './routes/auth.routes.js';
-import { readUpload } from './utils/uploads.js';
+import { isSignedUpload, readUpload } from './utils/uploads.js';
 import { pantryRoutes } from './routes/pantry.routes.js';
 import {
   createPantryProductImageRoutes,
@@ -85,7 +85,9 @@ const EXEMPT_PATHS = [
   /^\/api\/uploads(\/|$)/
 ];
 
-export function isRateLimitExempt(pathname: string): boolean {
+export function isRateLimitExempt(pathname: string, method = 'GET'): boolean {
+  // Anyone can report a browser error without a session, so that one does spend quota.
+  if (method === 'POST' && pathname === '/api/logs') return false;
   return EXEMPT_PATHS.some((pattern) => pattern.test(pathname));
 }
 
@@ -120,8 +122,12 @@ export function rateLimitKey(
   // Se deriva un identificador corto del token (FNV-1a): el cubo tiene que ser estable
   // para la misma sesion y no puede llevar material del token, que acaba en logs.
   if (bearer) return `session:${fnv1a(bearer).toString(36)}`;
-  const ip = (forwarded?.split(',')[0] ?? realIp)?.trim();
-  return ip ? `ip:${ip}` : 'ip:unknown';
+  return `ip:${clientIp(forwarded, realIp)}`;
+}
+
+/** The proxy overwrites X-Real-IP and appends to X-Forwarded-For; whatever precedes is the client's word. */
+function clientIp(forwarded: string | undefined, realIp: string | undefined): string {
+  return realIp?.trim() || forwarded?.split(',').at(-1)?.trim() || 'unknown';
 }
 
 /**
@@ -357,18 +363,31 @@ export function createApp(options: AppOptions = {}): Hono {
         windowMs: 15 * 60 * 1000,
         limit: 20,
         standardHeaders: 'draft-6',
-        keyGenerator: (c) =>
-          c.req.header('x-forwarded-for') || c.req.header('x-real-ip') || 'unknown'
+        keyGenerator: (c) => clientIp(c.req.header('x-forwarded-for'), c.req.header('x-real-ip'))
       })
     );
+    for (const [path, attempts] of [
+      ['/api/auth/register', 60],
+      ['/api/auth/change-password', 20],
+      ['/api/auth/reset-password', 20]
+    ] as const) {
+      app.use(
+        path,
+        rateLimiter({
+          windowMs: 15 * 60 * 1000,
+          limit: attempts,
+          standardHeaders: 'draft-6',
+          keyGenerator: (c) => clientIp(c.req.header('x-forwarded-for'), c.req.header('x-real-ip'))
+        })
+      );
+    }
     app.use(
       '/api/auth/refresh',
       rateLimiter({
         windowMs: 60 * 1000,
         limit: 30,
         standardHeaders: 'draft-6',
-        keyGenerator: (c) =>
-          c.req.header('x-forwarded-for') || c.req.header('x-real-ip') || 'unknown'
+        keyGenerator: (c) => clientIp(c.req.header('x-forwarded-for'), c.req.header('x-real-ip'))
       })
     );
 
@@ -398,7 +417,7 @@ export function createApp(options: AppOptions = {}): Hono {
     });
 
     app.use('/api/*', async (c, next) => {
-      if (isRateLimitExempt(new URL(c.req.url).pathname)) {
+      if (isRateLimitExempt(new URL(c.req.url).pathname, c.req.method)) {
         await next();
         return;
       }
@@ -437,7 +456,10 @@ export function createApp(options: AppOptions = {}): Hono {
   // directorio del que se lee es `uploads/avatars`, resuelto y validado en `utils/uploads.ts`.
   app.get('/api/uploads/:kind/:file', (c) => {
     const url = `/api/uploads/${c.req.param('kind')}/${c.req.param('file')}`;
-    const found = readUpload(url);
+    const allowed =
+      c.req.param('kind') !== 'receipts' ||
+      isSignedUpload(url, c.req.query('expires'), c.req.query('signature'));
+    const found = allowed ? readUpload(url) : null;
     if (!found) {
       // Un 404 no se guarda: si el disco estaba de paso (un volumen remontado, un despliegue),
       // la proxima carga tiene que poder reintentar en vez de quedarse clavada en el vacio —y es

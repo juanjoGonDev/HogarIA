@@ -76,7 +76,7 @@ type Db = import('better-sqlite3').Database;
 export function ensureDefaultCategories(db: Db, userId: string, householdId: string | null): void {
   const { count } = db
     .prepare(
-      'SELECT COUNT(*) AS count FROM shopping_categories WHERE user_id = ? OR household_id = ?'
+      'SELECT COUNT(*) AS count FROM shopping_categories WHERE (household_id IS NULL AND user_id = ?) OR household_id = ?'
     )
     .get(userId, householdId) as { count: number };
   if (count > 0) return;
@@ -85,7 +85,7 @@ export function ensureDefaultCategories(db: Db, userId: string, householdId: str
       `INSERT INTO shopping_categories (id, user_id, household_id, key, name, color, position)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).run(
-      `cat-${userId}-${index}`,
+      `cat-${householdId ?? userId}-${userId}-${index}`,
       userId,
       householdId,
       categoryKey(seed.name),
@@ -128,7 +128,9 @@ export function upsertCategory(
     idFactory: () => string;
   }
 ): UpsertResult {
-  const scopeClause = input.householdId ? '(user_id = ? OR household_id = ?)' : 'user_id = ?';
+  const scopeClause = input.householdId
+    ? '((household_id IS NULL AND user_id = ?) OR household_id = ?)'
+    : '(household_id IS NULL AND user_id = ?)';
   const scopeParams: unknown[] = input.householdId
     ? [input.userId, input.householdId]
     : [input.userId];

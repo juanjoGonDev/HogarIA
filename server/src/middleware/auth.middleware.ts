@@ -2,6 +2,7 @@ import { Context, Next } from 'hono';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/app.config.js';
 import { getDatabase } from '../config/database.js';
+import { isCurrentSession } from '../utils/session-token.js';
 import type { AppEnv } from '../types/hono-env.js';
 import { readActiveHouseholdId } from '../utils/household-context.js';
 import { claimRequestLogs } from '../utils/log-store.js';
@@ -59,7 +60,7 @@ async function authenticate(
   try {
     const payload = jwt.verify(token, config.auth.jwtSecret) as any;
 
-    if (payload.type === 'refresh') {
+    if (payload.type || !isCurrentSession(getDatabase(), payload)) {
       throw new Error('Invalid token type');
     }
 
@@ -181,7 +182,7 @@ export async function optionalAuthMiddleware(c: Context, next: Next) {
     try {
       const payload = jwt.verify(token, config.auth.jwtSecret) as any;
 
-      if (payload.type !== 'refresh') {
+      if (!payload.type && isCurrentSession(getDatabase(), payload)) {
         c.set('userId', payload.sub);
         c.set('userEmail', payload.email);
         claimRequestLogs(readActiveHouseholdId(getDatabase(), payload.sub));

@@ -409,7 +409,9 @@ describe('AuthService', () => {
         newPassword: 'new-password'
       });
       expect(request.request.context.get(SILENT_TOAST)).toBeTrue();
-      request.flush({});
+      request.flush({ data: { token: 'renewed', refreshToken: 'renewed-refresh' } });
+      expect(service.getToken()).toBe('renewed');
+      expect(service.getRefreshToken()).toBe('renewed-refresh');
     });
 
     it('resets a password with the reset token', () => {

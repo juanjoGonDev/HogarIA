@@ -387,7 +387,7 @@ export function preciosDeLaCasa(db: SqlDb, userId: string): Map<string, Observac
     .prepare(
       `SELECT product_key, store_name, price_minor, quantity, observed_at
        FROM price_observations
-       WHERE user_id = ? OR (household_id IS NOT NULL AND household_id = ?)
+       WHERE (household_id IS NULL AND user_id = ?) OR household_id = ?
        ORDER BY observed_at ASC`
     )
     .all(userId, casa?.hid ?? null) as (ObservacionDePrecio & { product_key: string })[];
@@ -417,7 +417,7 @@ export function necesidadesDelPlan(db: SqlDb, userId: string, hoy: string): Nece
        JOIN weekly_calendars wc ON wc.id = m.calendar_id
        JOIN recipes r ON r.id = m.recipe_id
        LEFT JOIN meal_consumptions mc ON mc.meal_id = m.id
-       WHERE (wc.user_id = ? OR (wc.household_id IS NOT NULL AND wc.household_id = ?))
+       WHERE ((wc.household_id IS NULL AND wc.user_id = ?) OR wc.household_id = ?)
          AND m.recipe_id IS NOT NULL
          AND mc.meal_id IS NULL
          AND m.date >= ? AND m.date <= date(?, '+${HORIZONTE_DIAS - 1} days')`

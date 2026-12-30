@@ -557,7 +557,7 @@ describe('POST / (subir)', () => {
       const ficha = await esperarEstado(subida.payload.data.id, 'failed');
       expect(ficha.error).toBe('NO_CONFIG');
 
-      const ruta = resolveUploadUrl(fileUrl!, uploadsRoot(':memory:'));
+      const ruta = resolveUploadUrl(fileUrl!.split('?')[0], uploadsRoot(':memory:'));
       expect(ruta).not.toBeNull();
       expect(statSync(ruta!).size).toBe(MAX_TICKET_BYTES);
     } finally {

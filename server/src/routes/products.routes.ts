@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types/hono-env.js';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/household-permission.middleware.js';
 import { productLinkSchema, productNameSchema } from '../schemas/product-catalog.schema.js';
 import {
   linkProductName,
@@ -12,6 +13,7 @@ import {
 
 export const productsRoutes = new Hono<AppEnv>();
 productsRoutes.use('*', authMiddleware);
+productsRoutes.use('*', requirePermission('pantry.view', 'pantry.edit'));
 
 productsRoutes.get('/', (c) =>
   c.json({ success: true, data: listProductNames(getDatabase(), c.get('userId')) })

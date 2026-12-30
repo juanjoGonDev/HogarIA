@@ -3,6 +3,8 @@ import { nanoid } from 'nanoid';
 import { getDatabase } from '../config/database.js';
 import { config } from '../config/app.config.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/household-permission.middleware.js';
+import { getUserScope } from '../utils/pantry-scope.js';
 import { zoneStampValue } from '../middleware/timestamp.middleware.js';
 import {
   ASSISTANT_HOUSEHOLD_HEADER,
@@ -1740,7 +1742,7 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
 
   const compare = priceComparer(db, c.get('userId'));
   const observationSql = `SELECT price_minor, quantity, unit, store_name, observed_at FROM price_observations
-     WHERE product_key = ? AND (user_id = ? OR (household_id IS NOT NULL AND household_id = ?))`;
+     WHERE product_key = ? AND ((household_id IS NULL AND user_id = ?) OR household_id = ?)`;
   // Primero el precio DE LA TIENDA de la lista, y solo si alli no hay dato, el ultimo de
   // cualquier otra. «El ultimo precio» a secas era un bug con muy buena pinta: ponía la
   // leche de Mercadona al precio de Lidl, y con dos tiendas en la casa el numero de la
@@ -1926,6 +1928,7 @@ shoppingRoutes.get('/lists/:id/estimate', async (c) => {
  *   alli usaban («Barra de pan cristal» no es «Pan», y los dos son el mismo producto).
  *   Sin tienda, el numero no tiene a donde volver.
  */
+shoppingRoutes.use('/lists/:id/complete', requirePermission('pantry.edit'));
 shoppingRoutes.post('/lists/:id/complete', async (c) => {
   const db = getDatabase();
   const scope = getScope(c.get('userId'));
@@ -2531,9 +2534,10 @@ shoppingRoutes.delete('/prices/:id', async (c) => {
   // propiedad: un borrado es destructivo y no hay «Deshacer» para una
   // observacion. Dejar que cualquier miembro borre la fila de otra persona es
   // una forma facil de perder el historial de precios por un desliz.
+  const scope = getScope(userId);
   const result = db
-    .prepare('DELETE FROM price_observations WHERE id = ? AND user_id = ?')
-    .run(c.req.param('id'), userId);
+    .prepare(`DELETE FROM price_observations WHERE id = ? AND user_id = ? AND ${scope.clause}`)
+    .run(c.req.param('id'), userId, ...scope.params);
   if (result.changes === 0) return notFound(c, 'Price');
   return c.json({ success: true, data: { id: c.req.param('id') } });
 });
@@ -2576,7 +2580,12 @@ function sleep(ms: number): Promise<void> {
  * payload es una pista de refresco, no la verdad — si se perdiera un evento, la
  * pantalla se corrige con el siguiente toque en vez de quedarse con un dato inventado.
  */
-async function pumpStream(stream: any, channels: string[], listId: string | null): Promise<void> {
+async function pumpStream(
+  stream: any,
+  channels: string[],
+  listId: string | null,
+  stillAllowed: () => boolean
+): Promise<void> {
   const queue: LiveEvent[] = [];
   let wake: (() => void) | null = null;
   let closed = false;
@@ -2600,6 +2609,8 @@ async function pumpStream(stream: any, channels: string[], listId: string | null
     });
     while (!closed) {
       const event = queue.shift();
+      // Someone who left the household must stop receiving it, not just fail to reconnect.
+      if (event && !stillAllowed()) break;
       if (event) {
         await stream.writeSSE({ event: 'change', data: JSON.stringify(event) });
         continue;
@@ -2613,7 +2624,7 @@ async function pumpStream(stream: any, channels: string[], listId: string | null
         }),
         sleep(HEARTBEAT_MS)
       ]);
-      if (closed) break;
+      if (closed || !stillAllowed()) break;
       // Corazon: un proxy del enjambre corta una conexion silenciosa, y el usuario
       // no tiene forma de saber que su lista dejo de estar en vivo.
       await stream.writeSSE({ event: 'ping', data: '{}' });
@@ -2628,12 +2639,17 @@ async function pumpStream(stream: any, channels: string[], listId: string | null
 /** El detalle de una lista en vivo. */
 shoppingRoutes.get('/stream/lists/:listId', async (c) => {
   const db = getDatabase();
-  const scope = getScope(c.get('userId'));
-  const list = readList(db, scope, c.req.param('listId'));
+  const userId = c.get('userId');
+  const list = readList(db, getScope(userId), c.req.param('listId'));
   if (!list) return notFound(c, 'List');
 
   return streamSSE(c, async (stream) => {
-    await pumpStream(stream, [channelForList(list.id)], list.id);
+    await pumpStream(
+      stream,
+      [channelForList(list.id)],
+      list.id,
+      () => list.household_id === null || readActiveHouseholdId(db, userId) === list.household_id
+    );
   });
 });
 
@@ -2642,7 +2658,12 @@ shoppingRoutes.get('/stream/tray', async (c) => {
   const userId = c.get('userId');
   const scope = getScope(userId);
   return streamSSE(c, async (stream) => {
-    await pumpStream(stream, channelsForTray({ userId, householdId: scope.householdId }), null);
+    await pumpStream(
+      stream,
+      channelsForTray({ userId, householdId: scope.householdId }),
+      null,
+      () => readActiveHouseholdId(getDatabase(), userId) === scope.householdId
+    );
   });
 });
 
@@ -2662,15 +2683,14 @@ shoppingRoutes.get('/stream/tray', async (c) => {
 function cuerpoDeSugerencia(db: ReturnType<typeof getDatabase>, userId: string) {
   const caducidades = caducidadesDe(db, userId);
   // La despensa a cero tambien cuenta: aqui es justo lo que falta.
-  const casa = db.prepare('SELECT household_id AS hid FROM users WHERE id = ?').get(userId) as
-    { hid: string | null } | undefined;
+  const pantry = getUserScope(userId);
   const sinStock = db
     .prepare(
       `SELECT name, category, unit FROM ingredients
-       WHERE (user_id = ? OR (household_id IS NOT NULL AND household_id = ?)) AND quantity <= 0
+       WHERE ${pantry.userClause} AND quantity <= 0
        ORDER BY name ASC`
     )
-    .all(userId, casa?.hid ?? null) as { name: string; category: string; unit: string | null }[];
+    .all(...pantry.userParams) as { name: string; category: string; unit: string | null }[];
   const compare = priceComparer(db, userId);
   return sugerenciasDeCompra({
     caducidades,
@@ -2704,7 +2724,7 @@ function listaSugeridaActiva(db: ReturnType<typeof getDatabase>, scope: Scope) {
     .get(...scope.params) as any;
 }
 
-shoppingRoutes.get('/suggested', async (c) => {
+shoppingRoutes.get('/suggested', requirePermission('pantry.view'), async (c) => {
   const db = getDatabase();
   const userId = c.get('userId');
   const scope = getScope(userId);
@@ -2730,7 +2750,7 @@ shoppingRoutes.get('/suggested', async (c) => {
   });
 });
 
-shoppingRoutes.post('/suggested', async (c) => {
+shoppingRoutes.post('/suggested', requirePermission('pantry.view'), async (c) => {
   const db = getDatabase();
   const userId = c.get('userId');
   const scope = getScope(userId);

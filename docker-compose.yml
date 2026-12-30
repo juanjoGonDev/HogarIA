@@ -14,7 +14,7 @@ services:
     environment:
       - NODE_ENV=production
       - DATABASE_PATH=/app/data/hogaria.sqlite
-      - JWT_SECRET=${JWT_SECRET:-change-this-to-a-secure-secret-key}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET to a long random value}
       - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost}
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:3000/health']

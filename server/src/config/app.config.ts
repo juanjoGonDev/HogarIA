@@ -54,6 +54,20 @@ const configSchema = z.object({
 
 type Config = z.infer<typeof configSchema>;
 
+const PUBLISHED_KEYS = [
+  'dev-secret-key-change-in-production',
+  'change-this-to-a-secure-secret-key'
+];
+
+/** With a key that is readable in this repository, anyone could sign in as anyone. */
+export function signingKey(env: NodeJS.ProcessEnv = process.env): string {
+  const key = env.JWT_SECRET || PUBLISHED_KEYS[0];
+  if (env.NODE_ENV === 'production' && PUBLISHED_KEYS.includes(key)) {
+    throw new Error('JWT_SECRET must be set to a private random value in production');
+  }
+  return key;
+}
+
 function loadConfig(): Config {
   const databasePath = process.env.DATABASE_PATH || './data/hogaria.sqlite';
   assertDemoDatabaseSelection({ mode: process.env.HOGARIA_DEMO_MODE, databasePath });
@@ -70,7 +84,7 @@ function loadConfig(): Config {
       cacheSize: parseInt(process.env.DB_CACHE_SIZE || '-2000', 10)
     },
     auth: {
-      jwtSecret: process.env.JWT_SECRET || 'dev-secret-key-change-in-production',
+      jwtSecret: signingKey(),
       jwtExpiresIn: process.env.JWT_EXPIRES_IN || '24h',
       refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d',
       bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS || '10', 10)

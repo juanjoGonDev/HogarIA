@@ -3,7 +3,7 @@ import type { CookingLevel } from './home-profile';
 export interface Household {
   id: string;
   name: string;
-  inviteCode: string;
+  inviteCode?: string;
   members: HouseholdMember[];
   sharedPantry: boolean;
   shareRecipes: boolean;

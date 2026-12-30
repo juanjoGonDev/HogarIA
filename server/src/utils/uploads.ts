@@ -1,7 +1,8 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
+import { config } from '../config/app.config.js';
 
 /**
  * Lo que la persona sube (la foto de su cuenta), en disco y no en la base de datos.
@@ -22,7 +23,10 @@ import { dirname, join, resolve, sep } from 'node:path';
  * queda con un toast verde y una inicial que no cambia, y nadie sabe donde mirar.
  */
 export class UploadWriteError extends Error {
-  constructor(readonly file: string, reason: string) {
+  constructor(
+    readonly file: string,
+    reason: string
+  ) {
     super(`El servidor no pudo guardar la imagen en ${file} (${reason})`);
     this.name = 'UploadWriteError';
   }
@@ -95,7 +99,12 @@ const safe = (value: string): string =>
     .slice(0, 48) || 'anon';
 
 /** Escribe la imagen y devuelve su URL publica. El nombre no lo decide quien sube. */
-export function storeImage(kind: UploadKind, ownerId: string, image: ParsedImage, root = uploadsRoot()): string {
+export function storeImage(
+  kind: UploadKind,
+  ownerId: string,
+  image: ParsedImage,
+  root = uploadsRoot()
+): string {
   const dir = join(root, kind);
   mkdirSync(dir, { recursive: true });
   const ext = EXT_BY_MIME[image.mime] ?? '.jpg';
@@ -114,13 +123,24 @@ export function storeImage(kind: UploadKind, ownerId: string, image: ParsedImage
  * carpeta y sin pasar por el parseo de data URL —llega como multipart, con los bytes ya leidos
  * y el tipo decidido por la FIRMA del fichero (magic bytes), no por lo que diga el formulario.
  */
-export function storeTicket(ownerId: string, buffer: Buffer, kind: 'png' | 'jpeg' | 'webp' | 'pdf', root = uploadsRoot()): string {
+export function storeTicket(
+  ownerId: string,
+  buffer: Buffer,
+  kind: 'png' | 'jpeg' | 'webp' | 'pdf',
+  root = uploadsRoot()
+): string {
   const ext = kind === 'jpeg' ? '.jpg' : `.${kind}`;
   return storeRawFile('receipts', ownerId, buffer, ext, root);
 }
 
 /** Lo de abajo de `storeImage` sin el diccionario de mimes: quien llama ya sabe la extension. */
-function storeRawFile(kind: UploadKind, ownerId: string, buffer: Buffer, ext: string, root: string): string {
+function storeRawFile(
+  kind: UploadKind,
+  ownerId: string,
+  buffer: Buffer,
+  ext: string,
+  root: string
+): string {
   const dir = join(root, kind);
   mkdirSync(dir, { recursive: true });
   const file = `${safe(ownerId)}-${randomBytes(5).toString('hex')}${ext}`;
@@ -136,9 +156,22 @@ function storeRawFile(kind: UploadKind, ownerId: string, buffer: Buffer, ext: st
  * con nombre de foto en la carpeta publica de uploads es un regalo que nadie pidio.
  */
 export function detectarKindTicket(bytes: Buffer): 'png' | 'jpeg' | 'webp' | 'pdf' | null {
-  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpeg';
-  if (bytes.length >= 12 && bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP') return 'webp';
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  )
+    return 'png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return 'jpeg';
+  if (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    bytes.subarray(8, 12).toString('ascii') === 'WEBP'
+  )
+    return 'webp';
   if (bytes.length >= 5 && bytes.subarray(0, 5).toString('ascii') === '%PDF-') return 'pdf';
   return null;
 }
@@ -156,8 +189,37 @@ export function isInside(dir: string, candidate: string, separator = sep): boole
   return candidate.startsWith(base) && candidate.length > base.length;
 }
 
+const RECEIPT_LINK_SECONDS = 12 * 3600;
+
+const linkSignature = (path: string, expires: number): string =>
+  createHmac('sha256', config.auth.jwtSecret).update(`upload:${path}:${expires}`).digest('hex');
+
+/**
+ * An `<img>` cannot send a session, so receipts travel with a link that expires. It is rounded to
+ * the hour to keep the same address, and the browser cache, between reads.
+ */
+export function signedUploadUrl(path: string, now = Date.now()): string {
+  const expires = Math.floor(now / 3_600_000) * 3600 + RECEIPT_LINK_SECONDS;
+  return `${path}?expires=${expires}&signature=${linkSignature(path, expires)}`;
+}
+
+export function isSignedUpload(
+  path: string,
+  expires: string | undefined,
+  signature: string | undefined,
+  now = Date.now()
+): boolean {
+  if (!/^\d+$/.test(expires ?? '') || Number(expires) * 1000 < now) return false;
+  const expected = Buffer.from(linkSignature(path, Number(expires)));
+  const received = Buffer.from(signature ?? '');
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}
+
 /** URL publica -> ruta en disco, con el recorrido validado (nunca un `..` hacia fuera). */
-export function resolveUploadUrl(url: string | null | undefined, root = uploadsRoot()): string | null {
+export function resolveUploadUrl(
+  url: string | null | undefined,
+  root = uploadsRoot()
+): string | null {
   if (!url) return null;
   const parts = url.replace(/^\/api\/uploads\//, '').split('/');
   if (parts.length !== 2) return null;
@@ -169,11 +231,18 @@ export function resolveUploadUrl(url: string | null | undefined, root = uploadsR
   return isInside(dir, full) ? full : null;
 }
 
-export function readUpload(url: string, root = uploadsRoot()): { body: Buffer; type: string } | null {
+export function readUpload(
+  url: string,
+  root = uploadsRoot()
+): { body: Buffer; type: string } | null {
   const file = resolveUploadUrl(url, root);
   if (!file) return null;
   try {
-    return { body: readFileSync(file), type: MIME_BY_EXT[file.slice(file.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream' };
+    return {
+      body: readFileSync(file),
+      type:
+        MIME_BY_EXT[file.slice(file.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream'
+    };
   } catch {
     missWarning(file);
     return null;

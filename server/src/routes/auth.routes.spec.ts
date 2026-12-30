@@ -209,7 +209,11 @@ describe('la cuenta de la persona', () => {
   });
 
   it('el perfil acepta la ruta que el propio backend devuelve, y no un /etc/passwd', async () => {
-    const { token } = await register('Ene');
+    const { token, userId } = await register('Ene');
+    (await import('../config/database.js'))
+      .getDatabase()
+      .prepare('UPDATE users SET avatar = ? WHERE id = ?')
+      .run('/api/uploads/avatars/u-ene-f1e2d3.png', userId);
     const ok = await app.request(
       '/api/auth/profile',
       withAuth(token, {
@@ -705,9 +709,11 @@ describe('limite bcrypt para contrasenas nuevas', () => {
     );
     expect(changed.status).toBe(200);
 
-    const resetToken = jwt.sign({ sub: userId, type: 'password-reset' }, config.auth.jwtSecret, {
-      expiresIn: '1h'
-    });
+    const resetToken = jwt.sign(
+      { sub: userId, type: 'password-reset', version: 1 },
+      config.auth.jwtSecret,
+      { expiresIn: '1h' }
+    );
     const reset = await app.request('/api/auth/reset-password', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

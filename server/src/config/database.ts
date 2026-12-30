@@ -1002,6 +1002,7 @@ async function runMigrations(db: Database.Database): Promise<void> {
       console.log(`[DB] Added ${table}.${column}`);
     }
   };
+  addColumnIfMissing('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(
     'household_members',
     'is_active',

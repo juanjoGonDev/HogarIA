@@ -240,18 +240,27 @@ export class AuthService {
   }
 
   changePassword(oldPassword: string, newPassword: string): Observable<void> {
-    return this.http.post<void>(
-      `${this.apiUrl}/change-password`,
-      {
-        oldPassword,
-        newPassword
-      },
-      {
-        // AccountComponent translates the reason beside the fields; a global toast would duplicate
-        // the inline message and expose the server's English detail.
-        context: new HttpContext().set(SILENT_TOAST, true)
-      }
-    );
+    return this.http
+      .post<{ data?: { token: string; refreshToken: string } }>(
+        `${this.apiUrl}/change-password`,
+        {
+          oldPassword,
+          newPassword
+        },
+        {
+          // AccountComponent translates the reason beside the fields; a global toast would duplicate
+          // the inline message and expose the server's English detail.
+          context: new HttpContext().set(SILENT_TOAST, true)
+        }
+      )
+      .pipe(
+        map(({ data }) => {
+          // The change ends every session, this one included, and returns its replacement.
+          if (!data) return;
+          localStorage.setItem(this.TOKEN_KEY, data.token);
+          localStorage.setItem(this.REFRESH_TOKEN_KEY, data.refreshToken);
+        })
+      );
   }
 
   forgotPassword(email: string): Observable<void> {

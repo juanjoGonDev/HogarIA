@@ -3,6 +3,7 @@ import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
 import { selectProductImageSchema, uploadProductImageSchema } from '../schemas/pantry.schema.js';
 import type { AppEnv } from '../types/hono-env.js';
+import { hasHouseholdPermission } from '../utils/household-permissions.js';
 import { activeHouseholdId, needsActiveHouseholdSelection } from '../utils/household-context.js';
 import {
   cancelProductImageSearch,
@@ -11,52 +12,63 @@ import {
   queueProductImageSearch,
   readProductImageSearch
 } from '../utils/product-image-search.js';
-import {
-  type RecipeStepPhotoProvider
-} from '../utils/recipe-step-photos.js';
+import { type RecipeStepPhotoProvider } from '../utils/recipe-step-photos.js';
 import { productImagePhotoProvider } from '../utils/product-image-search.js';
 import { deleteUpload, storeImage, uploadsRoot } from '../utils/uploads.js';
 
 type SqlDb = ReturnType<typeof getDatabase>;
 type Permission = 'view' | 'edit';
-type Ingredient = { id: string; user_id: string; household_id: string | null; name: string; image: string | null };
+type Ingredient = {
+  id: string;
+  user_id: string;
+  household_id: string | null;
+  name: string;
+  image: string | null;
+};
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
-function permissionAllowed(db: SqlDb, userId: string, householdId: string | null, permission: Permission): boolean {
-  if (!householdId) return true;
-  const member = db.prepare(
-    `SELECT permissions FROM household_members
-      WHERE household_id = ? AND user_id = ? AND is_active = 1`
-  ).get(householdId, userId) as { permissions: string | null } | undefined;
-  if (!member?.permissions) return false;
-  try {
-    const parsed = JSON.parse(member.permissions) as { pantry?: { view?: unknown; edit?: unknown } };
-    return parsed.pantry?.[permission] === true;
-  } catch {
-    return false;
-  }
+function permissionAllowed(
+  db: SqlDb,
+  userId: string,
+  householdId: string | null,
+  permission: Permission
+): boolean {
+  return hasHouseholdPermission(db, userId, `pantry.${permission}`, householdId);
 }
 
-function findIngredient(db: SqlDb, userId: string, ingredientId: string, householdId: string | null): Ingredient | null {
+function findIngredient(
+  db: SqlDb,
+  userId: string,
+  ingredientId: string,
+  householdId: string | null
+): Ingredient | null {
   if (!householdId) {
-    return (db.prepare(
-      `SELECT id, user_id, household_id, name, image FROM ingredients
+    return (
+      (db
+        .prepare(
+          `SELECT id, user_id, household_id, name, image FROM ingredients
         WHERE id = ? AND user_id = ? AND household_id IS NULL`
-    ).get(ingredientId, userId) as Ingredient | undefined) ?? null;
+        )
+        .get(ingredientId, userId) as Ingredient | undefined) ?? null
+    );
   }
-  const shared = db.prepare('SELECT shared_pantry FROM households WHERE id = ?').get(householdId) as
-    | { shared_pantry: number }
-    | undefined;
+  const shared = db
+    .prepare('SELECT shared_pantry FROM households WHERE id = ?')
+    .get(householdId) as { shared_pantry: number } | undefined;
   const row = shared?.shared_pantry
-    ? db.prepare(
-        `SELECT id, user_id, household_id, name, image FROM ingredients
+    ? db
+        .prepare(
+          `SELECT id, user_id, household_id, name, image FROM ingredients
           WHERE id = ? AND (household_id = ? OR (household_id IS NULL AND user_id = ?))`
-      ).get(ingredientId, householdId, userId)
-    : db.prepare(
-        `SELECT id, user_id, household_id, name, image FROM ingredients
+        )
+        .get(ingredientId, householdId, userId)
+    : db
+        .prepare(
+          `SELECT id, user_id, household_id, name, image FROM ingredients
           WHERE id = ? AND ((household_id = ? AND user_id = ?) OR (household_id IS NULL AND user_id = ?))`
-      ).get(ingredientId, householdId, userId, userId);
+        )
+        .get(ingredientId, householdId, userId, userId);
   return (row as Ingredient | undefined) ?? null;
 }
 
@@ -74,23 +86,39 @@ function updateImage(db: SqlDb, ingredient: Ingredient, image: string, userId: s
   }
 }
 
-function decodeProductImage(value: string): { mime: 'image/jpeg' | 'image/png' | 'image/webp'; buffer: Buffer } | null {
+function decodeProductImage(
+  value: string
+): { mime: 'image/jpeg' | 'image/png' | 'image/webp'; buffer: Buffer } | null {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(value.trim());
   if (!match) return null;
   const mime = match[1].toLowerCase() as 'image/jpeg' | 'image/png' | 'image/webp';
   const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
   if (!buffer.length || buffer.length > MAX_UPLOAD_BYTES) return null;
   const validSignature =
-    (mime === 'image/jpeg' && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) ||
-    (mime === 'image/png' && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
-    (mime === 'image/webp' && buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP');
+    (mime === 'image/jpeg' &&
+      buffer.length >= 3 &&
+      buffer[0] === 0xff &&
+      buffer[1] === 0xd8 &&
+      buffer[2] === 0xff) ||
+    (mime === 'image/png' &&
+      buffer.length >= 8 &&
+      buffer
+        .subarray(0, 8)
+        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (mime === 'image/webp' &&
+      buffer.length >= 12 &&
+      buffer.toString('ascii', 0, 4) === 'RIFF' &&
+      buffer.toString('ascii', 8, 12) === 'WEBP');
   return validSignature ? { mime, buffer } : null;
 }
 
 function removePreviousProductUpload(image: string | null, ingredientId: string): void {
   if (!image?.startsWith('/api/uploads/product-images/')) return;
   const fileName = image.slice(image.lastIndexOf('/') + 1);
-  const prefix = ingredientId.replace(/[^a-zA-Z0-9._-]/g, '-').replace(/\.{2,}/g, '-').slice(0, 48);
+  const prefix = ingredientId
+    .replace(/[^a-zA-Z0-9._-]/g, '-')
+    .replace(/\.{2,}/g, '-')
+    .slice(0, 48);
   if (fileName.startsWith(`${prefix}-`)) deleteUpload(image, uploadsRoot());
 }
 
@@ -153,7 +181,10 @@ export function createPantryProductImageRoutes(
     if (!ingredient) return c.json({ success: false, code: 'PRODUCT_NOT_FOUND' }, 404);
     const cancelled = cancelProductImageSearch(db, ingredient.id, userId, ingredient.household_id);
     if (!cancelled) return c.json({ success: false, code: 'IMAGE_SEARCH_NOT_CANCELLABLE' }, 409);
-    return c.json({ success: true, data: readProductImageSearch(db, ingredient.id, userId, ingredient.household_id) });
+    return c.json({
+      success: true,
+      data: readProductImageSearch(db, ingredient.id, userId, ingredient.household_id)
+    });
   });
 
   routes.post('/ingredients/:id/image-search/select', async (c) => {
@@ -167,9 +198,16 @@ export function createPantryProductImageRoutes(
     if (!ingredient) return c.json({ success: false, code: 'PRODUCT_NOT_FOUND' }, 404);
     const body = selectProductImageSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ success: false, code: 'INVALID_IMAGE_SELECTION' }, 400);
-    const candidate = photoCandidateFor(db, ingredient.id, userId, ingredient.household_id, body.data.photoId);
+    const candidate = photoCandidateFor(
+      db,
+      ingredient.id,
+      userId,
+      ingredient.household_id,
+      body.data.photoId
+    );
     const photo = candidate && (provider.getPhoto(candidate.id) ?? candidate);
-    if (!candidate || !photo) return c.json({ success: false, code: 'IMAGE_CANDIDATE_EXPIRED' }, 409);
+    if (!candidate || !photo)
+      return c.json({ success: false, code: 'IMAGE_CANDIDATE_EXPIRED' }, 409);
     try {
       let image = await provider.getImage(candidate.id).catch(() => null);
       if (!image && candidate.thumbnailUrl && provider.getImageFromUrl) {

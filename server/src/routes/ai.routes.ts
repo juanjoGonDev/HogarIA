@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { nanoid } from 'nanoid';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/household-permission.middleware.js';
 import { recipeContentBodyLimit } from '../middleware/recipe-content-body-limit.middleware.js';
 import {
   aiFunctionProviderAssignmentSchema,
@@ -93,6 +94,18 @@ import {
 import { aiOutputLanguageInstruction, type AiOutputLanguage } from '../utils/ai-output-language.js';
 const aiRoutes = new Hono<AppEnv>();
 aiRoutes.use('*', authMiddleware);
+for (const path of [
+  '/generate-recipe',
+  '/improve-recipe',
+  '/generate-multiple-recipes',
+  '/replace-meal',
+  '/calendar-meals/*',
+  '/recommendations',
+  '/plan-week',
+  '/plan-week/*'
+]) {
+  aiRoutes.use(path, requirePermission('recipes.generateAI'));
+}
 
 function deniedHouseholdAiSettings(c: Context, db: ReturnType<typeof getDatabase>, userId: string) {
   if (needsActiveHouseholdSelection(db, userId)) {
@@ -393,6 +406,8 @@ aiRoutes.post('/configs', async (c) => {
 });
 
 // PATCH /api/ai/configs/:id
+const originOf = (url: string): string => (URL.canParse(url) ? new URL(url).origin : url);
+
 aiRoutes.patch('/configs/:id', async (c) => {
   const userId = c.get('userId');
   const db = getDatabase();
@@ -429,12 +444,21 @@ aiRoutes.patch('/configs/:id', async (c) => {
     updates.push('retry_attempts = ?');
     values.push(input.retryAttempts);
   }
+  const sendsKey = typeof input.apiKey === 'string' && input.apiKey.trim().length > 0;
+  if (
+    input.baseUrl &&
+    !sendsKey &&
+    originOf(String(input.baseUrl)) !== originOf(`${existing.base_url}`)
+  ) {
+    // The stored key would travel to a server that its owner never chose.
+    return c.json({ success: false, code: 'AI_API_KEY_REQUIRED' }, 400);
+  }
   if (input.baseUrl !== undefined) {
     updates.push('base_url = ?');
     values.push(input.baseUrl);
   }
   // Empty form values mean “keep the stored credential”; never write null into the NOT NULL column.
-  if (typeof input.apiKey === 'string' && input.apiKey.trim().length > 0) {
+  if (sendsKey) {
     updates.push('api_key = ?');
     values.push(input.apiKey);
   }
@@ -1008,8 +1032,9 @@ aiRoutes.post('/generate-recipe', async (c) => {
       success: true,
       data: { ...parsedRecipe.data, selectedDetailLevel: input.detailLevel }
     });
-  } catch (error: any) {
-    return c.json({ success: false, message: error.message }, 500);
+  } catch (error) {
+    const failure = aiFailure(error);
+    return c.json({ success: false, code: failure.code }, failure.status);
   }
 });
 
@@ -1173,8 +1198,9 @@ aiRoutes.post('/generate-multiple-recipes', async (c) => {
     }
 
     return c.json({ success: true, data: recipes });
-  } catch (error: any) {
-    return c.json({ success: false, message: error.message }, 500);
+  } catch (error) {
+    const failure = aiFailure(error);
+    return c.json({ success: false, code: failure.code }, failure.status);
   }
 });
 
@@ -1715,8 +1741,9 @@ Responde SOLO con un JSON válido: {"recommendations": [{"name": "", "reason": "
 
     const result = extractJsonObject(response) as any;
     return c.json({ success: true, data: result.recommendations });
-  } catch (error: any) {
-    return c.json({ success: false, message: error.message }, 500);
+  } catch (error) {
+    const failure = aiFailure(error);
+    return c.json({ success: false, code: failure.code }, failure.status);
   }
 });
 
