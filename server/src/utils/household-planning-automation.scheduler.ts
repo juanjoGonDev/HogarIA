@@ -158,6 +158,8 @@ export function startHouseholdPlanningAutomationScheduler(
       workerId,
       runOccurrence: options.runOccurrence,
       workerDependencies: {
+        // A live clock: a slow run may end once its week has already started.
+        clock: options.clock ?? (() => new Date()),
         ...options.workerDependencies,
         signal: controller.signal
       },

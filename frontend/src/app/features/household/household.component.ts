@@ -53,6 +53,7 @@ import { HouseholdMealPlannerComponent } from './household-meal-planner.componen
 import { HouseholdMealSettingsComponent } from './household-meal-settings.component';
 import { HouseholdPlanningAutomationComponent } from './household-planning-automation.component';
 import { AiConfigComponent } from '../ai-config/ai-config.component';
+import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 
 type PermissionGroup = 'pantry' | 'recipes' | 'calendar' | 'members' | 'settings';
 type HouseholdPlanningTab = 'meals' | 'tasks' | 'settings';
@@ -1337,6 +1338,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
   ]
 })
 export class HouseholdComponent implements OnInit, OnDestroy {
+  private readonly assistantChanges = inject(AssistantChangesService);
   private readonly i18n = inject(I18nService);
   private readonly routeFeatureStyles = inject(RouteFeatureStylesService);
   private readonly clipboardService = inject(ClipboardService);
@@ -1441,6 +1443,12 @@ export class HouseholdComponent implements OnInit, OnDestroy {
         });
       }
       previousHouseholdId = activeHouseholdId;
+    });
+
+    effect(() => {
+      if (this.assistantChanges.revision()) {
+        untracked(() => this.refreshTasksAfterPlanOrAssignmentSave());
+      }
     });
 
     effect(() => {

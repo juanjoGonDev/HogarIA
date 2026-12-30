@@ -317,6 +317,7 @@ describe('household planning automation scheduler', () => {
     const runOccurrence = vi.fn<Run>((_input, dependencies) => {
       runCount += 1;
       if (dependencies?.signal) runSignals.push(dependencies.signal);
+      expect(dependencies?.clock?.()).toEqual(new Date('2026-10-12T07:31:00.000Z'));
       return runCount === 1 ? firstRun : Promise.resolve({ outcome: 'completed', run: null });
     });
     const onPoll = vi.fn(() => {

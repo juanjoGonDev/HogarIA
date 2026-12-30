@@ -225,6 +225,23 @@
       >
         {{ error | t }}
       </p>
+      <button
+        *ngIf="
+          errorKey() === 'household.tasks_load_error' || errorKey() === 'household.tasks_conflict'
+        "
+        type="button"
+        class="tasks-button tasks-button--quiet"
+        data-test="tasks-reload"
+        [disabled]="loading()"
+        (click)="retryLoad()"
+      >
+        {{
+          (errorKey() === 'household.tasks_load_error'
+            ? 'household.automation.retry'
+            : 'household.plan_load_current'
+          ) | t
+        }}
+      </button>
       <p
         *ngIf="noticeKey() as notice"
         class="tasks-editor__message tasks-editor__message--success"
@@ -328,7 +345,13 @@
             type="button"
             class="tasks-button tasks-create__submit"
             data-test="tasks-add"
-            [disabled]="!newTitle().trim() || draftTasks().length >= 200 || loading() || saving()"
+            [disabled]="
+              !newTitle().trim() ||
+              !loadedWeekKey() ||
+              draftTasks().length >= 200 ||
+              loading() ||
+              saving()
+            "
             (click)="addTask()"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

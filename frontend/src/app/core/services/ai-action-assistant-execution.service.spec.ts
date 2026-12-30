@@ -1,3 +1,4 @@
+import { AssistantChangesService } from './assistant-changes.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -36,7 +37,10 @@ describe('AiActionAssistantExecutionService', () => {
 
   it('persists pantry ingredients only through the validated domain API after execution is requested', async () => {
     const action = pantryAction();
+    const changes = TestBed.inject(AssistantChangesService);
     const execution = service.execute(action, null);
+    void execution.then(() => expect(changes.revision()).toBe(1));
+    expect(changes.revision()).toBe(0);
     const request = http.expectOne('/api/pantry/ingredients');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({

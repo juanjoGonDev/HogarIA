@@ -1,3 +1,4 @@
+import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
@@ -277,6 +278,17 @@ describe('PantryComponent', () => {
 
     component.anadirUnidad({ id: 'ingredient-2' } as Ingredient);
     expect(pantryService.updateIngredient).toHaveBeenCalledWith('ingredient-2', { quantity: 1 });
+  });
+
+  it('reloads the inventory after an assistant action', async () => {
+    const component = createComponent();
+    TestBed.flushEffects();
+    pantryService.cargarInventarioCompleto.calls.reset();
+    TestBed.inject(AssistantChangesService).notify();
+    TestBed.flushEffects();
+    await Promise.resolve();
+    expect(component).toBeTruthy();
+    expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
   });
 
   it('restores keyboard focus to the same stepper action after inventory reload', async () => {

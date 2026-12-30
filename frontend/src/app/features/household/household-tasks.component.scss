@@ -178,7 +178,8 @@
     padding: 2px var(--space-1);
   }
 
-  .tasks-schedule__footer > .tasks-button {
+  .tasks-schedule__footer > .tasks-button,
+  .tasks-board > .tasks-button {
     min-height: 44px;
   }
 

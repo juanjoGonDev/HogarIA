@@ -1,3 +1,4 @@
+import { aiJobLeaseSeconds } from './ai-timeout.js';
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { nanoid } from 'nanoid';
@@ -290,6 +291,13 @@ async function processClaimedRun(
       ? readLatestTaskWeek(db, run.householdId, run.targetWeekStart, planZones, activeMemberIds)
       : null;
     let providerCallSequence = 0;
+    // The lease has to outlive the call it covers, however slow the provider is allowed to be.
+    const renewLease = (timeoutMs?: number | null) =>
+      renewHouseholdPlanningAutomationRunLease(db, {
+        ...leaseInput(),
+        leaseMs:
+          dependencies.leaseMs ?? Math.max(DEFAULT_LEASE_MS, aiJobLeaseSeconds(timeoutMs) * 1000)
+      });
     const invokeProvider: HouseholdPlanningAutomationProvider = async (
       messages,
       responseFormat,
@@ -298,9 +306,12 @@ async function processClaimedRun(
       if (signal?.aborted) {
         throw new AiCallError('PROVIDER', 'AI request was cancelled', 'CANCELLED');
       }
-      const config = dependencies.provider
-        ? undefined
-        : aiConfigForFunctionInScope(db, authorizer, run.householdId, 'household_automation');
+      const config = aiConfigForFunctionInScope(
+        db,
+        authorizer,
+        run.householdId,
+        'household_automation'
+      );
       if (!dependencies.provider && !config) {
         throw new AiCallError(
           'NO_CONFIG',
@@ -309,6 +320,7 @@ async function processClaimedRun(
         );
       }
       providerInvoked = true;
+      renewLease(config?.timeout);
       return dependencies.provider
         ? dependencies.provider(messages, responseFormat, signal)
         : callAIWithConfig(config as AiConfigRow, messages, responseFormat, signal, {
@@ -318,10 +330,7 @@ async function processClaimedRun(
 
     const renewBeforeProvider = () => {
       if (dependencies.signal?.aborted) throw new WorkerError('WORKER_FAILURE');
-      const result = renewHouseholdPlanningAutomationRunLease(db, {
-        ...leaseInput(),
-        leaseMs: dependencies.leaseMs ?? DEFAULT_LEASE_MS
-      });
+      const result = renewLease();
       if (result.outcome !== 'renewed') return result;
       return null;
     };

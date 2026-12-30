@@ -92,6 +92,8 @@ export class HouseholdTasksComponent implements OnChanges {
   private assignmentGeneration = 0;
 
   readonly weekStart = signal(getMondayIsoDate(new Date()));
+  /** Home and week on screen; null until they load, so nothing is saved over an unseen week. */
+  readonly loadedWeekKey = signal<string | null>(null);
   readonly snapshot = signal<VersionedHouseholdTaskWeek>({
     weekStart: this.weekStart(),
     version: 0,
@@ -235,10 +237,20 @@ export class HouseholdTasksComponent implements OnChanges {
     }
   }
 
+  async retryLoad(): Promise<void> {
+    if (await this.confirmDiscard()) this.reload();
+  }
+
   loadWeek(): void {
     const generation = ++this.requestGeneration;
     const requestedHouseholdId = this.householdId;
     const requestedWeek = this.weekStart();
+    const requestedKey = `${requestedHouseholdId}|${requestedWeek}`;
+    if (this.loadedWeekKey() !== requestedKey) {
+      this.loadedWeekKey.set(null);
+      this.snapshot.set({ weekStart: requestedWeek, version: 0, tasks: [] });
+      this.draftTasks.set([]);
+    }
     this.loading.set(true);
     this.randomPreview.set(null);
     this.errorKey.set(null);
@@ -250,6 +262,7 @@ export class HouseholdTasksComponent implements OnChanges {
           if (!this.isCurrentRequest(generation, requestedHouseholdId, requestedWeek)) return;
           this.snapshot.set(snapshot);
           this.draftTasks.set(structuredClone(snapshot.tasks));
+          this.loadedWeekKey.set(requestedKey);
           this.loading.set(false);
         },
         error: () => {
@@ -282,7 +295,7 @@ export class HouseholdTasksComponent implements OnChanges {
 
   addTask(): void {
     const title = this.newTitle().trim();
-    if (!this.canEdit || !title || this.draftTasks().length >= 200) return;
+    if (!this.canEdit || !this.loadedWeekKey() || !title || this.draftTasks().length >= 200) return;
     const task: HouseholdTaskOccurrence = {
       id: this.newId(),
       title,
@@ -361,7 +374,8 @@ export class HouseholdTasksComponent implements OnChanges {
   }
 
   saveWeek(): void {
-    if (!this.canEdit || !this.isDirty() || this.saving() || this.randomPreview()) return;
+    if (!this.canEdit || !this.loadedWeekKey() || !this.isDirty()) return;
+    if (this.saving() || this.randomPreview()) return;
     const generation = this.requestGeneration;
     const requestedHouseholdId = this.householdId;
     const requestedWeek = this.weekStart();

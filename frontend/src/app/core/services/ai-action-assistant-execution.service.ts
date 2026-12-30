@@ -11,6 +11,7 @@ import type { HouseholdMealProposal } from './household-meal-proposal.service';
 import type { HouseholdTaskOccurrence } from '../../shared/models/household-task.model';
 import type { AssistantAction } from '../../shared/models/ai-action-assistant.model';
 import { RecipeService } from './recipe.service';
+import { AssistantChangesService } from './assistant-changes.service';
 
 const MAX_TRACKED_ASSISTANT_ACTIONS = 256;
 
@@ -26,6 +27,7 @@ interface ShoppingListMatch {
 
 @Injectable({ providedIn: 'root' })
 export class AiActionAssistantExecutionService {
+  private readonly changes = inject(AssistantChangesService);
   private readonly http = inject(HttpClient);
   private readonly household = inject(HouseholdService);
   private readonly householdPlan = inject(HouseholdPlanService);
@@ -71,6 +73,7 @@ export class AiActionAssistantExecutionService {
     const execution = this.executeDomainAction(action, expectedHouseholdId, mealProposal)
       .then(() => {
         this.rememberCompletedAction(action.id);
+        this.changes.notify();
       })
       .catch((error: unknown) => {
         const firstAttempt = attemptedPayload === undefined;

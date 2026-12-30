@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams, HttpContext } from '@angular/common/http';
-import { Observable, tap, catchError, map, of, shareReplay, throwError } from 'rxjs';
+import { Observable, tap, catchError, map, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Recipe, RecipeFilter, RecipeUpdateInput } from '../../shared/models/recipe.model';
 import { RecipeStepPhoto, RecipeStepPhotoScene } from '../../shared/models/recipe-step-photo';
@@ -378,7 +378,7 @@ export class RecipeService {
     before: AssistantRecipeContentSnapshot
   ): Observable<Recipe> {
     return this.http
-      .patch<{ data: Recipe }>(
+      .patch<{ data?: Recipe }>(
         `${this.apiUrl}/${encodeURIComponent(id)}/assistant-update`,
         {
           changes: payload.changes,
@@ -387,7 +387,13 @@ export class RecipeService {
         { headers: new HttpHeaders({ 'x-assistant-action-id': actionId }) }
       )
       .pipe(
-        map((response) => normalizeRecipe(response.data)),
+        // A replayed action answers without the recipe: read it instead of failing.
+        switchMap((response) =>
+          response.data
+            ? of(response)
+            : this.http.get<{ data: Recipe }>(`${this.apiUrl}/${encodeURIComponent(id)}`)
+        ),
+        map((response) => normalizeRecipe(response.data!)),
         tap((updated) => {
           this.recipesSignal.update((recipes) =>
             recipes.map((current) => (current.id === id ? updated : current))
