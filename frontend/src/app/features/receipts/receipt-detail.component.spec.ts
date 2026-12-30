@@ -86,6 +86,7 @@ describe('ReceiptDetailComponent', () => {
   function createReceiptsService(receipt: ReceiptDetail | null) {
     return {
       receipt: signal(receipt),
+      receiptError: signal(false),
       watch: jasmine.createSpy('watch'),
       unwatch: jasmine.createSpy('unwatch'),
       loadReceipt: jasmine.createSpy('loadReceipt'),
@@ -310,14 +311,43 @@ describe('ReceiptDetailComponent', () => {
     expect(service.updateReceipt).not.toHaveBeenCalled();
   });
 
-  it('saves trimmed notes or null when notes are cleared', async () => {
-    await component.guardarNotas('  nota importante  ');
-    await component.guardarNotas('   ');
-    expect(service.updateReceipt.calls.argsFor(0)).toEqual([
-      RECEIPT_ID,
-      { notes: 'nota importante' }
-    ]);
-    expect(service.updateReceipt.calls.argsFor(1)).toEqual([RECEIPT_ID, { notes: null }]);
+  it('saves notes with the other details instead of on every keystroke', async () => {
+    component.cambiarNotas('  nota importante  ');
+    expect(service.updateReceipt).not.toHaveBeenCalled();
+    service.receipt.set(makeReceipt({ store: 'Tienda leída' }));
+    fixture.detectChanges();
+    expect(component.notasDraft()).toBe('  nota importante  ');
+
+    await component.guardarMetadatos();
+    expect(service.updateReceipt).toHaveBeenCalledOnceWith(RECEIPT_ID, {
+      notes: 'nota importante'
+    });
+  });
+
+  it('offers a retry when the receipt cannot be loaded', () => {
+    service.receipt.set(null);
+    service.receiptError.set(true);
+    service.loadReceipt.calls.reset();
+    fixture.detectChanges();
+
+    const retry = fixture.nativeElement.querySelector('[data-test="load-retry"] button');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
+    retry.click();
+    expect(service.loadReceipt).toHaveBeenCalledOnceWith(RECEIPT_ID);
+  });
+
+  it('keeps the receipt open when deleting it fails', async () => {
+    const navigate = spyOn(router, 'navigate').and.resolveTo(true);
+    service.deleteReceipt.and.resolveTo(null);
+    await component.borrar();
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('shows the confirmation summary only when it has one', () => {
+    service.receipt.set(makeReceipt({ status: 'confirmed' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.ficha__confirmada-detalle')).toBeNull();
   });
 
   it('maps statuses and error codes, including unknown error codes', () => {

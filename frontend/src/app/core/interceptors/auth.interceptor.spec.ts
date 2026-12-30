@@ -3,12 +3,14 @@ import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, Subscription, of, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { I18nService } from '../services/i18n.service';
+import { ToastService } from '../services/toast.service';
 import { authInterceptor } from './auth.interceptor';
 import { authResponse } from './auth.interceptor.test-fixtures';
 
 describe('authInterceptor', () => {
   let authService: jasmine.SpyObj<AuthService>;
   let resolvedLanguage: 'es' | 'en';
+  let toast: jasmine.SpyObj<ToastService>;
 
   beforeEach(() => {
     authService = jasmine.createSpyObj<AuthService>('AuthService', [
@@ -19,10 +21,15 @@ describe('authInterceptor', () => {
     authService.getToken.and.returnValue('old-access-token');
     authService.refreshToken.and.returnValue(of(authResponse('fresh-access-token')));
     resolvedLanguage = 'es';
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['error']);
     TestBed.configureTestingModule({
       providers: [
+        { provide: ToastService, useValue: toast },
         { provide: AuthService, useValue: authService },
-        { provide: I18nService, useValue: { resolved: () => resolvedLanguage } }
+        {
+          provide: I18nService,
+          useValue: { resolved: () => resolvedLanguage, t: (key: string) => key }
+        }
       ]
     });
   });
@@ -96,6 +103,18 @@ describe('authInterceptor', () => {
     ]);
     expect(result.error).toBeUndefined();
     expect(result.completed).toBe(true);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('says once that the session ended when it cannot be renewed', () => {
+    const refresh = new Subject<ReturnType<typeof authResponse>>();
+    authService.refreshToken.and.returnValue(refresh);
+    const expired = () => throwError(() => new HttpErrorResponse({ status: 401 }));
+    collect('/api/pantry', expired);
+    collect('/api/recipes', expired);
+    refresh.complete();
+
+    expect(toast.error).toHaveBeenCalledOnceWith('ui.sesion_caducada', 'ui.la_sesion_que_guarda');
   });
 
   it('does not log out when the successfully retried resource fails', () => {
@@ -143,7 +162,7 @@ describe('authInterceptor', () => {
     expect(seen).toContain('/api/recipes:Bearer shared-fresh-token');
   });
 
-  it('releases concurrent requests when the refresh request errors', () => {
+  it('keeps the session and releases concurrent requests when the server cannot be reached', () => {
     const refreshFailure = new HttpErrorResponse({ status: 503, url: '/api/auth/refresh' });
     const refresh = new Subject<ReturnType<typeof authResponse>>();
     authService.refreshToken.and.returnValue(refresh);
@@ -158,7 +177,7 @@ describe('authInterceptor', () => {
     expect(second.error).toBe(second401);
     expect(first.completed).toBe(false);
     expect(second.completed).toBe(false);
-    expect(authService.logout).toHaveBeenCalledTimes(1);
+    expect(authService.logout).not.toHaveBeenCalled();
     first.subscription.unsubscribe();
     second.subscription.unsubscribe();
   });

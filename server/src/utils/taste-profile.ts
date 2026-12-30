@@ -345,6 +345,13 @@ function selectUserRow(db: Database.Database, userId: string): UserPreferenceRow
     UserPreferenceRow | undefined;
 }
 
+export function readStoredPreferences(
+  db: Database.Database,
+  userId: string
+): Record<string, unknown> {
+  return readPreferences(selectUserRow(db, userId)?.preferences);
+}
+
 export function readTasteResponse(db: Database.Database, userId: string): TasteResponse {
   const row = selectUserRow(db, userId);
   const prefs = readPreferences(row?.preferences);

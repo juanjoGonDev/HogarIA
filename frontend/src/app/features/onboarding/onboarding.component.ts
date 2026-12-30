@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { TasteProfileService } from '../../core/services/taste-profile.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
 import { ChipSelectComponent } from '../../shared/components/ui/chip-select/chip-select.component';
 import { HomeProfilePickerComponent } from '../../shared/components/ui/home-profile-picker/home-profile-picker.component';
 import { DEFAULT_HOME_PROFILE, HomeProfile, toHomeProfile } from '../../shared/models/home-profile';
@@ -52,6 +53,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
     MealHoursComponent,
     HomeProfilePickerComponent,
     IconComponent,
+    LoadErrorComponent,
     PageContainerComponent
   ],
   template: `
@@ -80,7 +82,13 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
             </button>
           </div>
 
-          <section class="onboarding__step" [ngSwitch]="steps[stepIndex()]">
+          <app-load-error
+            *ngIf="loadFailed()"
+            [message]="'profile.no_se_pudieron_cargar' | t"
+            (retry)="load()"
+          />
+
+          <section class="onboarding__step" *ngIf="!loadFailed()" [ngSwitch]="steps[stepIndex()]">
             <!-- 1 · Alergias e intolerancias -->
             <ng-container *ngSwitchCase="'profile'">
               <h2 class="onboarding__step-title">{{ 'preferences.tu_perfil' | t }}</h2>
@@ -234,7 +242,7 @@ import { PageContainerComponent } from '../../shared/components/page-container/p
             </ng-container>
           </section>
 
-          <footer class="onboarding__nav">
+          <footer class="onboarding__nav" *ngIf="!loadFailed()">
             <app-button
               variant="ghost"
               [touchTarget]="true"
@@ -533,6 +541,7 @@ export class OnboardingComponent implements OnInit {
   readonly skippedSteps = signal<ReadonlySet<OnboardingStep>>(new Set<OnboardingStep>());
   /** Evita persistir por defecto antes de que la carga inicial haya terminado. */
   private loaded = false;
+  readonly loadFailed = signal(false);
 
   /** Copia local: nada se guarda hasta «Guardar y empezar» o «Saltar». */
   taste: TasteProfile = emptyTasteProfile();
@@ -569,6 +578,11 @@ export class OnboardingComponent implements OnInit {
   private savedMealTimes: MealTimes = resolveMealTimes(null);
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.loadFailed.set(false);
     // Si ya lo hizo (o lo saltó), no se le vuelve a preguntar: entra y edita.
     this.tasteService.load().subscribe({
       next: (data) => {
@@ -577,14 +591,7 @@ export class OnboardingComponent implements OnInit {
         this.applyMealTimes(this.tasteService.mealTimes());
         this.loaded = true;
       },
-      error: () => {
-        this.taste = emptyTasteProfile();
-        this.profile = DEFAULT_HOME_PROFILE;
-        // Sin respuesta no hay horas guardadas que mostrar: se enseñan las de la app, y si el usuario
-        // no las toca, el parche que se manda es vacio (nada de fijar un defecto por defecto).
-        this.applyMealTimes(resolveMealTimes(null));
-        this.loaded = true;
-      }
+      error: () => this.loadFailed.set(true)
     });
   }
 
@@ -706,6 +713,10 @@ export class OnboardingComponent implements OnInit {
 
   /** Se salta, pero lo que haya escrito se guarda igualmente. */
   skip(): void {
+    if (!this.loaded) {
+      void this.router.navigate(['/dashboard']);
+      return;
+    }
     this.save('skipped', 'onboarding.guardado', 'onboarding.puedes_completarlo');
   }
 

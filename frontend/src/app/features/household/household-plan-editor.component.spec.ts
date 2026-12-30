@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, Subject, throwError } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { I18nService } from '../../core/services/i18n.service';
 import { HouseholdPlanService } from '../../core/services/household-plan.service';
 import { ConfirmService } from '../../core/services/confirm.service';
@@ -591,6 +591,17 @@ describe('HouseholdPlanEditorComponent', () => {
     await component.removeFloor();
     expect(component.draft().floors).toHaveSize(1);
     expect(confirmService.confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the user try again when no provider is configured', async () => {
+    await mount();
+    component.prompt.set('Añade una entrada principal');
+    planService.propose.and.returnValue(EMPTY);
+
+    component.requestProposal();
+
+    expect(component.proposing()).toBeFalse();
+    expect(component.proposal()).toBeNull();
   });
 
   it('sends the unsaved draft for AI review and does not persist until the proposal is applied', async () => {

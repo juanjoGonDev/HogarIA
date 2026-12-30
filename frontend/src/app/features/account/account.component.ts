@@ -907,7 +907,7 @@ export class AccountComponent {
       this.toastService.success(this.i18n.t('account.imagen_cambiada'));
       this.closeAvatarModal();
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
+      const message = String((error as { message?: unknown } | null)?.message ?? '');
       // Se dice el fallo sin cerrar el modal: la foto ya esta encuadrada y perder el encuadre por
       // un reintentar seria obligar a recortar otra vez.
       // El `message` del server esta escrito por el server, en su idioma, y un fallo de red no es un

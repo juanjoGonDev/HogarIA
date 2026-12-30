@@ -80,6 +80,7 @@ export class RecipeService {
   private isLoadingSignal = signal(false);
   private recipesLoadErrorSignal = signal(false);
   private totalSignal = signal(0);
+  private totalCookedSignal = signal(0);
   private currentFilter: RecipeFilter | undefined;
   private retryFilter: RecipeFilter | undefined;
   private readonly listRequests = new LatestRequest();
@@ -89,6 +90,7 @@ export class RecipeService {
   readonly isLoading = this.isLoadingSignal.asReadonly();
   readonly recipesLoadError = this.recipesLoadErrorSignal.asReadonly();
   readonly total = this.totalSignal.asReadonly();
+  readonly totalCooked = this.totalCookedSignal.asReadonly();
 
   searchStepPhoto(scene: RecipeStepPhotoScene): Observable<RecipeStepPhoto | null> {
     const cached = this.stepPhotoSearchRequests.get(scene);
@@ -260,6 +262,7 @@ export class RecipeService {
           this.retryFilter = filter;
           this.recipesSignal.set(response.data.recipes.map(normalizeRecipe));
           this.totalSignal.set(response.data.total);
+          this.totalCookedSignal.set(response.data.totalCooked ?? 0);
           this.isLoadingSignal.set(false);
         }),
         catchError(() => {
@@ -310,29 +313,27 @@ export class RecipeService {
       );
   }
 
-  toggleFavorite(id: string): void {
-    this.http
-      .post<any>(`${this.apiUrl}/${id}/favorite`, {})
-      .pipe(
-        tap((response) => {
-          const isFavorite = response.data.isFavorite;
-          if (this.currentFilter?.isFavorite && !isFavorite) {
-            const current = this.recipesSignal();
-            const remaining = current.filter((recipe) => recipe.id !== id);
-            this.recipesSignal.set(remaining);
-            if (remaining.length < current.length) {
-              this.totalSignal.update((total) => Math.max(0, total - 1));
-            }
-            return;
+  toggleFavorite(id: string): Observable<boolean | null> {
+    return this.http.post<any>(`${this.apiUrl}/${id}/favorite`, {}).pipe(
+      tap((response) => {
+        const isFavorite = response.data.isFavorite;
+        if (this.currentFilter?.isFavorite && !isFavorite) {
+          const current = this.recipesSignal();
+          const remaining = current.filter((recipe) => recipe.id !== id);
+          this.recipesSignal.set(remaining);
+          if (remaining.length < current.length) {
+            this.totalSignal.update((total) => Math.max(0, total - 1));
           }
+          return;
+        }
 
-          this.recipesSignal.update((list) =>
-            list.map((r) => (r.id === id ? { ...r, isFavorite } : r))
-          );
-        }),
-        catchError(() => of(null))
-      )
-      .subscribe();
+        this.recipesSignal.update((list) =>
+          list.map((r) => (r.id === id ? { ...r, isFavorite } : r))
+        );
+      }),
+      map((response) => response.data.isFavorite as boolean),
+      catchError(() => of(null))
+    );
   }
 
   recordCooking(id: string): Observable<boolean> {

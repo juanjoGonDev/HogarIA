@@ -170,13 +170,26 @@ describe('OnboardingComponent kitchen step', () => {
     });
   });
 
-  it('uses the local defaults when loading the saved taste profile fails', () => {
+  it('never saves over a profile it could not load, and lets the user retry', () => {
     taste.load.and.returnValue(throwError(() => new Error('offline')));
     fixture.detectChanges();
 
-    expect(component.profile).toEqual(DEFAULT_HOME_PROFILE);
-    expect(component.mealTimes).toEqual(resolveMealTimes(null));
-    expect(component.progress()).toBeCloseTo(100 / 6);
+    expect(fixture.nativeElement.querySelector('.onboarding__nav')).toBeNull();
+    component.skip();
+    expect(taste.save).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/dashboard']);
+
+    taste.load.and.returnValue(
+      of({
+        taste: { ...emptyTasteProfile(), allergies: ['cacahuete'] },
+        onboarding: { status: 'pending', completedAt: null },
+        profile: DEFAULT_HOME_PROFILE
+      })
+    );
+    fixture.nativeElement.querySelector('[data-test="load-retry"] button').click();
+    fixture.detectChanges();
+    expect(component.taste.allergies).toEqual(['cacahuete']);
+    expect(fixture.nativeElement.querySelector('.onboarding__nav')).not.toBeNull();
   });
 
   it('keeps keyboard shortcuts out of text/button controls and advances for other targets', () => {

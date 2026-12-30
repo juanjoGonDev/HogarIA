@@ -570,6 +570,13 @@ recipeRoutes.get('/', async (c) => {
     .prepare(`SELECT COUNT(*) as total FROM recipes r ${whereClause}`)
     .get(...params) as Record<string, unknown>;
 
+  const { totalCooked } = db
+    .prepare(
+      `SELECT COALESCE(SUM(user_times_cooked), 0) AS totalCooked
+         FROM (SELECT ${USER_RECIPE_STATE_SQL} FROM recipes r)`
+    )
+    .get(userId, userId, userId, userId, userId) as { totalCooked: number };
+
   const recipes = db
     .prepare(
       `SELECT r.*, ${USER_RECIPE_STATE_SQL} FROM recipes r ${whereClause} ORDER BY ${sortColumn} ${sortOrder} LIMIT ? OFFSET ?`
@@ -584,6 +591,7 @@ recipeRoutes.get('/', async (c) => {
     data: {
       recipes: recipes.map(mapRecipe),
       total: countResult.total,
+      totalCooked,
       page: filter.page,
       pageSize: filter.pageSize
     }

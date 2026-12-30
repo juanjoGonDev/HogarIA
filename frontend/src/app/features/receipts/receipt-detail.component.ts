@@ -18,6 +18,7 @@ import { BadgeComponent } from '../../shared/components/ui/badge/badge.component
 import { InputComponent } from '../../shared/components/ui/input/input.component';
 import { PickerComponent } from '../../shared/components/ui/picker/picker.component';
 import { LoadingComponent } from '../../shared/components/ui/loading/loading.component';
+import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
 import { ModalComponent } from '../../shared/components/ui/modal/modal.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import type { TranslationKey } from '../../core/i18n';
@@ -161,6 +162,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
     InputComponent,
     PickerComponent,
     LoadingComponent,
+    LoadErrorComponent,
     ModalComponent,
     TranslatePipe
   ],
@@ -333,8 +335,8 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                   name="notes"
                   type="text"
                   [label]="'receipts.notas' | t"
-                  [ngModel]="t.notes ?? ''"
-                  (ngModelChange)="guardarNotas($event)"
+                  [ngModel]="notasDraft()"
+                  (ngModelChange)="cambiarNotas($event)"
                 />
               </div>
             }
@@ -575,17 +577,19 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
             <app-icon name="check_circle" [size]="22" [label]="null" />
             <div>
               <span class="ficha__confirmada-titulo">{{ 'receipts.confirmado' | t }}</span>
-              <span class="ficha__confirmada-detalle">
-                {{
-                  'receipts.confirmado_detalle'
-                    | t
-                      : {
-                          precios: resultado()?.pricesRecorded ?? 0,
-                          nuevas: resultado()?.pantryMoved ?? 0,
-                          sumadas: resultado()?.pantryMerged ?? 0
-                        }
-                }}
-              </span>
+              @if (resultado(); as resumen) {
+                <span class="ficha__confirmada-detalle">
+                  {{
+                    'receipts.confirmado_detalle'
+                      | t
+                        : {
+                            precios: resumen.pricesRecorded,
+                            nuevas: resumen.pantryMoved,
+                            sumadas: resumen.pantryMerged
+                          }
+                  }}
+                </span>
+              }
             </div>
             <app-button variant="outline" size="sm" type="button" routerLink="/pantry">
               {{ 'receipts.ver_inventario' | t }}
@@ -605,6 +609,8 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
             </app-button>
           </footer>
         }
+      } @else if (errorCarga()) {
+        <app-load-error [message]="'receipts.no_se_pudo_cargar' | t" (retry)="reintentarCarga()" />
       } @else {
         <app-loading />
       }
@@ -1491,6 +1497,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   readonly tiendaDraft = signal('');
   readonly direccionTiendaDraft = signal('');
   readonly fechaCompraDraft = signal('');
+  readonly notasDraft = signal('');
   readonly metadatosGuardando = signal(false);
   readonly metadatosGuardados = signal(false);
   readonly errorMetadatos = signal(false);
@@ -1512,6 +1519,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   readonly promocionGuardando = signal(false);
 
   readonly ticket = this.service.receipt;
+  readonly errorCarga = this.service.receiptError;
   readonly lineas = computed<LineaEnPantalla[]>(() =>
     (this.service.receipt()?.lines ?? []).map((linea) => ({
       ...linea,
@@ -1573,7 +1581,8 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
       (this.tiendaDraft().trim() || null) !== receipt.store ||
       this.normalizarDireccionTienda(this.direccionTiendaDraft()) !==
         (receipt.storeAddress ?? null) ||
-      (this.fechaCompraDraft() || null) !== receipt.purchaseDate
+      (this.fechaCompraDraft() || null) !== receipt.purchaseDate ||
+      (this.notasDraft().trim() || null) !== (receipt.notes ?? null)
     );
   });
 
@@ -1589,7 +1598,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   private readonly id: string;
   private pollActivo = false;
   private lineasPrevias = 0;
-  private metadatosDelServidor = { tienda: '', direccion: '', fecha: '' };
+  private metadatosDelServidor = { tienda: '', direccion: '', fecha: '', notas: '' };
 
   constructor() {
     this.id = String(this.route.snapshot.paramMap.get('id') ?? '');
@@ -1600,7 +1609,8 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
       const nuevos = {
         tienda: receipt.store ?? '',
         direccion: receipt.storeAddress ?? '',
-        fecha: receipt.purchaseDate ?? ''
+        fecha: receipt.purchaseDate ?? '',
+        notas: receipt.notes ?? ''
       };
       this.metadatosDelServidor = nuevos;
       // La IA puede terminar con la pantalla abierta: se actualiza solo lo que nadie ha tocado.
@@ -1609,6 +1619,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
         valor === previos.direccion ? nuevos.direccion : valor
       );
       this.fechaCompraDraft.update((valor) => (valor === previos.fecha ? nuevos.fecha : valor));
+      this.notasDraft.update((valor) => (valor === previos.notas ? nuevos.notas : valor));
     });
   }
 
@@ -1622,6 +1633,11 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.service.unwatch();
     this.pollActivo = false;
+  }
+
+  reintentarCarga(): void {
+    this.service.loadReceipt(this.id);
+    this.arrancarPoll();
   }
 
   variante(estado: ReceiptStatus) {
@@ -1809,6 +1825,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
       .subscribe({
         next: () => {
           const t = this.service.receipt();
+          if (!t && this.service.receiptError()) this.pollActivo = false;
           const ahora = t?.lines.length ?? 0;
           if (ahora > this.lineasPrevias) this.ultimaNueva.set(t!.lines[ahora - 1]?.id ?? null);
           this.lineasPrevias = ahora;
@@ -1842,6 +1859,11 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
     this.cambiarMetadatos();
   }
 
+  cambiarNotas(valor: string): void {
+    this.notasDraft.set(valor);
+    this.cambiarMetadatos();
+  }
+
   async guardarMetadatos(): Promise<void> {
     const current = this.ticket();
     if (!current || !this.metadatosCambiados() || this.fechaFutura() || this.metadatosGuardando()) {
@@ -1851,13 +1873,16 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
       store?: string | null;
       storeAddress?: string | null;
       purchaseDate?: string | null;
+      notes?: string | null;
     } = {};
     const store = this.tiendaDraft().trim() || null;
     const storeAddress = this.normalizarDireccionTienda(this.direccionTiendaDraft());
     const purchaseDate = this.fechaCompraDraft() || null;
+    const notes = this.notasDraft().trim() || null;
     if (store !== current.store) input.store = store;
     if (storeAddress !== (current.storeAddress ?? null)) input.storeAddress = storeAddress;
     if (purchaseDate !== current.purchaseDate) input.purchaseDate = purchaseDate;
+    if (notes !== (current.notes ?? null)) input.notes = notes;
 
     this.metadatosGuardando.set(true);
     this.metadatosGuardados.set(false);
@@ -1879,10 +1904,6 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
       .replace(/\s+/gu, ' ')
       .trim();
     return normalized || null;
-  }
-
-  async guardarNotas(valor: string): Promise<void> {
-    await this.service.updateReceipt(this.id, { notes: valor.trim() || null });
   }
 
   async editarLinea(linea: LineaEnPantalla, cambios: Partial<ReceiptItem>): Promise<void> {
@@ -2144,7 +2165,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
       variant: 'danger'
     });
     if (!aceptado) return;
-    await this.service.deleteReceipt(this.id);
+    if ((await this.service.deleteReceipt(this.id)) === null) return;
     this.toast.info(this.i18n.t('receipts.ticket_borrado'));
     void this.router.navigate(['/receipts']);
   }

@@ -1,8 +1,9 @@
 import { Injectable, DestroyRef, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable, interval, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { SILENT_TOAST } from '../interceptors/error.interceptor';
 import { ToastService } from './toast.service';
 import { I18nService } from './i18n.service';
 import {
@@ -49,6 +50,8 @@ export class ReceiptsService {
   /** La ficha abierta y su trabajo. */
   readonly receipt = signal<ReceiptDetail | null>(null);
   readonly loadingReceipt = signal(false);
+  readonly receiptError = signal(false);
+  private receiptId: string | null = null;
 
   /** La cola, para el icono de la cabecera. */
   readonly queue = signal<ReceiptQueueSnapshot>({
@@ -166,28 +169,41 @@ export class ReceiptsService {
   }
 
   loadReceipt(id: string): void {
+    this.receiptId = id;
+    if (this.receipt()?.id !== id) this.receipt.set(null);
+    this.receiptError.set(false);
     this.loadingReceipt.set(true);
     this.http
       .get<{ data: ReceiptDetail }>(`${this.apiUrl}/${id}`)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
+          if (this.receiptId !== id) return;
           this.receipt.set(response.data);
           this.loadingReceipt.set(false);
         },
-        error: () => this.loadingReceipt.set(false)
+        error: () => {
+          if (this.receiptId !== id) return;
+          this.receiptError.set(this.receipt() === null);
+          this.loadingReceipt.set(false);
+        }
       });
   }
 
   /** El poll de la ficha mientras el ticket esta en marcha. */
   refreshReceipt(id: string): Observable<null> {
-    return this.http.get<{ data: ReceiptDetail }>(`${this.apiUrl}/${id}`).pipe(
-      map((response) => {
-        this.receipt.set(response.data);
-        return null;
-      }),
-      catchError(() => of(null))
-    );
+    return this.http
+      .get<{ data: ReceiptDetail }>(`${this.apiUrl}/${id}`, {
+        // El latido se repite cada segundo: un aviso por latido taparia la pantalla.
+        context: new HttpContext().set(SILENT_TOAST, true)
+      })
+      .pipe(
+        map((response) => {
+          if ((this.receiptId ?? id) === id) this.receipt.set(response.data);
+          return null;
+        }),
+        catchError(() => of(null))
+      );
   }
 
   updateReceipt(
@@ -287,13 +303,15 @@ export class ReceiptsService {
 
   private async first<T>(source: Observable<T>): Promise<T | null> {
     try {
-      return await new Promise<T>((resolve, reject) => {
+      return await new Promise<T | null>((resolve, reject) => {
         const subscription = source.subscribe({
           next: (value) => {
             resolve(value);
             setTimeout(() => subscription.unsubscribe(), 0);
           },
-          error: reject
+          error: reject,
+          // El aviso de «falta un proveedor de IA» termina la peticion sin respuesta.
+          complete: () => resolve(null)
         });
       });
     } catch {

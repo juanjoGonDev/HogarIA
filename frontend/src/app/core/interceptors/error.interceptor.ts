@@ -301,8 +301,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       const last = recentlyShown.get(error.status) ?? 0;
       const throttleMs = error.status === 429 || error.status === 401 ? 30_000 : 4_000;
       // El conflicto de version lo explica la lista al recargarse; aqui solo saldria el codigo crudo.
+      // Un 401 con sesion lo resuelve `authInterceptor`: renueva y, si no puede, lo dice alli.
       const silent =
-        req.context?.get(SILENT_TOAST) === true || error.error?.message === 'LIST_VERSION_CONFLICT';
+        req.context?.get(SILENT_TOAST) === true ||
+        error.error?.message === 'LIST_VERSION_CONFLICT' ||
+        (error.status === 401 && req.headers.has('Authorization'));
       // Un 401 contra el propio login NO se cuenta aqui: esa pantalla ya dice su mensaje al lado
       // del campo, yrepetirlo es un mensaje que se desconfia de si mismo.
       const authAttempt = /^\/api\/auth\/(login|register|refresh|me)$/.test(req.url);
@@ -323,12 +326,15 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         );
       }
 
-      return throwError(() => ({
-        status: error.status,
-        message: errorMessage,
-        validation: Boolean(validationMessage),
-        original: error
-      }));
+      // Sigue siendo la respuesta HTTP: quien mira `error.code` o `instanceof` no la desenvuelve.
+      return throwError(() =>
+        Object.assign(Object.create(error), {
+          status: error.status,
+          message: errorMessage,
+          validation: Boolean(validationMessage),
+          original: error
+        })
+      );
     })
   );
 };

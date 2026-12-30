@@ -2107,7 +2107,12 @@ export class RecipesComponent implements OnInit {
   }
 
   toggleFavorite(recipe: Recipe): void {
-    this.recipeService.toggleFavorite(recipe.id);
+    this.recipeService.toggleFavorite(recipe.id).subscribe((isFavorite) => {
+      if (isFavorite === null) return;
+      this.selectedRecipe.update((current) =>
+        current?.id === recipe.id ? { ...current, isFavorite } : current
+      );
+    });
   }
 
   cookRecipe(recipe: Recipe): void {

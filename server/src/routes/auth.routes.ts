@@ -21,7 +21,12 @@ import { deleteUpload, parseImageDataUrl, MAX_AVATAR_BYTES, storeImage } from '.
 import { avatarImageSchema } from '../schemas/auth.schema.js';
 import type { AppEnv } from '../types/hono-env.js';
 import { seedDefaultsForUser } from '../utils/seed-data.js';
-import { readTasteResponse, saveTasteProfile, updateTasteSchema } from '../utils/taste-profile.js';
+import {
+  readStoredPreferences,
+  readTasteResponse,
+  saveTasteProfile,
+  updateTasteSchema
+} from '../utils/taste-profile.js';
 
 const authRoutes = new Hono<AppEnv>();
 
@@ -541,8 +546,9 @@ authRoutes.patch('/profile', authMiddleware, async (c) => {
   }
 
   if (input.preferences !== undefined) {
+    // The same column also stores tastes, allergies, modules and meal times.
     updates.push('preferences = ?');
-    values.push(JSON.stringify(input.preferences));
+    values.push(JSON.stringify({ ...readStoredPreferences(db, userId), ...input.preferences }));
   }
 
   if (updates.length > 0) {

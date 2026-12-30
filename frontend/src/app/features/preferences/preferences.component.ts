@@ -9,6 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { I18nService } from '../../core/services/i18n.service';
 import type { TranslationKey } from '../../core/i18n';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
 import { ChipSelectComponent } from '../../shared/components/ui/chip-select/chip-select.component';
 import { HomeProfilePickerComponent } from '../../shared/components/ui/home-profile-picker/home-profile-picker.component';
 import {
@@ -64,6 +65,7 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
     ChipSelectComponent,
     HomeProfilePickerComponent,
     IconComponent,
+    LoadErrorComponent,
     MealHoursComponent
   ],
   template: `
@@ -77,7 +79,13 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
         </div>
       </header>
 
-      <div class="preferences__tabs" role="tablist">
+      <app-load-error
+        *ngIf="loadFailed()"
+        [message]="'profile.no_se_pudieron_cargar' | t"
+        (retry)="load()"
+      />
+
+      <div class="preferences__tabs" role="tablist" *ngIf="!loadFailed()">
         <button
           *ngFor="let tab of tabs"
           type="button"
@@ -94,11 +102,14 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
         </button>
       </div>
 
-      <p class="preferences__notice" *ngIf="!tasteService.hasProfile() && !profile.modules.length">
+      <p
+        class="preferences__notice"
+        *ngIf="loaded() && !tasteService.hasProfile() && !profile.modules.length"
+      >
         {{ 'preferences.todavia_no_has_marcado' | t }}
       </p>
 
-      <section class="preferences__panel" [ngSwitch]="activeTab()">
+      <section class="preferences__panel" *ngIf="!loadFailed()" [ngSwitch]="activeTab()">
         <!-- ── Perfil del hogar: nivel y qué se quiere usar ── -->
         <ng-container *ngSwitchCase="'profile'">
           <h2 class="preferences__panel-title">{{ 'preferences.tu_perfil' | t }}</h2>
@@ -122,7 +133,9 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
 
         <!-- ── Alergias e intolerancias ── -->
         <ng-container *ngSwitchCase="'allergies'">
-          <h2 class="preferences__panel-title">{{ 'preferences.alergias_o_intolerancias' | t }}</h2>
+          <h2 class="preferences__panel-title">
+            {{ 'preferences.alergias_o_intolerancias' | t }}
+          </h2>
           <p class="preferences__panel-hint">
             {{ 'preferences.marca_todo_lo_que' | t }}
           </p>
@@ -251,8 +264,13 @@ const PREFERENCES_TABS = ['profile', 'allergies', 'tastes', 'meals', 'goal'] as 
         </ng-container>
       </section>
 
-      <footer class="preferences__actions" data-form-bar>
-        <app-button variant="primary" [loading]="tasteService.isLoading()" (onClick)="save()">
+      <footer class="preferences__actions" data-form-bar *ngIf="!loadFailed()">
+        <app-button
+          variant="primary"
+          [disabled]="!loaded()"
+          [loading]="tasteService.isLoading()"
+          (onClick)="save()"
+        >
           {{ 'preferences.guardar_preferencias' | t }}
         </app-button>
         <app-button *ngIf="hasUnsavedChanges()" variant="ghost" (onClick)="discard()">
@@ -547,6 +565,8 @@ export class PreferencesComponent implements OnInit {
   profile: HomeProfile = DEFAULT_HOME_PROFILE;
 
   readonly saved = signal(false);
+  readonly loaded = signal(false);
+  readonly loadFailed = signal(false);
   private savedSnapshot = this.snapshot();
 
   constructor() {
@@ -561,6 +581,11 @@ export class PreferencesComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.loadFailed.set(false);
     // El onboarding puede haber cambiado el perfil hace un momento: se pide
     // siempre, no vale el que pudo cargar el layout al abrir la app.
     this.tasteService.load().subscribe({
@@ -572,12 +597,9 @@ export class PreferencesComponent implements OnInit {
         this.mealTimes = this.tasteService.mealTimes();
         this.mealPlan = this.tasteService.mealPlan();
         this.markSaved();
+        this.loaded.set(true);
       },
-      error: () =>
-        this.toastService.error(
-          this.i18n.t('ui.error'),
-          this.i18n.t('profile.no_se_pudieron_cargar')
-        )
+      error: () => this.loadFailed.set(true)
     });
   }
 

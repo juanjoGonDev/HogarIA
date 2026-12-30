@@ -1285,6 +1285,10 @@ describe('la revision y el confirm', () => {
     const confirmado = await call('POST', `/${id}/confirm`);
     expect(confirmado.status).toBe(200);
 
+    const otraLectura = await call('POST', `/${id}/retry`);
+    expect(otraLectura.status).toBe(409);
+    expect((await call('GET', `/${id}`)).payload.data.status).toBe('confirmed');
+
     const stockAntes = db.prepare('SELECT name, quantity FROM ingredients ORDER BY name').all();
     const preciosAntes = db.prepare('SELECT COUNT(*) AS n FROM price_observations').get();
     const correccion = await call('PATCH', `/${id}`, {

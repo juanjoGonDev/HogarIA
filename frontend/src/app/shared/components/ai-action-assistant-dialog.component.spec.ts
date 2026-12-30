@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { EMPTY, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { AiActionAssistantService } from '../../core/services/ai-action-assistant.service';
 import { AiActionAssistantExecutionService } from '../../core/services/ai-action-assistant-execution.service';
 import { HouseholdService } from '../../core/services/household.service';
@@ -366,6 +366,21 @@ describe('AiActionAssistantDialogComponent', () => {
 
     expect(assistant.refine).toHaveBeenCalledTimes(1);
     expect(component.loading()).toBeTrue();
+  });
+
+  it('lets the user try again when no provider is configured and nothing was requested', () => {
+    assistant.propose.and.returnValue(EMPTY);
+    component.prompt.set('Añade lentejas');
+    component.propose();
+    expect(component.loading()).toBeFalse();
+
+    const plan = pantryPlan();
+    component.plan.set(plan);
+    component.beginRefine(plan.actions[0].id);
+    component.refinementPrompt.set('Cambia la cantidad a 750 g');
+    assistant.refine.and.returnValue(EMPTY);
+    component.refineCurrentAction();
+    expect(component.loading()).toBeFalse();
   });
 
   it('requires explicit meal participants, keeps drafts read-only through refinement, and confirms once', async () => {

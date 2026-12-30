@@ -11,6 +11,7 @@ import {
 } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { I18nService } from '../services/i18n.service';
+import { ToastService } from '../services/toast.service';
 
 type RefreshState = { kind: 'success'; token: string } | { kind: 'failure' } | null;
 
@@ -33,7 +34,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
 
-  const appLanguage = inject(I18nService).resolved();
+  const i18n = inject(I18nService);
+  const toast = inject(ToastService);
+  const appLanguage = i18n.resolved();
+  const announceEndedSession = () =>
+    toast.error(i18n.t('ui.sesion_caducada'), i18n.t('ui.la_sesion_que_guarda'));
 
   // Add token to request if available
   if (token) {
@@ -62,7 +67,6 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             catchError((refreshError) => {
               isRefreshing = false;
               refreshTokenSubject.next({ kind: 'failure' });
-              authService.logout();
               return throwError(() => refreshError);
             })
           );
@@ -72,6 +76,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
               isRefreshing = false;
               if (response === null) {
                 // AuthService already closed the session before its empty completion.
+                announceEndedSession();
                 refreshTokenSubject.next({ kind: 'failure' });
                 return throwError(() => error);
               }
@@ -80,6 +85,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
               if (!newToken) {
                 refreshTokenSubject.next({ kind: 'failure' });
                 authService.logout();
+                announceEndedSession();
                 return throwError(() => error);
               }
 

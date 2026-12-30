@@ -1,5 +1,7 @@
 import { fakeAsync, TestBed, tick, discardPeriodicTasks } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { HttpClient } from '@angular/common/http';
+import { EMPTY } from 'rxjs';
 import { I18nService } from './i18n.service';
 import { ReceiptsService } from './receipts.service';
 import { ToastService } from './toast.service';
@@ -134,6 +136,32 @@ describe('ReceiptsService', () => {
       .flush({ error: 'temporary' }, { status: 503, statusText: 'Service Unavailable' });
     expect(service.loadingReceipt()).toBeFalse();
     expect(service.receipt()).toEqual(DETAIL);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('never keeps another receipt on screen while one loads or fails', () => {
+    service.receipt.set(DETAIL);
+    service.loadReceipt('receipt-2');
+    expect(service.receipt()).toBeNull();
+    http
+      .expectOne(`${API}/receipt-2`)
+      .flush({}, { status: 503, statusText: 'Service Unavailable' });
+    expect(service.receiptError()).toBeTrue();
+
+    service.loadReceipt('receipt-2');
+    expect(service.receiptError()).toBeFalse();
+    const late = http.expectOne(`${API}/receipt-2`);
+    service.loadReceipt(RECEIPT.id);
+    http.expectOne(`${API}/${RECEIPT.id}`).flush({ data: DETAIL });
+    late.flush({ data: { ...DETAIL, id: 'receipt-2' } });
+    expect(service.receipt()?.id).toBe(RECEIPT.id);
+  });
+
+  it('settles an upload that the missing-provider notice stopped', async () => {
+    spyOn(TestBed.inject(HttpClient), 'post').and.returnValue(EMPTY);
+
+    await expectAsync(service.upload(new File(['x'], 'ticket.png'))).toBeResolvedTo(null);
+    await expectAsync(service.retryJob(RECEIPT.id)).toBeResolvedTo(null);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
