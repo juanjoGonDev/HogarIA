@@ -87,7 +87,8 @@ import {
 } from '../utils/household-meal-shopping-approval.store.js';
 import { canViewSharedMeals } from '../utils/shared-meal-calendar.store.js';
 import { distanceMeters, NearbyStoreLocator } from '../utils/store-locator.js';
-import { normalizeStoreAddress } from '../utils/store-geocoder.js';
+import { canonicalPantryUnit } from '../utils/pantry-unit.js';
+import { findStore, normalizeStoreAddress } from '../utils/store-geocoder.js';
 import {
   necesidadesDelPlan,
   preciosDeLaCasa,
@@ -669,27 +670,14 @@ shoppingRoutes.put('/lists/:id/items/location', async (c) => {
       const normalizedAddress = address ? normalizeStoreAddress(address) : '';
       const latitude = body.store.source === 'openstreetmap' ? body.store.latitude : null;
       const longitude = body.store.source === 'openstreetmap' ? body.store.longitude : null;
-      const existing = db
-        .prepare(
-          `SELECT * FROM stores
-           WHERE ${scope.clause} AND name = ? COLLATE NOCASE
-             AND COALESCE(normalized_address, '') = ?
-             AND ((? IS NULL AND latitude IS NULL AND longitude IS NULL)
-               OR (? IS NOT NULL AND latitude BETWEEN ? - 0.0005 AND ? + 0.0005
-                                AND longitude BETWEEN ? - 0.0005 AND ? + 0.0005))
-           LIMIT 1`
-        )
-        .get(
-          ...scope.params,
-          name,
-          normalizedAddress,
-          latitude,
-          latitude,
-          latitude,
-          latitude,
-          longitude,
-          longitude
-        ) as any;
+      const existing = findStore(
+        db
+          .prepare(`SELECT * FROM stores WHERE ${scope.clause} ORDER BY created_at, id`)
+          .all(...scope.params) as any[],
+        name,
+        address,
+        { latitude, longitude }
+      );
       const id = existing?.id ?? nanoid();
       const attribution =
         body.store.source === 'openstreetmap' ? config.geocoding.storeAttribution : null;
@@ -1307,12 +1295,16 @@ function upsertLine(
   // Misma linea pendiente (mismo producto y unidad) => se suma la cantidad.
   // Es lo que espera quien escribe «leche» dos veces: una fila, 2 unidades.
   const key = productKeyOf(body.name);
-  const existing = db
-    .prepare(
-      `SELECT * FROM shopping_list_items
-       WHERE list_id = ? AND product_key = ? AND deleted_at IS NULL AND COALESCE(unit, '') = COALESCE(?, '')`
-    )
-    .get(list.id, key, body.unit ?? null) as any;
+  const unit = canonicalPantryUnit(body.unit);
+  const existing = (
+    db
+      .prepare(
+        `SELECT * FROM shopping_list_items
+         WHERE list_id = ? AND product_key = ? AND deleted_at IS NULL AND checked = 0
+         ORDER BY position, id`
+      )
+      .all(list.id, key) as any[]
+  ).find((row) => canonicalPantryUnit(row.unit) === unit);
 
   if (existing) {
     // Se suma la cantidad y, si la linea nueva traia oferta, se la lleva puesta:
@@ -1399,27 +1391,8 @@ shoppingRoutes.post('/lists/:id/items/bulk', async (c) => {
         skipped.push({ name: line.name, reason: 'EMPTY_AFTER_NORMALIZE' });
         continue;
       }
-      const existing = db
-        .prepare(
-          `SELECT * FROM shopping_list_items
-           WHERE list_id = ? AND product_key = ? AND deleted_at IS NULL AND COALESCE(unit, '') = COALESCE(?, '')`
-        )
-        .get(list.id, key, line.unit ?? null) as any;
-
-      if (existing) {
-        db.prepare(
-          `UPDATE shopping_list_items
-             SET quantity = quantity + ?, updated_at = CURRENT_TIMESTAMP, updated_by = ?
-           WHERE id = ?`
-        ).run(line.quantity ?? 1, c.get('userId'), existing.id);
-        merged.push(db.prepare('SELECT * FROM shopping_list_items WHERE id = ?').get(existing.id));
-        continue;
-      }
-      added.push(
-        db
-          .prepare('SELECT * FROM shopping_list_items WHERE id = ?')
-          .get(insertItem(db, list.id, line, c.get('userId')))
-      );
+      const outcome = upsertLine(db, list, line, c.get('userId'));
+      (outcome.merged ? merged : added).push(outcome.row);
     }
     db.prepare(
       'UPDATE shopping_lists SET version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
@@ -2744,12 +2717,22 @@ shoppingRoutes.post('/suggested', async (c) => {
     ).run(userId, lista.id);
   }
 
+  const pendientes = new Set(
+    db
+      .prepare(
+        `SELECT product_key FROM shopping_list_items
+         WHERE list_id = ? AND checked = 0 AND deleted_at IS NULL`
+      )
+      .pluck()
+      .all(lista.id)
+  );
+  const nuevas = sugerencias.filter((fila) => !pendientes.has(productKeyOf(fila.name)));
   const insertar = db.prepare(
     `INSERT INTO shopping_list_items
        (id, list_id, name, product_key, quantity, unit, category, price_minor, note, position, source, added_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sugerida', ?)`
   );
-  sugerencias.forEach((fila, indice) => {
+  nuevas.forEach((fila, indice) => {
     insertar.run(
       nanoid(),
       lista.id,
@@ -2776,7 +2759,7 @@ shoppingRoutes.post('/suggested', async (c) => {
         ...readList(db, scope, lista.id),
         ...listTotals(db, lista.id),
         creada,
-        sugeridos: sugerencias.length
+        sugeridos: nuevas.length
       }
     },
     creada ? 201 : 200

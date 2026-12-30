@@ -1,3 +1,4 @@
+import { onHouseholdContextChange } from '../../core/utils/household-context';
 import { Component, effect, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -483,6 +484,13 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
   readonly arrastrando = signal(false);
   readonly subiendo = signal(false);
   readonly errorSubida = signal<string | null>(null);
+
+  constructor() {
+    onHouseholdContextChange(() => {
+      this.service.loadReceipts();
+      this.service.loadHistory();
+    });
+  }
 
   ngOnInit(): void {
     this.service.watch();

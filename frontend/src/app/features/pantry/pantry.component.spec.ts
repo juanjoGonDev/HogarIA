@@ -1,3 +1,4 @@
+import { HouseholdService } from '../../core/services/household.service';
 import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -16,6 +17,7 @@ import type {
 import { PantryComponent } from './pantry.component';
 
 describe('PantryComponent', () => {
+  const contextRevision = signal(0);
   let router: jasmine.SpyObj<Router>;
   let pantryService: jasmine.SpyObj<PantryService>;
   let toastService: jasmine.SpyObj<ToastService>;
@@ -69,6 +71,10 @@ describe('PantryComponent', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: HouseholdService,
+          useValue: { contextRevision, switchingHousehold: signal(false) }
+        },
         { provide: I18nService, useValue: { t: (key: string) => key, changeTick: signal(0) } },
         { provide: PantryService, useValue: pantryService },
         { provide: ToastService, useValue: toastService },
@@ -278,6 +284,15 @@ describe('PantryComponent', () => {
 
     component.anadirUnidad({ id: 'ingredient-2' } as Ingredient);
     expect(pantryService.updateIngredient).toHaveBeenCalledWith('ingredient-2', { quantity: 1 });
+  });
+
+  it('loads the inventory of the new home while the page stays open', () => {
+    createComponent();
+    TestBed.flushEffects();
+    pantryService.cargarInventarioCompleto.calls.reset();
+    contextRevision.update((revision) => revision + 1);
+    TestBed.flushEffects();
+    expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
   });
 
   it('reloads the inventory after an assistant action', async () => {
@@ -817,13 +832,14 @@ describe('PantryComponent', () => {
       component.ingredientCategoriesNoAll.length + 1
     );
     expect(component.opcionesUbicacion().map((option) => option.value)).toEqual([
+      '',
       'fridge',
       'freezer',
       'pantry',
       'counter'
     ]);
     rowView(component).elegirUbicacion(null);
-    expect(component.formData.location).toBe('pantry');
+    expect(component.formData.location).toBe('');
     rowView(component).elegirUbicacion('counter');
     expect(component.formData.location).toBe('counter');
   });

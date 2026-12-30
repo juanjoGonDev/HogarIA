@@ -150,6 +150,7 @@ describe('RecipesComponent', () => {
       isLoading: signal(false),
       recipesLoadError: signal(false),
       loadRecipes: jasmine.createSpy('loadRecipes'),
+      retryLoadRecipes: jasmine.createSpy('retryLoadRecipes'),
       getRecipe: jasmine.createSpy('getRecipe').and.returnValue(of(null)),
       createRecipe: jasmine.createSpy('createRecipe').and.returnValue(of(RECIPE)),
       toggleFavorite: jasmine.createSpy('toggleFavorite'),
@@ -191,6 +192,8 @@ describe('RecipesComponent', () => {
   function createHouseholdService() {
     return {
       activeHouseholdId: signal<string | null>(null),
+      contextRevision: signal(0),
+      switchingHousehold: signal(false),
       household: signal<any>(null),
       defaultServings: jasmine.createSpy('defaultServings').and.returnValue(2),
       ensureHousehold: jasmine.createSpy('ensureHousehold')
@@ -277,6 +280,14 @@ describe('RecipesComponent', () => {
     fixture = TestBed.createComponent(RecipesComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('loads the recipes of the new home while the page stays open', () => {
+    fixture.detectChanges();
+    expect(recipes.retryLoadRecipes).not.toHaveBeenCalled();
+    household.contextRevision.set(1);
+    fixture.detectChanges();
+    expect(recipes.retryLoadRecipes).toHaveBeenCalledTimes(1);
   });
 
   it('loads dependencies and builds a normalized catalog filter from route state', () => {

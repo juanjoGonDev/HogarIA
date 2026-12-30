@@ -1,4 +1,5 @@
 import { productKeyOf } from './product-key.js';
+import { convertPantryQuantity } from './pantry-unit.js';
 import { ritmoDe, type CaducidadRow, type Compra } from './caducidades.js';
 
 /**
@@ -104,7 +105,8 @@ export function productosSugeribles(
     }
     // Dos filas de la misma clave: el stock se suma, la caducidad manda la mas cercana y el
     // ritmo el primero que lo tenga (es el mismo producto: es el mismo ritmo).
-    previa.quantity += fila.quantity ?? 0;
+    previa.quantity +=
+      convertPantryQuantity(fila.quantity ?? 0, fila.unit ?? '', previa.unit ?? '') ?? 0;
     const daysLeft = fila.daysLeft ?? null;
     if (daysLeft !== null && (previa.daysLeft === null || daysLeft < previa.daysLeft)) {
       previa.daysLeft = daysLeft;
@@ -176,9 +178,13 @@ export function mejorTiendaDe(observaciones: ObservacionDePrecio[]): {
 
 /** 'unit' (las recetas) y 'ud' (la despensa) son la misma unidad con dos nombres. */
 function unidadCanonica(unidad: string | null | undefined): string {
-  const texto = String(unidad ?? '').trim().toLowerCase();
+  const texto = String(unidad ?? '')
+    .trim()
+    .toLowerCase();
   if (!texto) return '';
-  return texto === 'unit' || texto === 'units' || texto === 'unidad' || texto === 'unidades' ? 'ud' : texto;
+  return texto === 'unit' || texto === 'units' || texto === 'unidad' || texto === 'unidades'
+    ? 'ud'
+    : texto;
 }
 
 /** La cantidad que falta para cubrir el horizonte, redondeada al pack en que se compra. */
@@ -222,8 +228,8 @@ export function sugerenciasDeCompra(entrada: {
     const clave = productKeyOf(need.name);
     const unidad = unidadCanonica(need.unit);
     const necesidades = planPorClave.get(clave) ?? [];
-    const previa = necesidades.find((n) => n.unit === unidad);
-    if (previa) previa.cantidad += need.quantity;
+    const previa = necesidades.find((n) => convertPantryQuantity(1, unidad, n.unit) !== null);
+    if (previa) previa.cantidad += convertPantryQuantity(need.quantity, unidad, previa.unit)!;
     else necesidades.push({ cantidad: need.quantity, unit: unidad });
     planPorClave.set(clave, necesidades);
   }
@@ -233,7 +239,9 @@ export function sugerenciasDeCompra(entrada: {
   // Los productos registrados: caducidad, ritmo y stock.
   for (const producto of productos.values()) {
     const ritmo =
-      producto.cadaDias && producto.cadaDias > 0 && producto.unidadesPorCompra &&
+      producto.cadaDias &&
+      producto.cadaDias > 0 &&
+      producto.unidadesPorCompra &&
       producto.unidadesPorCompra > 0
         ? { diasPorUnidad: producto.cadaDias / producto.unidadesPorCompra }
         : null;
@@ -245,10 +253,17 @@ export function sugerenciasDeCompra(entrada: {
     const candidatos: { motivo: MotivoDeSugerencia; cantidad: number; unit: string | null }[] = [];
 
     // 1) El plan de la semana pide mas de lo que hay. Solo se descuenta el stock de la MISMA
-    //    unidad (400 g contra 2 ud no se restan): lo que llega en otra unidad se pide entero.
+    //    medida (400 g contra 2 ud no se restan): lo que llega en otra unidad se pide entero.
     for (const necesidad of planPorClave.get(producto.clave) ?? []) {
-      const mismaUnidad = unidadCanonica(producto.unit) === necesidad.unit;
-      const faltan = Math.ceil(necesidad.cantidad - (mismaUnidad ? producto.quantity : 0));
+      const enUnidadPropia = convertPantryQuantity(
+        necesidad.cantidad,
+        necesidad.unit,
+        producto.unit ?? ''
+      );
+      const mismaUnidad = enUnidadPropia !== null;
+      const faltan = Math.ceil(
+        Number((mismaUnidad ? enUnidadPropia - producto.quantity : necesidad.cantidad).toFixed(6))
+      );
       if (faltan > 0) {
         candidatos.push({
           motivo: 'para_el_plan',
@@ -272,7 +287,11 @@ export function sugerenciasDeCompra(entrada: {
         });
       }
     } else if (ritmo && producto.quantity * ritmo.diasPorUnidad < HORIZONTE_DIAS) {
-      const cantidad = cubrirHorizonte(producto.quantity, ritmo.diasPorUnidad, producto.unidadesPorCompra);
+      const cantidad = cubrirHorizonte(
+        producto.quantity,
+        ritmo.diasPorUnidad,
+        producto.unidadesPorCompra
+      );
       if (cantidad > 0) candidatos.push({ motivo: 'se_acaba', cantidad, unit: producto.unit });
     }
 
@@ -281,7 +300,8 @@ export function sugerenciasDeCompra(entrada: {
       if (unidadesPorDia !== null) {
         const sobrevive = Math.max(0, producto.daysLeft * unidadesPorDia);
         const perdidas = Math.ceil(producto.quantity - sobrevive);
-        if (perdidas > 0) candidatos.push({ motivo: 'caduca', cantidad: perdidas, unit: producto.unit });
+        if (perdidas > 0)
+          candidatos.push({ motivo: 'caduca', cantidad: perdidas, unit: producto.unit });
       } else if (producto.daysLeft < 0 && producto.quantity > 0) {
         // Ya caducado y sin ritmo que diga cuanto se consume: se repone lo que se perdio.
         candidatos.push({
@@ -296,7 +316,8 @@ export function sugerenciasDeCompra(entrada: {
     // La cantidad manda, y el motivo es el de esa cantidad (empate → el motivo mas urgente).
     const ganador = candidatos.reduce((mejor, otro) =>
       otro.cantidad > mejor.cantidad ||
-      (otro.cantidad === mejor.cantidad && ORDEN_DE_MOTIVO[otro.motivo] < ORDEN_DE_MOTIVO[mejor.motivo])
+      (otro.cantidad === mejor.cantidad &&
+        ORDEN_DE_MOTIVO[otro.motivo] < ORDEN_DE_MOTIVO[mejor.motivo])
         ? otro
         : mejor
     );
@@ -360,9 +381,8 @@ function filaDe(
 
 /** Las observaciones de precio de la casa, agrupadas por clave de producto. */
 export function preciosDeLaCasa(db: SqlDb, userId: string): Map<string, ObservacionDePrecio[]> {
-  const casa = db
-    .prepare('SELECT household_id AS hid FROM users WHERE id = ?')
-    .get(userId) as { hid: string | null } | undefined;
+  const casa = db.prepare('SELECT household_id AS hid FROM users WHERE id = ?').get(userId) as
+    { hid: string | null } | undefined;
   const filas = db
     .prepare(
       `SELECT product_key, store_name, price_minor, quantity, observed_at
@@ -386,14 +406,9 @@ export function preciosDeLaCasa(db: SqlDb, userId: string): Map<string, Observac
  * no opcionales, escalados a las raciones apuntadas (2 raciones de una receta de 4 son media
  * receta, y las cantidades de la lista tienen que decirlo).
  */
-export function necesidadesDelPlan(
-  db: SqlDb,
-  userId: string,
-  hoy: string
-): NecesidadDelPlan[] {
-  const casa = db
-    .prepare('SELECT household_id AS hid FROM users WHERE id = ?')
-    .get(userId) as { hid: string | null } | undefined;
+export function necesidadesDelPlan(db: SqlDb, userId: string, hoy: string): NecesidadDelPlan[] {
+  const casa = db.prepare('SELECT household_id AS hid FROM users WHERE id = ?').get(userId) as
+    { hid: string | null } | undefined;
   const hid = casa?.hid ?? null;
   const filas = db
     .prepare(
@@ -401,8 +416,10 @@ export function necesidadesDelPlan(
        FROM meals m
        JOIN weekly_calendars wc ON wc.id = m.calendar_id
        JOIN recipes r ON r.id = m.recipe_id
+       LEFT JOIN meal_consumptions mc ON mc.meal_id = m.id
        WHERE (wc.user_id = ? OR (wc.household_id IS NOT NULL AND wc.household_id = ?))
          AND m.recipe_id IS NOT NULL
+         AND mc.meal_id IS NULL
          AND m.date >= ? AND m.date <= date(?, '+${HORIZONTE_DIAS - 1} days')`
     )
     .all(userId, hid, hoy, hoy) as {

@@ -2184,7 +2184,12 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   async borrar(): Promise<void> {
     const aceptado = await this.confirm.confirm({
       title: this.i18n.t('receipts.borrar_el_ticket'),
-      message: this.ticket()?.store ?? this.ticket()?.fileName ?? '',
+      message: [
+        this.ticket()?.store ?? this.ticket()?.fileName,
+        this.ticket()?.status === 'confirmed' && this.i18n.t('receipts.borrar_conserva_datos')
+      ]
+        .filter(Boolean)
+        .join('. '),
       confirmText: this.i18n.t('common.delete'),
       variant: 'danger'
     });

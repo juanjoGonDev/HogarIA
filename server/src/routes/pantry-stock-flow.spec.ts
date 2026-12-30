@@ -129,6 +129,17 @@ describe.each(Object.keys(paths))('adding stock through %s', (path) => {
     ]);
   });
 
+  it('adds to the product wherever it is kept', async () => {
+    db.prepare(
+      `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, location)
+       VALUES (?, ?, ?, 'Leche', 'dairy', 1, 'l', 'fridge')`
+    ).run(`milk-${++sequence}`, user, home);
+    await add({ name: 'Leche', quantity: 1, unit: 'l' });
+    expect(db.prepare('SELECT quantity, location FROM ingredients').all()).toEqual([
+      { quantity: 2, location: 'fridge' }
+    ]);
+  });
+
   it('restocks an empty product with the unit that was bought and keeps its category', async () => {
     db.prepare(
       `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit)

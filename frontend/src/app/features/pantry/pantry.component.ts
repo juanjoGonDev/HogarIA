@@ -1,3 +1,4 @@
+import { onHouseholdContextChange } from '../../core/utils/household-context';
 import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import {
   Component,
@@ -1871,6 +1872,11 @@ export class PantryComponent implements OnInit {
    * y a prueba de F5. `?section=` ya no existe: la tabla del catalogo lo sustituye.
    */
   constructor() {
+    onHouseholdContextChange(() => {
+      this.pantryService.loadCategories();
+      void this.recargarInventario();
+      void this.loadUtensils();
+    });
     this.destroyRef.onDestroy(() => {
       for (const cleanup of this.pendingStockFocusCleanups) cleanup();
     });
@@ -1896,7 +1902,7 @@ export class PantryComponent implements OnInit {
     quantity: 0,
     unit: 'g' as MeasurementUnit,
     category: 'other' as PantryCategoryKey,
-    location: 'pantry' as StorageLocation,
+    location: '' as StorageLocation | '',
     expirationDate: '',
     notes: ''
   };
@@ -1928,6 +1934,9 @@ export class PantryComponent implements OnInit {
   readonly opcionesUbicacion = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
     return [
+      ...(this.editingIngredient()
+        ? []
+        : [{ value: '', label: this.i18n.t('pantry.ubicacion_automatica') }]),
       { value: 'fridge', label: this.i18n.t('pantry.nevera') },
       { value: 'freezer', label: this.i18n.t('pantry.congelador') },
       { value: 'pantry', label: this.i18n.t('pantry.title') },
@@ -1936,7 +1945,7 @@ export class PantryComponent implements OnInit {
   });
 
   protected elegirUbicacion(valor: string | null): void {
-    this.formData.location = (valor ?? 'pantry') as StorageLocation;
+    this.formData.location = (valor ?? '') as StorageLocation | '';
   }
 
   /** El gestor del catalogo de la casa: dos rutas, no dos modales. */
@@ -2268,7 +2277,11 @@ export class PantryComponent implements OnInit {
       return;
     }
     this.isSaving.set(true);
-    const data = { ...this.formData, expirationDate: this.formData.expirationDate || undefined };
+    const data = {
+      ...this.formData,
+      location: this.formData.location || undefined,
+      expirationDate: this.formData.expirationDate || undefined
+    };
     const editing = this.editingIngredient();
     // Al editar, vaciar la fecha es quitarla: `undefined` diria «no la toques».
     const expirationDate = data.expirationDate ?? null;
@@ -2448,7 +2461,7 @@ export class PantryComponent implements OnInit {
       quantity: 0,
       unit: 'g' as MeasurementUnit,
       category: 'other',
-      location: 'pantry',
+      location: '',
       expirationDate: '',
       notes: ''
     };

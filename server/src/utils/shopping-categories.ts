@@ -50,7 +50,16 @@ export function categoryKey(name: string): string {
 
 /** Color determinista para una seccion nueva: se elige del mismo abanico siempre. */
 export function colorForNewCategory(seed: string): string {
-  const PALETTE = ['#4CAF50', '#B26A00', '#E05A5A', '#4FA3D1', '#6C8AE4', '#C99A2E', '#8E5AC8', '#2FA79B'];
+  const PALETTE = [
+    '#4CAF50',
+    '#B26A00',
+    '#E05A5A',
+    '#4FA3D1',
+    '#6C8AE4',
+    '#C99A2E',
+    '#8E5AC8',
+    '#2FA79B'
+  ];
   let hash = 0;
   for (const character of seed) hash = (hash * 31 + character.codePointAt(0)!) % 9973;
   return PALETTE[hash % PALETTE.length];
@@ -65,22 +74,34 @@ type Db = import('better-sqlite3').Database;
  * cuenta, y ademas el alta de un usuario nuevo tendria que engancharse a otro sitio.
  */
 export function ensureDefaultCategories(db: Db, userId: string, householdId: string | null): void {
-  const { count } = db.prepare('SELECT COUNT(*) AS count FROM shopping_categories WHERE user_id = ?').get(userId) as {
-    count: number;
-  };
+  const { count } = db
+    .prepare(
+      'SELECT COUNT(*) AS count FROM shopping_categories WHERE user_id = ? OR household_id = ?'
+    )
+    .get(userId, householdId) as { count: number };
   if (count > 0) return;
   DEFAULT_CATEGORIES.forEach((seed, index) => {
     db.prepare(
       `INSERT INTO shopping_categories (id, user_id, household_id, key, name, color, position)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(`cat-${userId}-${index}`, userId, householdId, categoryKey(seed.name), seed.name, seed.color, index);
+    ).run(
+      `cat-${userId}-${index}`,
+      userId,
+      householdId,
+      categoryKey(seed.name),
+      seed.name,
+      seed.color,
+      index
+    );
   });
 }
 
 export function listCategories(db: Db, clause: string, params: unknown[]) {
-  return db
+  const rows = db
     .prepare(`SELECT * FROM shopping_categories WHERE ${clause} ORDER BY position ASC, name ASC`)
     .all(...params) as any[];
+  // Each member used to get their own copy of the default sections.
+  return rows.filter((row, index) => rows.findIndex((other) => other.key === row.key) === index);
 }
 
 /**
@@ -99,10 +120,18 @@ export type UpsertResult = { category: any; created: boolean };
 /** Crear o reutilizar: idempotente por clave, que es lo que necesita la IA al proponer una. */
 export function upsertCategory(
   db: Db,
-  input: { userId: string; householdId: string | null; name: string; color?: string | null; idFactory: () => string }
+  input: {
+    userId: string;
+    householdId: string | null;
+    name: string;
+    color?: string | null;
+    idFactory: () => string;
+  }
 ): UpsertResult {
   const scopeClause = input.householdId ? '(user_id = ? OR household_id = ?)' : 'user_id = ?';
-  const scopeParams: unknown[] = input.householdId ? [input.userId, input.householdId] : [input.userId];
+  const scopeParams: unknown[] = input.householdId
+    ? [input.userId, input.householdId]
+    : [input.userId];
 
   const key = categoryKey(input.name);
   const existing = findCategory(db, scopeClause, scopeParams, key);

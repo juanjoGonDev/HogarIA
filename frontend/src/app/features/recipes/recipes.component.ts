@@ -1,3 +1,4 @@
+import { onHouseholdContextChange } from '../../core/utils/household-context';
 import {
   afterNextRender,
   Component,
@@ -1199,6 +1200,10 @@ export class RecipesComponent implements OnInit {
   }
 
   constructor() {
+    onHouseholdContextChange(() => {
+      this.recipeService.retryLoadRecipes();
+      this.pantryService.loadIngredients();
+    });
     effect(() => {
       if (this.recipeService.isLoading() || this.recipeService.recipesLoadError()) return;
       const lastPage = this.pageCount();

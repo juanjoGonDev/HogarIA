@@ -1,3 +1,4 @@
+import { HouseholdService } from '../../core/services/household.service';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -40,6 +41,7 @@ function ticket(id: string, status: ReceiptStatus = 'review'): Receipt {
 }
 
 describe('ReceiptsComponent', () => {
+  const contextRevision = signal(0);
   let fixture: ComponentFixture<ReceiptsComponent>;
   let component: ReceiptsComponent;
   let service: jasmine.SpyObj<ReceiptsService>;
@@ -90,6 +92,10 @@ describe('ReceiptsComponent', () => {
       providers: [
         { provide: ReceiptsService, useValue: service },
         {
+          provide: HouseholdService,
+          useValue: { contextRevision, switchingHousehold: signal(false) }
+        },
+        {
           provide: I18nService,
           useValue: {
             changeTick: signal(0),
@@ -114,6 +120,14 @@ describe('ReceiptsComponent', () => {
     fixture.destroy();
 
     expect(service.unwatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the receipts of the new home while the page stays open', () => {
+    fixture.detectChanges();
+    contextRevision.update((revision) => revision + 1);
+    fixture.detectChanges();
+    expect(service.loadReceipts).toHaveBeenCalledTimes(2);
+    expect(service.loadHistory).toHaveBeenCalledTimes(2);
   });
 
   it('refreshes active tickets and history when a watched queue job changes state', async () => {

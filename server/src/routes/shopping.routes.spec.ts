@@ -1265,6 +1265,24 @@ describe('/lists/:id/items', () => {
     expect(leche.quantity).toBe(3);
   });
 
+  it('leaves the bought line alone when the product is needed again', async () => {
+    const list = await createList(alice);
+    const first = await data(
+      await call(alice, 'POST', `/lists/${list.id}/items`, { name: 'Leche', unit: 'l' })
+    );
+    await call(alice, 'PATCH', `/lists/${list.id}/items/${first.id}`, { checked: true });
+    await call(alice, 'POST', `/lists/${list.id}/items`, { name: 'Leche', unit: 'l' });
+    await call(alice, 'POST', `/lists/${list.id}/items/bulk`, {
+      lines: '',
+      items: [{ name: 'leche', quantity: 2, unit: 'L' }]
+    });
+    const { items } = await data(await call(alice, 'GET', `/lists/${list.id}`));
+    expect(items.map((i: any) => [Number(i.checked), i.quantity]).sort()).toEqual([
+      [0, 3],
+      [1, 1]
+    ]);
+  });
+
   it('marcar y desmarcar acepta las formas que manda la UI', async () => {
     const list = await createList(alice);
     const item = await data(await call(alice, 'POST', `/lists/${list.id}/items`, { name: 'Pan' }));
@@ -1553,6 +1571,10 @@ describe('precios y estimacion', () => {
 
     const list = await createList(alice, 'Compra compartida');
     expect((await call(bob, 'GET', `/lists/${list.id}`)).ok).toBe(true);
+
+    await call(alice, 'GET', '/categories');
+    const names = (await data(await call(bob, 'GET', '/categories'))).map((row: any) => row.name);
+    expect(new Set(names).size).toBe(names.length);
 
     await call(alice, 'POST', `/prices`, { productName: 'Galletas', priceMinor: 120 });
     const bobSeesIt = await data(await call(bob, 'GET', '/prices'));

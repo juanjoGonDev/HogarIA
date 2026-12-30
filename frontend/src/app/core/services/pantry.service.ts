@@ -1,3 +1,4 @@
+import { onHouseholdContextChange } from '../utils/household-context';
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams, HttpErrorResponse, HttpContext } from '@angular/common/http';
 import { Observable, firstValueFrom, tap, map, catchError, of, throwError } from 'rxjs';
@@ -40,6 +41,17 @@ import { CaducidadRow } from '../../shared/models/caducidades.model';
 export class PantryService {
   private readonly apiUrl = `${environment.apiUrl}/pantry`;
   private http = inject(HttpClient);
+
+  constructor() {
+    onHouseholdContextChange(() => {
+      this.ingredientsSignal.set([]);
+      this.utensilsSignal.set([]);
+      this.statsSignal.set(null);
+      this.totalSignal.set(0);
+      this.caducidades.set([]);
+      this.categoriesSignal.set([]);
+    });
+  }
 
   // Signals
   private ingredientsSignal = signal<Ingredient[]>([]);

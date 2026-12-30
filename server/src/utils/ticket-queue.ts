@@ -66,7 +66,7 @@ import { isFuturePurchaseDate, ticketAnswerSchema } from '../schemas/receipts.sc
 import { RECEIPT_RESPONSE_FORMAT } from '../schemas/ai-generated-output.schema.js';
 import { leerTicket } from './ticket-files.js';
 import { aiJobLeaseSeconds } from './ai-timeout.js';
-import { normalizeStoreAddress, type StoreGeocodeResult } from './store-geocoder.js';
+import { findStore, normalizeStoreAddress, type StoreGeocodeResult } from './store-geocoder.js';
 import { storeGeocoder } from './store-geocoder-runtime.js';
 
 // The queue is local to this process/database. Jobs wake it directly; the slow
@@ -2000,14 +2000,23 @@ export function registrarTienda(
   const longitude = validCoordinates ? Number(location!.longitude) : null;
   const attribution = validCoordinates ? (location?.attribution?.text ?? null) : null;
   const attributionUrl = validCoordinates ? (location?.attribution?.url ?? null) : null;
-  const ya = db
-    .prepare(
-      `SELECT id FROM stores WHERE lower(trim(name)) = lower(trim(?))
-       AND (household_id = ? OR (household_id IS NULL AND user_id = ?))
-       AND normalized_address IS ?
-       ORDER BY created_at, id LIMIT 1`
-    )
-    .get(limpia, householdId, userId, normalizedAddress) as { id: string } | undefined;
+  const ya = findStore(
+    db
+      .prepare(
+        `SELECT id, name, address, latitude, longitude FROM stores
+         WHERE household_id = ? OR (household_id IS NULL AND user_id = ?)
+         ORDER BY created_at, id`
+      )
+      .all(householdId, userId) as {
+      id: string;
+      name: string;
+      address: string | null;
+      latitude: number | null;
+      longitude: number | null;
+    }[],
+    limpia,
+    address
+  );
   if (ya) {
     db.prepare(
       `UPDATE stores SET

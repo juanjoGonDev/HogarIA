@@ -1,3 +1,4 @@
+import { categoryKey } from './shopping-categories.js';
 const DEFAULT_ENDPOINT = 'https://nominatim.openstreetmap.org/search';
 const REQUEST_INTERVAL_MS = 1000;
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -68,6 +69,34 @@ export function normalizeStoreAddress(address: string): string {
     .replace(/[\u0000-\u001f\u007f-\u009f]/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim();
+}
+
+/** Same shop whatever the case, accents or punctuation; without an address, the place decides. */
+export function findStore<
+  T extends {
+    name: string;
+    address: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  }
+>(
+  rows: readonly T[],
+  name: string,
+  address: string | null | undefined,
+  place?: { latitude: number | null; longitude: number | null }
+): T | undefined {
+  const key = categoryKey(name);
+  const addressKey = categoryKey(address ?? '');
+  const near = (a: number | null, b: number | null) =>
+    a === null || b === null ? a === b : Math.abs(a - b) <= 0.0005;
+  return rows.find(
+    (row) =>
+      categoryKey(row.name) === key &&
+      categoryKey(row.address ?? '') === addressKey &&
+      (addressKey !== '' ||
+        !place ||
+        (near(row.latitude, place.latitude) && near(row.longitude, place.longitude)))
+  );
 }
 
 function parseCoordinate(value: unknown): number | null {

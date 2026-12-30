@@ -1,3 +1,4 @@
+import { findStore } from './store-geocoder.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createStoreGeocoder, normalizeStoreAddress } from './store-geocoder.js';
 
@@ -233,5 +234,37 @@ describe('createStoreGeocoder', () => {
       longitude: null
     });
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('findStore', () => {
+  const row = (
+    id: string,
+    name: string,
+    address: string | null,
+    latitude: number | null = null
+  ) => ({
+    id,
+    name,
+    address,
+    latitude,
+    longitude: latitude
+  });
+  const rows = [
+    row('a', 'Día', 'Calle Mayor, 3'),
+    row('b', 'Día', null, 40),
+    row('c', 'Día', null)
+  ];
+
+  it('finds the same shop whatever the case, accents or punctuation', () => {
+    expect(findStore(rows, 'DIA', 'calle  mayor 3')?.id).toBe('a');
+    expect(findStore(rows, 'Dia', 'Calle Mayor 5')).toBeUndefined();
+  });
+
+  it('tells shops without an address apart by their place', () => {
+    const place = (at: number | null) => ({ latitude: at, longitude: at });
+    expect(findStore(rows, 'Dia', null, place(40.0001))?.id).toBe('b');
+    expect(findStore(rows, 'Dia', null, place(null))?.id).toBe('c');
+    expect(findStore(rows, 'Dia', null, place(41))).toBeUndefined();
   });
 });

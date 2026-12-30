@@ -872,14 +872,19 @@ describe('ShoppingService', () => {
     });
 
     it('adds bulk lines and reloads the list', async () => {
-      const result = service.addLines(LIST_ID, 'Leche\nPan');
+      const result = service.addLines(LIST_ID, '2 l Leche\n\n1. Pan');
       const bulk = http.expectOne(`${API}/lists/${LIST_ID}/items/bulk`);
-      expect(bulk.request.body).toEqual({ lines: 'Leche\nPan' });
-      const data = { added: 1, merged: 1, skipped: [{ name: 'Pan', reason: 'duplicate' }] };
-      bulk.flush({ data });
+      expect(bulk.request.body).toEqual({
+        lines: '',
+        items: [
+          { name: 'Leche', quantity: 2, unit: 'L' },
+          { name: 'Pan', quantity: 1, unit: null }
+        ]
+      });
+      bulk.flush({ data: { added: [makeItem()], merged: [makeItem()], skipped: [] } });
       http.expectOne(`${API}/lists/${LIST_ID}`).flush({ data: { ...makeList(), items: [] } });
       http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
-      await expectAsync(result).toBeResolvedTo(data);
+      await expectAsync(result).toBeResolvedTo({ added: 1, merged: 1, skipped: [] });
     });
 
     it('updates synchronously optimistically, then reloads detail if the patch fails', async () => {

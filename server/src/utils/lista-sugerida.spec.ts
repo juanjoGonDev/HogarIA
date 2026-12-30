@@ -23,11 +23,7 @@ function dia(desplazado: number): string {
 }
 
 /** Una fila de caducidades como la que produce `caducidadesDe`, con lo que usa el motor. */
-function fila(
-  name: string,
-  quantity: number,
-  extra: Partial<CaducidadRow> = {}
-): CaducidadRow {
+function fila(name: string, quantity: number, extra: Partial<CaducidadRow> = {}): CaducidadRow {
   return {
     id: name,
     name,
@@ -130,6 +126,16 @@ describe('sugerenciasDeCompra', () => {
       plan: [{ name: 'Tomate', quantity: 400, unit: 'g' }]
     });
     expect(filas[0]).toMatchObject({ motivo: 'para_el_plan', quantity: 250, unit: 'g' });
+  });
+
+  it('subtracts kg from g and answers in the unit of the inventory', () => {
+    const plan = (quantity: number) => ({ plan: [{ name: 'Arroz', quantity, unit: 'g' }] });
+    const stock = [fila('Arroz', 1, { unit: 'kg' })];
+    expect(sugerir(stock, new Map(), plan(200))).toHaveLength(0);
+    expect(sugerir(stock, new Map(), plan(1800))[0]).toMatchObject({ quantity: 1, unit: 'kg' });
+    const split = [fila('Arroz', 1, { unit: 'kg' }), fila('Arroz', 500, { unit: 'g' })];
+    expect(sugerir(split, new Map(), plan(1400))).toHaveLength(0);
+    expect(sugerir(split, new Map(), plan(2000))[0]).toMatchObject({ quantity: 1, unit: 'kg' });
   });
 
   it('el plan en otra unidad no descuenta stock que no es comparable', () => {
