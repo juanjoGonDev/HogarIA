@@ -176,6 +176,24 @@ describe('ShoppingService', () => {
       expect(service.loadingLists()).toBeFalse();
     });
 
+    it('remembers a failed load, clears the previous list and recovers on retry', () => {
+      const failure = { status: 500, statusText: 'Server Error' };
+      service.loadLists();
+      http.expectOne((req) => req.url === `${API}/lists`).flush(null, failure);
+      expect(service.listsFailed()).toBeTrue();
+      expect(service.loadingLists()).toBeFalse();
+      service.reloadLists();
+      http.expectOne((req) => req.url === `${API}/lists`).flush({ data: [makeList()] });
+      expect(service.listsFailed()).toBeFalse();
+
+      service.list.set({ ...makeList(), id: 'previous-list' });
+      service.loadList('other-list');
+      expect(service.list()).toBeNull();
+      http.expectOne(`${API}/lists/other-list`).flush(null, failure);
+      expect(service.listFailed()).toBeTrue();
+      expect(service.loadingList()).toBeFalse();
+    });
+
     it('serializes every truthy filter, accepts a status shorthand, and reloads the saved query', () => {
       const query = {
         status: 'all' as const,

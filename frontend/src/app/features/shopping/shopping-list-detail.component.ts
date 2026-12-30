@@ -46,6 +46,8 @@ import {
   DiscountInput,
   PhotoLine
 } from '../../shared/models/shopping.model';
+import { SheetDialogDirective } from '../../shared/directives/sheet-dialog.directive';
+import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
 import { LongPressDirective, SwipeRowDirective } from '../../shared/directives/swipe-row.directive';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { CheckboxComponent } from '../../shared/components/ui/checkbox/checkbox.component';
@@ -130,6 +132,8 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
     RouterLink,
     SwipeRowDirective,
     LongPressDirective,
+    SheetDialogDirective,
+    LoadErrorComponent,
     ButtonComponent,
     CheckboxComponent,
     IconComponent,
@@ -184,13 +188,16 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
               />
             </div>
           } @else {
-            <h1
-              class="detail__title"
-              (click)="startRename()"
-              [attr.title]="'shopping_list_detail.renombrar_la_lista' | t"
-            >
-              {{ list()?.name ?? ('shopping_list_detail.lista' | t) }}
-              <app-icon class="detail__pencil" name="edit" [size]="14" [label]="null" />
+            <h1 class="detail__title">
+              <button
+                type="button"
+                class="detail__title-btn"
+                (click)="startRename()"
+                [attr.title]="'shopping_list_detail.renombrar_la_lista' | t"
+              >
+                {{ list()?.name ?? ('shopping_list_detail.lista' | t) }}
+                <app-icon class="detail__pencil" name="edit" [size]="14" [label]="null" />
+              </button>
             </h1>
           }
           <p class="detail__meta">
@@ -376,7 +383,12 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         />
       </nav>
 
-      @if (loading()) {
+      @if (loadFailed()) {
+        <app-load-error
+          [message]="'shopping_list_detail.no_se_pudo_cargar' | t"
+          (retry)="shopping.loadList(listId)"
+        />
+      } @else if (loading()) {
         <p class="detail__empty">{{ 'shopping_list_detail.cargando_la_lista' | t }}</p>
       } @else if (visibleItems().length === 0) {
         <p class="detail__empty">
@@ -468,7 +480,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
                             'shopping_list_detail.oferta_detalle'
                               | t: { desc: describeOffer(offer) }
                           "
-                          (click)="setOffer(item, null); $event.stopPropagation()"
+                          (click)="openEdit(item); $event.stopPropagation()"
                         >
                           {{ describeOffer(offer) }}
                         </button>
@@ -696,8 +708,10 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         <div class="detail__sheet-backdrop" (click)="closeEdit()">
           <section
             class="detail__sheet"
+            appSheetDialog
             data-test="edit-sheet"
             (click)="$event.stopPropagation()"
+            (dismissed)="closeEdit()"
             [attr.aria-label]="'shopping_list_detail.editar_linea' | t"
           >
             <h2 class="detail__sheet-title">{{ item.name | catalog }}</h2>
@@ -866,7 +880,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
                     <input
                       name="lineDiscountUnits"
                       inputmode="decimal"
-                      placeholder="todas"
+                      [placeholder]="'shopping_list_detail.todas' | t"
                       [ngModel]="lineUnits()"
                       (ngModelChange)="setLineUnits($event)"
                       data-test="line-discount-units"
@@ -993,8 +1007,10 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         <div class="detail__sheet-backdrop" (click)="discountOpen.set(false)">
           <section
             class="detail__sheet"
+            appSheetDialog
             data-test="discount-sheet"
             (click)="$event.stopPropagation()"
+            (dismissed)="discountOpen.set(false)"
             [attr.aria-label]="'shopping_list_detail.descuento_de_la_lista' | t"
           >
             <h2 class="detail__sheet-title">
@@ -1285,8 +1301,10 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         <div class="detail__sheet-backdrop" (click)="closePay()">
           <section
             class="detail__sheet detail__sheet--wide"
+            appSheetDialog
             data-test="pay-sheet"
             (click)="$event.stopPropagation()"
+            (dismissed)="closePay()"
             [attr.aria-label]="'shopping_list_detail.precios_pagados_por_tienda' | t"
           >
             <h2 class="detail__sheet-title">{{ 'shopping_list_detail.cuanto_has_pagado' | t }}</h2>
@@ -1427,16 +1445,15 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
             </div>
             <p class="detail__hint" data-test="pay-foot">
               @if (payMissing() > 0) {
-                Faltan {{ payMissing() }}
                 {{
                   (payMissing() === 1
-                    ? 'shopping_list_detail.linea_uno'
-                    : 'shopping_list_detail.lineas_varios'
-                  ) | t
+                    ? 'shopping_list_detail.falta_una_por_anotar'
+                    : 'shopping_list_detail.faltan_por_anotar'
+                  ) | t: { n: payMissing() }
                 }}
-                por anotar ·
+                ·
               }
-              total {{ money(payTotal()) }} · lo que no se escribe aqui no entra en el historial.
+              {{ 'shopping_list_detail.total_del_pago' | t: { total: money(payTotal()) } }}
             </p>
           </section>
         </div>
@@ -1446,8 +1463,10 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         <div class="detail__sheet-backdrop" (click)="closePhoto()">
           <section
             class="detail__sheet detail__sheet--wide"
+            appSheetDialog
             data-test="photo-sheet"
             (click)="$event.stopPropagation()"
+            (dismissed)="closePhoto()"
             [attr.aria-label]="'shopping_list_detail.anadir_desde_una_foto_2' | t"
           >
             <h2 class="detail__sheet-title">{{ 'shopping_list_detail.desde_una_foto' | t }}</h2>
@@ -1573,7 +1592,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
                       class="detail__photo-price"
                       name="photoPrice{{ $index }}"
                       inputmode="decimal"
-                      placeholder="precio"
+                      [placeholder]="'shopping_list_detail.precio' | t"
                       [attr.aria-label]="
                         'shopping_list_detail.foto_precio_producto' | t: { name: line.name }
                       "
@@ -1650,8 +1669,10 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         <div class="detail__sheet-backdrop" (click)="auditOpen.set(false)">
           <section
             class="detail__sheet"
+            appSheetDialog
             data-test="audit-sheet"
             (click)="$event.stopPropagation()"
+            (dismissed)="auditOpen.set(false)"
             [attr.aria-label]="'shopping_list_detail.quien_ha_tocado_que' | t"
           >
             <h2 class="detail__sheet-title">
@@ -2031,10 +2052,25 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         font-size: var(--text-xl);
         font-weight: var(--font-bold);
         color: var(--text-primary);
+      }
+      .detail__title-btn {
         display: flex;
         align-items: center;
         gap: var(--space-2);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: start;
         cursor: pointer;
+      }
+      .detail__title-btn:hover .detail__pencil {
+        color: var(--text-primary);
+      }
+      .detail__title-btn:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
       }
       .detail__pencil {
         font-size: var(--text-sm);
@@ -2447,6 +2483,9 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         gap: var(--space-3);
         background: var(--bg-secondary);
         border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+        max-height: calc(100dvh - env(safe-area-inset-top));
+        overflow-y: auto;
+        overscroll-behavior: contain;
         animation: sheet-up var(--duration-300) var(--ease-out);
       }
       @keyframes sheet-up {
@@ -2532,9 +2571,6 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         }
         .detail__sheet {
           min-width: 0;
-          max-height: calc(100dvh - env(safe-area-inset-top));
-          overflow-y: auto;
-          overscroll-behavior: contain;
           padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
         }
         .detail__sheet-grid {
@@ -2905,7 +2941,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
 })
 export class ShoppingListDetailComponent implements OnDestroy {
   private readonly i18n = inject(I18nService);
-  private readonly shopping = inject(ShoppingService);
+  protected readonly shopping = inject(ShoppingService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
   /** Solo para el historial: las filas propias se pintan con la sesion viva. */
@@ -2988,6 +3024,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
 
   readonly list = computed(() => this.shopping.list());
   readonly loading = computed(() => this.shopping.loadingList());
+  readonly loadFailed = computed(() => this.shopping.listFailed() && !this.list());
   readonly saving = computed(() => this.shopping.saving());
   readonly estimate = computed(() => this.shopping.estimate());
 

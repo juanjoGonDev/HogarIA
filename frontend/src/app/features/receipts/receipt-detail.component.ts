@@ -411,6 +411,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                         class="linea__input"
                         type="text"
                         [attr.id]="'linea-' + linea.id + '-nombre'"
+                        [attr.aria-label]="'receipts.nombre' | t"
                         [value]="linea.name"
                         (change)="editarLinea(linea, { name: $any($event.target).value })"
                       />
@@ -433,7 +434,11 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                       <span class="linea__nota">{{ linea.note }}</span>
                     }
                   </span>
-                  <span class="tabla__celda tabla__celda--num" role="cell">
+                  <span
+                    class="tabla__celda tabla__celda--num"
+                    role="cell"
+                    [attr.data-label]="'receipts.cantidad' | t"
+                  >
                     @if (revisable(t.status)) {
                       <input
                         class="linea__input linea__input--num"
@@ -452,7 +457,11 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                       {{ linea.quantity | number: '1.0-2' }}
                     }
                   </span>
-                  <span class="tabla__celda tabla__celda--unidad" role="cell">
+                  <span
+                    class="tabla__celda tabla__celda--unidad"
+                    role="cell"
+                    [attr.data-label]="'receipts.unidad' | t"
+                  >
                     @if (revisable(t.status)) {
                       <input
                         class="linea__input"
@@ -484,7 +493,11 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                       {{ nombreCategoria(linea.category) }}
                     }
                   </span>
-                  <span class="tabla__celda tabla__celda--num" role="cell">
+                  <span
+                    class="tabla__celda tabla__celda--num"
+                    role="cell"
+                    [attr.data-label]="'receipts.precio' | t"
+                  >
                     @if (revisable(t.status)) {
                       <input
                         class="linea__input linea__input--num"
@@ -505,7 +518,11 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                       —
                     }
                   </span>
-                  <span class="tabla__celda tabla__celda--oferta" role="cell">
+                  <span
+                    class="tabla__celda tabla__celda--oferta"
+                    role="cell"
+                    [attr.data-label]="'receipts.oferta' | t"
+                  >
                     @if (revisable(t.status)) {
                       <button
                         type="button"
@@ -1427,6 +1444,13 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
             'categoria categoria categoria';
           row-gap: var(--space-2, 8px);
           padding: var(--space-3, 12px);
+        }
+
+        .tabla__celda[data-label]::before {
+          content: attr(data-label);
+          display: block;
+          font-size: var(--text-xs);
+          color: var(--text-secondary);
         }
 
         .tabla__fila > :nth-child(1) {

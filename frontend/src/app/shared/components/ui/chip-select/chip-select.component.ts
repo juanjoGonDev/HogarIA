@@ -109,6 +109,11 @@ const MAX_SELECTIONS = 60;
           font-weight: var(--font-medium);
         }
       }
+      @media (pointer: coarse) {
+        .chip-select__chip {
+          min-height: 44px;
+        }
+      }
       .chip-select__icon {
         font-size: var(--text-base);
         line-height: 1;

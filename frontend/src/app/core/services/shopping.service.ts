@@ -84,6 +84,8 @@ export class ShoppingService {
   readonly knownProducts = signal<KnownProduct[]>([]);
   readonly loadingLists = signal(false);
   readonly loadingList = signal(false);
+  readonly listsFailed = signal(false);
+  readonly listFailed = signal(false);
   readonly saving = signal(false);
   readonly listsMeta = signal<ListsMeta>({ total: 0, limit: 25, offset: 0 });
   readonly stores = signal<StoreCount[]>([]);
@@ -155,9 +157,12 @@ export class ShoppingService {
           this.lists.set(response.data);
           if (response.meta) this.listsMeta.set(response.meta);
           this.loadingLists.set(false);
+          this.listsFailed.set(false);
         },
         error: () => {
-          if (this.isCurrentContext(contextRevision)) this.loadingLists.set(false);
+          if (!this.isCurrentContext(contextRevision)) return;
+          this.loadingLists.set(false);
+          this.listsFailed.set(true);
         }
       });
   }
@@ -560,6 +565,11 @@ export class ShoppingService {
   loadList(id: string): void {
     const contextRevision = this.household.contextRevision();
     this.loadingList.set(true);
+    if (this.list()?.id !== id) {
+      this.list.set(null);
+      this.items.set([]);
+      this.estimate.set(null);
+    }
     this.http
       .get<{ data: ShoppingList & { items?: ShoppingListItem[] } }>(`${this.apiUrl}/lists/${id}`)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -571,10 +581,13 @@ export class ShoppingService {
           this.list.set(list);
           this.items.set(items ?? []);
           this.loadingList.set(false);
+          this.listFailed.set(false);
           void this.loadEstimate(id);
         },
         error: () => {
-          if (this.isCurrentContext(contextRevision)) this.loadingList.set(false);
+          if (!this.isCurrentContext(contextRevision)) return;
+          this.loadingList.set(false);
+          this.listFailed.set(true);
         }
       });
   }
@@ -999,6 +1012,8 @@ export class ShoppingService {
     this.knownProducts.set([]);
     this.loadingLists.set(false);
     this.loadingList.set(false);
+    this.listsFailed.set(false);
+    this.listFailed.set(false);
     this.saving.set(false);
     this.pendingWrites.set(0);
     this.listsMeta.set({ total: 0, limit: 25, offset: 0 });

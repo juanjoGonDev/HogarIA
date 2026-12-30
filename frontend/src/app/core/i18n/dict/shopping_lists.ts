@@ -7,6 +7,7 @@ export const shoppingListsEs = {
   'shopping_lists.borrar_lista': 'Borrar lista',
   'shopping_lists.buscar_en_listas_y': 'Buscar en listas y productos',
   'shopping_lists.cargando_listas': 'Cargando listas…',
+  'shopping_lists.no_se_pudieron_cargar': 'No se han podido cargar tus listas.',
   'shopping_lists.cesta_por_tienda_precio':
     'Cesta por tienda, precio por línea y coste estimado. Se guarda sola.',
   'shopping_lists.compra_semana_38': 'Compra semana 38',
@@ -111,6 +112,7 @@ export const shoppingListsEn: Record<keyof typeof shoppingListsEs, string> = {
   'shopping_lists.borrar_lista': 'Delete list',
   'shopping_lists.buscar_en_listas_y': 'Search lists and products',
   'shopping_lists.cargando_listas': 'Loading lists…',
+  'shopping_lists.no_se_pudieron_cargar': 'Your lists could not be loaded.',
   'shopping_lists.cesta_por_tienda_precio':
     'Basket by store, price per line and estimated cost. Saved on its own.',
   'shopping_lists.compra_semana_38': 'Week 38 shopping',

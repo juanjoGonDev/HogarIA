@@ -17,6 +17,7 @@ import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { AvatarComponent } from '../../shared/components/ui/avatar/avatar.component';
 import { IconButtonComponent } from '../../shared/components/ui/icon-button/icon-button.component';
+import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
 import { PickerComponent, PickerOption } from '../../shared/components/ui/picker/picker.component';
 import { ShoppingSuggestedComponent } from './shopping-suggested.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
@@ -76,6 +77,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
     IconButtonComponent,
     PickerComponent,
     AvatarComponent,
+    LoadErrorComponent,
     ShoppingSuggestedComponent
   ],
   template: `
@@ -284,6 +286,11 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
 
       @if (loading()) {
         <p class="tray__empty">{{ 'shopping_lists.cargando_listas' | t }}</p>
+      } @else if (shopping.listsFailed()) {
+        <app-load-error
+          [message]="'shopping_lists.no_se_pudieron_cargar' | t"
+          (retry)="shopping.reloadLists()"
+        />
       } @else if (lists().length === 0) {
         <section class="tray__empty-card">
           <app-icon name="shopping_basket" [size]="36" [label]="null" />
@@ -1022,7 +1029,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
 })
 export class ShoppingListsComponent {
   private readonly i18n = inject(I18nService);
-  private readonly shopping = inject(ShoppingService);
+  protected readonly shopping = inject(ShoppingService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
