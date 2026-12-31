@@ -40,5 +40,5 @@ Que productos, platos y pasos de receta tengan una foto realista sin buscarla a 
 - Servidor: 2.561 pruebas verdes. Los tres ficheros nuevos superan el 80 % en sentencias, ramas, funciones y líneas.
 - Interfaz: 2.078 pruebas verdes y `check:ui` sin incidencias.
 - Navegador: `tests/e2e/ai-photos.spec.ts` en escritorio y móvil con servidor real, base de datos temporal y un proveedor local que simula la IA.
-- webApi real: tres recetas del libro dieron conceptos genéricos («lavar hortalizas», «cocer arroz en paellera») y se crearon y revisaron un producto, un plato y un paso. En una segunda tanda, con el equipo cargado, una de tres peticiones falló en el proveedor; la app la marca como fallida y la reintenta más tarde.
+- webApi real: tres recetas del libro dieron conceptos genéricos («lavar hortalizas», «cocer arroz en paellera») y se crearon y revisaron un producto, un plato y un paso. En una segunda tanda, con el equipo cargado, una de tres peticiones falló en el proveedor antes de enviar el texto. En la Raspberry volvió a pasar, así que las fotos usan los mismos reintentos configurados que el resto de peticiones de IA.
 - Corregido de paso: en móvil el pie de la portada de una receta quedaba cortado.
