@@ -1,4 +1,4 @@
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type Handler, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { prettyJSON } from 'hono/pretty-json';
 import { secureHeaders } from 'hono/secure-headers';
@@ -40,6 +40,8 @@ import { healthRoutes } from './routes/health.routes.js';
 import { logRoutes } from './routes/logs.routes.js';
 import { productsRoutes } from './routes/products.routes.js';
 import { pendingActionsRoutes } from './routes/pending-actions.routes.js';
+import { readOnlyAuthMiddleware } from './middleware/auth.middleware.js';
+import { AI_REQUEST_ID_HEADER, createAiLongRequests } from './utils/ai-long-request.js';
 import { redactSecrets, runWithRequestLogs } from './utils/log-store.js';
 import type { AppEnv } from './types/hono-env.js';
 
@@ -337,7 +339,8 @@ export function createApp(options: AppOptions = {}): Hono {
         'Range',
         'X-Assistant-Household-Id',
         'X-Assistant-Action-Id',
-        'X-Household-Id'
+        'X-Household-Id',
+        'X-Ai-Request-Id'
       ],
       exposeHeaders: [
         'X-Request-Id',
@@ -483,6 +486,16 @@ export function createApp(options: AppOptions = {}): Hono {
       headers: { 'content-type': found.type, 'cache-control': 'private, max-age=3600, immutable' }
     });
   });
+  const longRequests = createAiLongRequests((request, env) =>
+    app.fetch(request, env as Parameters<typeof app.fetch>[1])
+  );
+  const authenticate = readOnlyAuthMiddleware as unknown as MiddlewareHandler;
+  app.use('/api/*', (c, next) =>
+    c.req.header(AI_REQUEST_ID_HEADER) === undefined ? next() : authenticate(c, next)
+  );
+  app.use('/api/*', longRequests.start as unknown as MiddlewareHandler);
+  app.get('/api/ai/requests/:id', authenticate, longRequests.collect as unknown as Handler);
+
   app.route('/api/pantry', pantryRoutes);
   app.route('/api/pantry', createPantryProductImageRoutes());
   app.route('/api/product-image-previews', createProductImagePreviewRoutes());

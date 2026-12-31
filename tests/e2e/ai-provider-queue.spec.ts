@@ -487,7 +487,7 @@ test.describe('gestor de cola de IA por proveedor', () => {
     expect(replies[2].status).toBeGreaterThanOrEqual(400);
   });
 
-  test('copia solo el diagnóstico del job elegido y permite reintentar un fallo terminal', async ({
+  test('entrega el fallo al momento, copia solo su diagnóstico y permite pedirlo de nuevo', async ({
     page
   }, testInfo) => {
     const configId = await createConfig(page, provider, 1);
@@ -512,6 +512,7 @@ test.describe('gestor de cola de IA por proveedor', () => {
     provider.setNextBehaviors('fail', 'hold', 'success');
 
     const call = await startQueuedRecipeGeneration(page);
+    expect((await call.result).status).toBeGreaterThanOrEqual(400);
     await expect(page.locator('[data-test="ai-queue-job-failed"]')).toHaveCount(1);
     const otherCall = await startQueuedRecipeGeneration(page);
     await waitForProviderRequest(provider, 2);
@@ -520,7 +521,7 @@ test.describe('gestor de cola de IA por proveedor', () => {
     const jobsBeforeCopy = await queueJobs(page, configId);
     const failed = jobsBeforeCopy.find((job) => job.status === 'failed');
     const other = jobsBeforeCopy.find((job) => job.status === 'running');
-    expect(failed?.retryable).toBe(true);
+    expect(failed?.retryable).toBe(false);
     expect(other).toBeTruthy();
     expect(JSON.stringify(await queueJobs(page, configId))).not.toContain(
       'synthetic-key-not-for-display'
@@ -562,9 +563,7 @@ test.describe('gestor de cola de IA por proveedor', () => {
     await expect.poll(() => provider.abortCount, { timeout: 10000 }).toBeGreaterThan(0);
     expect((await otherCall.result).status).toBeGreaterThanOrEqual(400);
 
-    await failedRow.getByRole('button', { name: /Reintentar/ }).click();
-    await expect(page.locator('[data-test="ai-queue-job-failed"]')).toHaveCount(0);
-    const reply = await call.result;
+    const reply = await (await startQueuedRecipeGeneration(page)).result;
     expect(reply.status).toBe(200);
     expect(reply.body.success).toBe(true);
     expect(provider.requestCount).toBe(3);

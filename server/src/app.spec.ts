@@ -354,3 +354,14 @@ describe('CORS de reproducción de vídeos', () => {
     expect(exposed).toContain('content-length');
   });
 });
+
+describe('long AI requests', () => {
+  const id = 'a1b2c3d4e5f60718';
+
+  it('demands a session to start or collect one', async () => {
+    const app = createApp({ rateLimit: null });
+    const headers = { 'x-ai-request-id': id };
+    expect((await app.request('/api/ai/plan-week', { method: 'POST', headers })).status).toBe(401);
+    expect((await app.request(`/api/ai/requests/${id}`)).status).toBe(401);
+  });
+});

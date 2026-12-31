@@ -2066,18 +2066,16 @@ describe('AI provider queue dispatcher', () => {
       expect(new Set(keys).size).toBe(2);
     });
 
-    it('asks for a new answer when the person retries', async () => {
-      const { reintentarTrabajo } = await import('./ticket-queue.js');
+    it('hands the failure over at once and asks for a new answer when the person tries again', async () => {
       rememberingProvider(['failed', 'failed', 'completed']);
-      const result = ask();
+      await expect(ask()).rejects.toMatchObject({ code: 'PROVIDER' });
       const job = () =>
         db.prepare("SELECT * FROM ai_jobs WHERE kind = 'recipe'").get() as Record<string, unknown>;
-      await waitFor(() => job()?.status === 'failed');
+      expect(job()).toMatchObject({ status: 'failed' });
       expect(job().provider_error_code).toBe('server_error');
       expect(JSON.stringify(job())).not.toContain('private provider text');
 
-      await reintentarTrabajo(db, userId, 'config-a', String(job().id));
-      await expect(result).resolves.toBe('{}');
+      await expect(ask()).resolves.toBe('{}');
       expect(new Set(keys).size).toBe(3);
     });
 
@@ -2127,7 +2125,7 @@ describe('AI provider queue dispatcher', () => {
       db,
       userId,
       config,
-      kind: 'test.retry',
+      kind: 'product_image_search',
       run: async () => {
         calls += 1;
         if (calls <= 2) throw Object.assign(new Error('provider error'), { code: 'PROVIDER' });
