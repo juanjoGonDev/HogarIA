@@ -130,7 +130,7 @@ describe('PantryItemComponent', () => {
     component.tab.set('precios');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(shopping.preciosDeProducto).toHaveBeenCalledWith('tomate sintetico');
+    expect(shopping.preciosDeProducto).toHaveBeenCalledWith('Tomate sintético');
     expect(component.precios()).toEqual([PRICE]);
     expect(component.preciosCargando()).toBeFalse();
     component.tab.set('detalles');

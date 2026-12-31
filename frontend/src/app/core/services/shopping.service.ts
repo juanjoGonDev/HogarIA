@@ -940,18 +940,17 @@ export class ShoppingService {
   }
 
   /**
-   * Las observaciones de precio de UNA clave de producto (## 12ai): la ficha del articulo pinta su
-   * historia por tienda, y la historia no cabe en la pagina de siempre. El filtro es por clave exacta
-   * —el mismo vocabulario con el que la cesta enlaza lineas— y se bucea hasta agotar las paginas,
-   * con el mismo techo de rigor que el visor de la despensa.
+   * La historia de precios de un producto (## 12ai), con todos los nombres que le dan sus tiendas y
+   * en la misma medida cuando se conoce el formato. No cabe en la pagina de siempre, asi que se
+   * bucea hasta agotarlas, con el mismo techo de rigor que el visor de la despensa.
    */
-  async preciosDeProducto(productKey: string): Promise<PriceObservation[]> {
+  async preciosDeProducto(product: string): Promise<PriceObservation[]> {
     const contextRevision = this.household.contextRevision();
     const todas: PriceObservation[] = [];
     const limit = 200;
     for (let pagina = 0; pagina < 10; pagina++) {
       const params = new HttpParams()
-        .set('productKey', productKey)
+        .set('product', product)
         .set('limit', String(limit))
         .set('offset', String(pagina * limit));
       const response = await firstValueFrom(

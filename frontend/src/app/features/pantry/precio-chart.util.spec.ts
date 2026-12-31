@@ -1,6 +1,9 @@
 import {
   caminoDe,
+  etiquetasFinales,
+  fechasDe,
   geometria,
+  precioEn,
   seriesPorTienda,
   type PuntoPrecio,
   type SerieTienda
@@ -165,8 +168,36 @@ describe('geometria (## 12ai)', () => {
   });
 });
 
+describe('marcas y etiquetas', () => {
+  it('el eje usa precios redondos y los nombres no se pisan', () => {
+    const g = geometria([
+      {
+        tienda: 'Lidl',
+        unidad: 'unit',
+        color: '',
+        ultimo: 187,
+        media: 0,
+        observaciones: 2,
+        puntos: [
+          { ms: 0, minor: 113 },
+          { ms: 1, minor: 187 }
+        ]
+      }
+    ])!;
+    expect(g.marcasY.map(({ valor }) => valor)).toEqual([120, 140, 160, 180]);
+    const separadas = etiquetasFinales([
+      { texto: 'B', y: 52 },
+      { texto: 'A', y: 50 }
+    ]);
+    expect(separadas).toEqual([
+      { texto: 'A', y: 50 },
+      { texto: 'B', y: 65 }
+    ]);
+  });
+});
+
 describe('caminoDe (## 12ai)', () => {
-  it('empieza en M y sigue en L, con las coordenadas ya resueltas', () => {
+  it('dibuja escalones: el precio se mantiene hasta la compra siguiente', () => {
     const puntos: PuntoPrecio[] = [
       { ms: Date.UTC(2026, 0, 1), minor: 100 },
       { ms: Date.UTC(2026, 0, 2), minor: 120 },
@@ -182,10 +213,9 @@ describe('caminoDe (## 12ai)', () => {
       observaciones: 3
     };
     const g = geometria([serie])!;
-    const camino = caminoDe(serie, g);
-    const pasos = camino.split(' ');
-    expect(pasos[0].startsWith('M')).toBeTrue();
-    expect(pasos[1].startsWith('L')).toBeTrue();
-    expect(pasos[2].startsWith('L')).toBeTrue();
+    expect(caminoDe(serie, g).replace(/[0-9.,-]+/g, '')).toBe('M H V H V');
+    expect(fechasDe([serie, serie])).toEqual(puntos.map(({ ms }) => ms));
+    expect(precioEn(serie, puntos[1].ms + 1)).toBe(120);
+    expect(precioEn(serie, puntos[0].ms - 1)).toBeNull();
   });
 });

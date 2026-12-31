@@ -1,3 +1,4 @@
+import { unitPrice } from './unit-price.js';
 import { nanoid } from 'nanoid';
 import type { getDatabase } from '../config/database.js';
 import type { ProductLink } from '../schemas/product-catalog.schema.js';
@@ -202,6 +203,7 @@ export function isProductNameLinked(
 }
 
 interface PriceRow {
+  id: string;
   product_key: string;
   product_name: string;
   store_name: string | null;
@@ -251,17 +253,20 @@ function cheapestOf(offers: Offer[]): Offer | null {
   );
 }
 
-/** Reads the catalogue and the prices once and answers for any number of products. */
-export function priceComparer(
-  db: Database,
-  userId: string
-): (name: string, key?: string) => PriceComparison {
+interface ProductPrice {
+  row: PriceRow;
+  candidate: string;
+  format: ProductFormat | null;
+}
+
+/** Every price of a product under any of its printed names, whatever the store called it. */
+function productPrices(db: Database, userId: string) {
   const names = readNames(db, userId);
   const find = indexNames(names);
   const scope = ownerScope(db, userId);
   const rows = db
     .prepare(
-      `SELECT product_key, product_name, store_name, price_minor, quantity, unit, observed_at
+      `SELECT id, product_key, product_name, store_name, price_minor, quantity, unit, observed_at
          FROM price_observations
         WHERE household_id = ? OR (household_id IS NULL AND user_id = ?)
         ORDER BY observed_at DESC, rowid DESC`
@@ -272,7 +277,7 @@ export function priceComparer(
     rowsByKey.set(row.product_key, [...(rowsByKey.get(row.product_key) ?? []), row]);
   }
 
-  return (name, key = productKeyOf(name)) => {
+  return (name: string, key = productKeyOf(name)) => {
     const member =
       names.find(({ productKey }) => productKey === key) ??
       names.find(({ nameKey }) => nameKey === key);
@@ -284,31 +289,63 @@ export function priceComparer(
         ])
       : new Set([key]);
 
-    const latest = new Map<string, Offer>();
+    const prices: ProductPrice[] = [];
     for (const candidate of keys) {
       for (const row of rowsByKey.get(candidate) ?? []) {
         const known = find(candidate, row.store_name);
         if (known && known.productId !== member?.productId) continue;
         if (!known && member && candidate !== key && candidate !== member.productKey) continue;
-        const soldBy = canonicalPantryUnit(row.unit);
-        const id = JSON.stringify([
-          storeKeyOf(row.store_name),
-          known?.format.id ?? candidate,
-          soldBy
-        ]);
-        const previous = latest.get(id);
-        if (previous && previous.observedAt >= row.observed_at) continue;
-        const format = known?.format ?? null;
-        latest.set(id, {
-          store: row.store_name?.trim() || null,
-          name: row.product_name,
-          format,
-          observedAt: row.observed_at,
-          paidMinor: Math.round(row.price_minor / (row.quantity || 1)),
-          soldBy,
-          comparable: comparablePrice(row, format, !member)
-        });
+        prices.push({ row, candidate, format: known?.format ?? null });
       }
+    }
+    return { member, prices };
+  };
+}
+
+/** What each past purchase of a product cost per kilo, litre or unit, by price id. */
+export function comparableHistory(
+  db: Database,
+  userId: string,
+  name: string
+): Map<string, { unit_price_minor: number; price_unit: string }> {
+  const { member, prices } = productPrices(db, userId)(name);
+  return new Map(
+    prices.map(({ row, format }) => {
+      const comparable = comparablePrice(row, format, !member);
+      return [
+        row.id,
+        comparable
+          ? { unit_price_minor: Math.round(comparable.minor), price_unit: comparable.unit }
+          : unitPrice(row.price_minor, row.quantity, row.unit)
+      ];
+    })
+  );
+}
+
+/** Reads the catalogue and the prices once and answers for any number of products. */
+export function priceComparer(
+  db: Database,
+  userId: string
+): (name: string, key?: string) => PriceComparison {
+  const pricesOf = productPrices(db, userId);
+
+  return (name, key = productKeyOf(name)) => {
+    const { member, prices } = pricesOf(name, key);
+    const latest = new Map<string, Offer>();
+    for (const { row, candidate, format } of prices) {
+      const soldBy = canonicalPantryUnit(row.unit);
+      const id = JSON.stringify([storeKeyOf(row.store_name), format?.id ?? candidate, soldBy]);
+      const previous = latest.get(id);
+      if (previous && previous.observedAt >= row.observed_at) continue;
+      latest.set(id, {
+        store: row.store_name?.trim() || null,
+        name: row.product_name,
+        format,
+        observedAt: row.observed_at,
+        paidMinor: Math.round(row.price_minor / (row.quantity || 1)),
+        soldBy,
+        comparable: comparablePrice(row, format, !member)
+      });
     }
 
     const offers = [...latest.values()].sort(

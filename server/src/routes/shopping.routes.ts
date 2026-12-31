@@ -19,7 +19,7 @@ import {
 import { assistantShoppingListScope } from '../utils/assistant-shopping-list-scope.js';
 import { productKeyOf } from '../utils/product-key.js';
 import { unitPrice } from '../utils/unit-price.js';
-import { priceComparer } from '../utils/product-catalog.js';
+import { comparableHistory, priceComparer } from '../utils/product-catalog.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import { addPantryStock } from '../utils/pantry-stock.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
@@ -2370,6 +2370,13 @@ shoppingRoutes.get('/prices', async (c) => {
     conditions.push('p.product_key = ?');
     params.push(filter.productKey.toLowerCase());
   }
+  const history = filter.product
+    ? comparableHistory(db, c.get('userId'), filter.product)
+    : undefined;
+  if (history) {
+    conditions.push('p.id IN (SELECT value FROM json_each(?))');
+    params.push(JSON.stringify([...history.keys()]));
+  }
 
   const where = `WHERE ${conditions.join(' AND ')}`;
   const rows = db
@@ -2389,7 +2396,10 @@ shoppingRoutes.get('/prices', async (c) => {
 
   return c.json({
     success: true,
-    data: rows.map((row) => ({ ...row, ...unitPrice(row.price_minor, row.quantity, row.unit) })),
+    data: rows.map((row) => ({
+      ...row,
+      ...(history?.get(row.id) ?? unitPrice(row.price_minor, row.quantity, row.unit))
+    })),
     meta: { limit: filter.limit, offset: filter.offset }
   });
 });

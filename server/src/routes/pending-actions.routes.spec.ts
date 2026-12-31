@@ -120,6 +120,26 @@ describe('comparing one product across stores and sizes', () => {
     expect(found.offers.find((offer: any) => offer.store === 'Super').comparable).toBeNull();
   });
 
+  it('gives the whole price history of a product under every name, per litre', async () => {
+    await water();
+    await paid('AGUA MIN 1,5', 'Consum', 75);
+    await paid('AGUA MIN 1,5', 'Otro hogar', 10, { household: 'otra', user: 'bea' });
+    await paid('Aceite', 'Consum', 500);
+    const history = async (name: string) =>
+      (await call('ana', 'GET', `/shopping/prices?product=${encodeURIComponent(name)}`)).body.data
+        .map((row: any) => [row.store_name, row.unit_price_minor, row.price_unit])
+        .sort((a: any, b: any) => a[1] - b[1]);
+    const expected = [
+      ['Alcampo', 30, 'l'],
+      ['Consum', 40, 'l'],
+      ['Consum', 50, 'l']
+    ];
+    expect(await history('Agua mineral')).toEqual(expected);
+    expect(await history('AGUA MIN 1,5')).toEqual(expected);
+    expect(await history('Aceite')).toEqual([['Consum', 500, 'unit']]);
+    expect(await history('Desconocido')).toEqual([]);
+  });
+
   it('compares loose weight with a packaged weight', async () => {
     await paid('Tomate granel', 'Mercado', 300, { quantity: 2, unit: 'kg' });
     await paid('Tomate bandeja', 'Consum', 100);

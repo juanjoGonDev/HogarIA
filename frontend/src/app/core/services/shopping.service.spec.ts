@@ -1395,7 +1395,7 @@ describe('ShoppingService', () => {
     it('queries product prices with exact key and paginates until a short page', async () => {
       const result = service.preciosDeProducto('leche exacta');
       const first = http.expectOne((req) => req.url === `${API}/prices`);
-      expect(first.request.params.get('productKey')).toBe('leche exacta');
+      expect(first.request.params.get('product')).toBe('leche exacta');
       expect(first.request.params.get('limit')).toBe('200');
       expect(first.request.params.get('offset')).toBe('0');
       first.flush({ data: pricesPage(0, 200) });
