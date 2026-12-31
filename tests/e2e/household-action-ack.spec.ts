@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { logout, registerAndGoto } from './helpers/auth';
+import { openMealForm } from './helpers/calendar-ui';
 
 const HOUSEHOLD_VIEWPORTS = [
   { width: 320, height: 568 },
@@ -184,7 +185,7 @@ test.describe('acciones de Hogar: confirmación real y reintento', () => {
 
       await ownerPage.goto('/calendar');
       await expect(ownerPage.locator('h1.calendar__title')).toBeVisible();
-      await ownerPage.locator('[data-test="timeline-add-meal"]').first().click();
+      await openMealForm(ownerPage);
       await expect(ownerPage.locator('#meal-servings')).toHaveValue('1');
       await capture(ownerPage, 'servings-one-inactive.png');
       await ownerPage.locator('app-modal .modal__close').click();
@@ -196,7 +197,7 @@ test.describe('acciones de Hogar: confirmación real y reintento', () => {
       await expect(memberCard.locator('[data-test^="member-active-"]')).toHaveText('Desactivar');
       await ownerPage.goto('/calendar');
       await expect(ownerPage.locator('h1.calendar__title')).toBeVisible();
-      await ownerPage.locator('[data-test="timeline-add-meal"]').first().click();
+      await openMealForm(ownerPage);
       await expect(ownerPage.locator('#meal-servings')).toHaveValue('2');
       await capture(ownerPage, 'servings-two-reactivated.png');
       await ownerPage.locator('app-modal .modal__close').click();

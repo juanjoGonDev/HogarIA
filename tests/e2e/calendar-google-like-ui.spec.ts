@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { registerAndGoto } from './helpers/auth';
+import { withCalendarLayers } from './helpers/calendar-ui';
 
 /** Capturas visuales con cuenta y eventos sintéticos para revisar el diseño en PC y móvil. */
 test('las vistas, el selector de repetición y los editores conservan su diseño y caben en pantalla', async ({
@@ -321,21 +322,25 @@ test('las capas seleccionadas se conservan al alternar las seis vistas', async (
     await viewPicker.locator('.picker__trigger').click();
     await page.getByRole('option', { name: label, exact: true }).click();
     await expect.poll(() => new URL(page.url()).searchParams.get('layers')).toBe('meals,home');
+    await withCalendarLayers(page, async () => {
+      for (const [selector, pressed] of expectedLayers) {
+        await expect(page.locator(`[data-test="${selector}"]`)).toHaveAttribute(
+          'aria-pressed',
+          pressed
+        );
+      }
+    });
+  }
+
+  await page.reload();
+  await withCalendarLayers(page, async () => {
     for (const [selector, pressed] of expectedLayers) {
       await expect(page.locator(`[data-test="${selector}"]`)).toHaveAttribute(
         'aria-pressed',
         pressed
       );
     }
-  }
-
-  await page.reload();
-  for (const [selector, pressed] of expectedLayers) {
-    await expect(page.locator(`[data-test="${selector}"]`)).toHaveAttribute(
-      'aria-pressed',
-      pressed
-    );
-  }
+  });
 });
 
 test('atrás y adelante del navegador restauran la vista y el periodo del calendario', async ({

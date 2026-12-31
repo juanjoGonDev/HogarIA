@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from './fixtures';
 import { registerAndGoto, skipOnboarding } from './helpers/auth';
-import { openCalendarAction, selectCalendarView } from './helpers/calendar-ui';
+import { openCalendarAction, openMealForm, selectCalendarView } from './helpers/calendar-ui';
 import { backControl } from './helpers/app-bar';
 
 /**
@@ -35,7 +35,7 @@ async function addMealThroughModal(
 ): Promise<void> {
   // El hueco de franja ya no existe: se anade desde el «+» de la cabecera del dia, que es lo que
   // queda de las cuatro filas por tipo de comida.
-  await page.locator('[data-test="timeline-add-meal"]').first().click();
+  await openMealForm(page);
   await expect(page.locator('.modal__title')).toContainText('Agregar Comida');
   await page.fill('#meal-custom', dish);
   await page.locator('app-modal').getByRole('button', { name: 'Añadir', exact: true }).click();
@@ -233,6 +233,7 @@ test.describe('Calendario', () => {
     await expect(page.locator('.tl__block-title')).toContainText('Tortilla de patatas');
 
     // El resumen del periodo se entera
+    await selectCalendarView(page, 'week', 'Semana');
     await expect(page.locator('.cal-strip__value').first()).toContainText(/1\s*\/\s*28/);
   });
 
@@ -733,7 +734,7 @@ test.describe('Calendario', () => {
   });
 
   test('la pestaña Receta elige del recetario en lugar de escribir el plato', async ({ page }) => {
-    await page.locator('[data-test="timeline-add-meal"]').first().click();
+    await openMealForm(page);
     await page.locator('.meal-form__tabs button', { hasText: 'Receta' }).click();
     await expect(page.locator('.modal-overlay')).toContainText('Selecciona una receta');
 

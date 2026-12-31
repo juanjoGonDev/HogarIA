@@ -159,6 +159,22 @@ import { CalendarHouseholdTask } from '../../shared/models/calendar.model';
         content: ' · ';
         white-space: pre;
       }
+      @media (max-width: 760px) {
+        .cal-tasks--dense {
+          gap: 0;
+        }
+        .cal-tasks--dense .cal-task {
+          margin-top: 1px;
+          padding: 0 2px;
+          line-height: 15px;
+        }
+        .cal-tasks--dense .cal-task__meta {
+          display: none;
+        }
+        .cal-tasks--dense .cal-task__title {
+          text-overflow: clip;
+        }
+      }
     `
   ]
 })

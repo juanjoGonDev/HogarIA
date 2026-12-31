@@ -30,7 +30,7 @@ import {
       <button
         type="button"
         class="cal-evt"
-        [class.cal-evt--done]="dense && event.allDay"
+        [class.cal-evt--dense]="dense"
         [style.--event-color]="event.color ?? metaOf(event).color"
         [attr.title]="tip(event)"
         [attr.data-test]="'household-event' + (dense ? '-dense' : '')"
@@ -126,10 +126,6 @@ import {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .cal-evt--done .cal-evt__title {
-        text-decoration: line-through;
-        color: var(--text-tertiary);
-      }
       .cal-evt__when {
         color: var(--text-tertiary);
         font-variant-numeric: tabular-nums;
@@ -141,6 +137,21 @@ import {
         color: var(--text-tertiary);
         text-transform: uppercase;
         flex: 0 0 auto;
+      }
+      @media (max-width: 760px) {
+        .cal-evt--dense {
+          margin-top: 1px;
+          padding: 0 2px;
+          border-left-width: 2px;
+          font-size: 10px;
+          line-height: 15px;
+        }
+        .cal-evt--dense :is(.cal-evt__dot, .cal-evt__repeat, .cal-evt__when) {
+          display: none;
+        }
+        .cal-evt--dense .cal-evt__title {
+          text-overflow: clip;
+        }
       }
     `
   ]

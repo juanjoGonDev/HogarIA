@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { registerAndGoto, registerWithHousehold } from './helpers/auth';
+import { openMealForm } from './helpers/calendar-ui';
 
 /**
  * Convencion de la aplicacion: toda pestaña que muestra contenido distinto
@@ -120,7 +121,7 @@ test.describe('Pestañas y URL', () => {
     await registerWithHousehold(page, '/calendar');
     await expect(page.locator('h1.calendar__title')).toBeVisible();
 
-    await page.locator('[data-test="timeline-add-meal"]').first().click();
+    await openMealForm(page);
     await expect(page.locator('.modal__title')).toContainText('Agregar Comida');
 
     await page.locator('.meal-form__tabs button', { hasText: 'Receta' }).click();

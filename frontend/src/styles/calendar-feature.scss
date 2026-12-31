@@ -969,6 +969,10 @@ app-calendar {
     flex: 1 1 auto;
   }
 
+  .cal-strip__wide {
+    display: contents;
+  }
+
   .cal-strip__hint {
     display: inline-flex;
     align-items: center;
@@ -1390,18 +1394,62 @@ app-calendar {
       min-width: 0;
     }
 
+    /* The grid takes what the app bar, the toolbar and the summary leave free. */
+    .calendar__panel {
+      --cal-phone-body-height: max(
+        320px,
+        calc(100dvh - var(--app-mobile-header-height, 56px) - 148px)
+      );
+
+      margin-inline: calc(-1 * var(--container-padding));
+      margin-top: calc(-1 * var(--container-padding));
+      border-width: 0 0 1px;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .cal-top {
+      border-bottom: 0;
+    }
+
+    .cal-strip {
+      min-height: 28px;
+      padding: 2px var(--space-3);
+    }
+
+    .cal-strip__wide,
+    .cal-strip__track {
+      display: none;
+    }
+
+    .cal-icon-btn--marked {
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 8px;
+        height: 8px;
+        border-radius: var(--radius-full);
+        background: var(--primary);
+      }
+    }
+
     .cal-layers {
-      flex-wrap: nowrap;
-      padding: var(--space-2) var(--space-3) 0;
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      scrollbar-width: none;
+      padding: 0 0 var(--space-3);
     }
 
     .cal-layer {
-      flex: 0 0 auto;
       min-height: 44px;
       padding-inline: var(--space-3);
+    }
+
+    .cal-options__title {
+      margin: 0 0 var(--space-2);
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
     }
   }
 

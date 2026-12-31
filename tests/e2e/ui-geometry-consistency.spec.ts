@@ -225,7 +225,7 @@ test('las acciones equivalentes de la cabecera del calendario comparten geometr√
             }
           }
           if (
-            day.addAction &&
+            day.addAction?.right &&
             (day.addAction.left < day.cell.left - 1 || day.addAction.right > day.cell.right + 1)
           ) {
             mismatches.push(
@@ -264,7 +264,7 @@ test('las acciones equivalentes de la cabecera del calendario comparten geometr√
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth
   }));
-  expect(scrollMetrics.scrollWidth).toBeGreaterThan(scrollMetrics.clientWidth);
+  expect(scrollMetrics.scrollWidth).toBeLessThanOrEqual(scrollMetrics.clientWidth);
   await expect(page.locator('.tl__scroll')).toHaveCSS('cursor', 'pointer');
   await expect(page.locator('.tl__col').first()).toHaveCSS('cursor', 'pointer');
   await expect(page.locator('.tl__hours').first()).toHaveCSS('cursor', 'auto');
@@ -279,9 +279,6 @@ test('las acciones equivalentes de la cabecera del calendario comparten geometr√
     await page.keyboard.press('Tab');
   }
   await expect(dayButtons.last()).toBeFocused();
-  await expect
-    .poll(() => timelineViewport.evaluate((element) => element.scrollLeft))
-    .toBeGreaterThan(0);
 
   const screenshotDirectory = process.env.E2E_SCREENSHOT_DIR;
   if (screenshotDirectory) {

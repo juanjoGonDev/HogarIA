@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from './fixtures';
 import { registerWithHousehold } from './helpers/auth';
-import { selectCalendarView } from './helpers/calendar-ui';
+import { selectCalendarView, withCalendarLayers } from './helpers/calendar-ui';
 
 const TASK_DATE = '2026-10-12';
 const TASK_TITLE = 'Revisar reciclaje del hogar';
@@ -192,13 +192,15 @@ test('el calendario actual muestra tareas del hogar, zona, estado y persona asig
   await expect(task).toContainText('Completada');
 
   const taskLayer = page.locator('[data-test="layer-tasks"]');
-  await expect(taskLayer).toBeVisible();
-  await expect(taskLayer).toHaveAttribute('aria-pressed', 'true');
+  await withCalendarLayers(page, async () => {
+    await expect(taskLayer).toBeVisible();
+    await expect(taskLayer).toHaveAttribute('aria-pressed', 'true');
+  });
   await task.scrollIntoViewIfNeeded();
   await capture(page, 'household-task-in-agenda');
-  await taskLayer.click();
+  await withCalendarLayers(page, () => taskLayer.click());
   await expect(task).toHaveCount(0);
-  await taskLayer.click();
+  await withCalendarLayers(page, () => taskLayer.click());
   await expect(task).toBeVisible();
 
   for (const view of ['month', 'week']) {
@@ -225,7 +227,7 @@ test('las tareas del hogar se mantienen legibles, visibles y accesibles en las v
 
   const taskLayer = page.locator('[data-test="layer-tasks"]');
   const task = page.locator('[data-test="calendar-household-task"]');
-  await expect(taskLayer).toHaveAccessibleName(/Tareas del hogar/);
+  await withCalendarLayers(page, () => expect(taskLayer).toHaveAccessibleName(/Tareas del hogar/));
 
   for (const viewport of responsiveViewports) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -253,17 +255,16 @@ test('las tareas del hogar se mantienen legibles, visibles y accesibles en las v
       await eventAdd.focus();
       await page.keyboard.press('Tab');
       await expect(page.locator('[data-test="calendar-more"]')).toBeFocused();
-      await page.keyboard.press('Tab');
-      if ((await page.locator('[data-test="layer-meals"]').count()) > 0) {
-        await page.keyboard.press('Tab');
-      }
-      await expect(taskLayer).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(taskLayer).toBeVisible();
+      await taskLayer.focus();
       await page.keyboard.press('Space');
       await expect(taskLayer).toHaveAttribute('aria-pressed', 'false');
       await expect(task).toHaveCount(0);
 
       await page.keyboard.press('Enter');
       await expect(taskLayer).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
       await expectTaskWithinCalendarPanel(page);
     }
   }

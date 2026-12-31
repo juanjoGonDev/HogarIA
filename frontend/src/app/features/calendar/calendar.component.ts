@@ -160,6 +160,61 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
     '(window:keydown)': 'onKeydown($event)'
   },
   template: `
+    <ng-template #layers>
+      <!-- ══ Capas: que se pinta hoy en la rejilla ══ -->
+      <div
+        class="cal-layers"
+        role="group"
+        [attr.aria-label]="'calendar.que_se_muestra_en' | t"
+        data-test="calendar-layers"
+      >
+        @if (kitchen()) {
+          <button
+            type="button"
+            class="cal-layer"
+            [class.is-on]="showMeals()"
+            [attr.aria-pressed]="showMeals()"
+            data-test="layer-meals"
+            (click)="showMeals.set(!showMeals())"
+          >
+            <span class="cal-layer__dot" style="background: var(--primary-fill)"></span>
+            {{ 'calendar.comidas' | t }}
+          </button>
+        }
+        @if (householdService.activeHouseholdId()) {
+          <button
+            type="button"
+            class="cal-layer"
+            [class.is-on]="showTasks()"
+            [attr.aria-pressed]="showTasks()"
+            data-test="layer-tasks"
+            (click)="showTasks.set(!showTasks()); writeLayers()"
+          >
+            <span class="cal-layer__dot" style="background: var(--secondary)"></span>
+            {{ 'calendar.household_tasks' | t }}
+            @if (calendarService.tasks().length > 0) {
+              <span class="cal-layer__count">{{ calendarService.tasks().length }}</span>
+            }
+          </button>
+        }
+        @for (kind of eventKinds; track kind) {
+          <button
+            type="button"
+            class="cal-layer"
+            [class.is-on]="isKindVisible(kind)"
+            [attr.aria-pressed]="isKindVisible(kind)"
+            [attr.data-test]="'layer-' + kind"
+            (click)="toggleKind(kind)"
+          >
+            <span class="cal-layer__dot" [style.background]="metaOf(kind).color"></span>
+            {{ metaOf(kind).labelKey | t }}
+            @if (countOf(kind) > 0) {
+              <span class="cal-layer__count">{{ countOf(kind) }}</span>
+            }
+          </button>
+        }
+      </div>
+    </ng-template>
     <div class="calendar">
       <aside class="calendar__sidebar">
         <app-calendar-mini-month
@@ -271,75 +326,26 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
               <app-icon name="add" [size]="16" [label]="null" />
               <span>{{ 'calendar.evento' | t }}</span>
             </button>
-            @if (kitchen()) {
-              <button
-                type="button"
-                class="cal-icon-btn"
-                data-compact="only"
-                data-test="calendar-more"
-                aria-haspopup="dialog"
-                [attr.aria-label]="'calendar.more_options' | t"
-                (click)="isOptionsOpen.set(true)"
-              >
-                <app-icon name="more_vert" [size]="20" [label]="null" />
-              </button>
-            }
+            <button
+              type="button"
+              class="cal-icon-btn"
+              [class.cal-icon-btn--marked]="hasHiddenLayers()"
+              data-compact="only"
+              data-test="calendar-more"
+              aria-haspopup="dialog"
+              [attr.aria-label]="
+                (hasHiddenLayers() ? 'calendar.more_options_hidden' : 'calendar.more_options') | t
+              "
+              (click)="isOptionsOpen.set(true)"
+            >
+              <app-icon name="more_vert" [size]="20" [label]="null" />
+            </button>
           </div>
         </header>
 
-        <!-- ══ Capas: que se pinta hoy en la rejilla ══ -->
-        <div
-          class="cal-layers"
-          role="group"
-          [attr.aria-label]="'calendar.que_se_muestra_en' | t"
-          data-test="calendar-layers"
-        >
-          @if (kitchen()) {
-            <button
-              type="button"
-              class="cal-layer"
-              [class.is-on]="showMeals()"
-              [attr.aria-pressed]="showMeals()"
-              data-test="layer-meals"
-              (click)="showMeals.set(!showMeals())"
-            >
-              <span class="cal-layer__dot" style="background: var(--primary-fill)"></span>
-              {{ 'calendar.comidas' | t }}
-            </button>
-          }
-          @if (householdService.activeHouseholdId()) {
-            <button
-              type="button"
-              class="cal-layer"
-              [class.is-on]="showTasks()"
-              [attr.aria-pressed]="showTasks()"
-              data-test="layer-tasks"
-              (click)="showTasks.set(!showTasks()); writeLayers()"
-            >
-              <span class="cal-layer__dot" style="background: var(--secondary)"></span>
-              {{ 'calendar.household_tasks' | t }}
-              @if (calendarService.tasks().length > 0) {
-                <span class="cal-layer__count">{{ calendarService.tasks().length }}</span>
-              }
-            </button>
-          }
-          @for (kind of eventKinds; track kind) {
-            <button
-              type="button"
-              class="cal-layer"
-              [class.is-on]="isKindVisible(kind)"
-              [attr.aria-pressed]="isKindVisible(kind)"
-              [attr.data-test]="'layer-' + kind"
-              (click)="toggleKind(kind)"
-            >
-              <span class="cal-layer__dot" [style.background]="metaOf(kind).color"></span>
-              {{ metaOf(kind).labelKey | t }}
-              @if (countOf(kind) > 0) {
-                <span class="cal-layer__count">{{ countOf(kind) }}</span>
-              }
-            </button>
-          }
-        </div>
+        @if (!phone()) {
+          <ng-container [ngTemplateOutlet]="layers" />
+        }
 
         <!-- ══ Resumen del periodo ══ -->
         <div class="cal-strip" [class.cal-strip--bare]="!kitchen()">
@@ -407,11 +413,13 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
             <span class="cal-strip__spacer"></span>
 
             <span class="cal-strip__hint" *ngIf="plannedCount() === 0 && !isLoading()">
-              {{ 'calendar.nothing_planned' | t: { period: periodShortLabel() } }}
-              <button type="button" class="cal-link" (click)="openGenerateModal()">
-                {{ 'calendar.que_lo_haga_la' | t }}
-              </button>
-              <span aria-hidden="true">·</span>
+              <span class="cal-strip__wide">
+                {{ 'calendar.nothing_planned' | t: { period: periodShortLabel() } }}
+                <button type="button" class="cal-link" (click)="openGenerateModal()">
+                  {{ 'calendar.que_lo_haga_la' | t }}
+                </button>
+                <span aria-hidden="true">·</span>
+              </span>
               <button type="button" class="cal-link" (click)="openAddModal(anchorIso(), 'lunch')">
                 {{ 'calendar.empezar_por_el_almuerzo' | t }}
               </button>
@@ -443,6 +451,7 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
               [days]="days()"
               [kitchen]="kitchen()"
               [anchorIso]="anchorIso()"
+              [compact]="phone()"
               (addMeal)="openAddModal($event.date, $event.mealType)"
               (openMeal)="openCalendarMeal($event)"
               (editMeal)="openEditModal($event)"
@@ -545,27 +554,33 @@ const emptyDraft = (date: string, mealType: MealType): MealDraft => ({
         (onClose)="isOptionsOpen.set(false)"
       >
         <div class="cal-options">
-          <button
-            type="button"
-            class="cal-options__item"
-            [attr.aria-label]="goalAriaLabel()"
-            (click)="isOptionsOpen.set(false); openGoalsModal()"
-          >
-            <app-icon name="tune" [size]="20" [label]="null" />
-            <span>{{ 'calendar.objetivo' | t }}</span>
-            @if (goalCount() > 0) {
-              <span class="cal-goal-count" aria-hidden="true">{{ goalCount() }}</span>
-            }
-          </button>
-          <button
-            type="button"
-            class="cal-options__item"
-            data-test="calendar-options-replan"
-            (click)="isOptionsOpen.set(false); openReplanModal()"
-          >
-            <app-icon name="refresh" [size]="20" [label]="null" />
-            <span>{{ 'calendar.replan_open' | t }}</span>
-          </button>
+          @if (phone()) {
+            <p class="cal-options__title">{{ 'calendar.que_se_muestra_en' | t }}</p>
+            <ng-container [ngTemplateOutlet]="layers" />
+          }
+          @if (kitchen()) {
+            <button
+              type="button"
+              class="cal-options__item"
+              [attr.aria-label]="goalAriaLabel()"
+              (click)="isOptionsOpen.set(false); openGoalsModal()"
+            >
+              <app-icon name="tune" [size]="20" [label]="null" />
+              <span>{{ 'calendar.objetivo' | t }}</span>
+              @if (goalCount() > 0) {
+                <span class="cal-goal-count" aria-hidden="true">{{ goalCount() }}</span>
+              }
+            </button>
+            <button
+              type="button"
+              class="cal-options__item"
+              data-test="calendar-options-replan"
+              (click)="isOptionsOpen.set(false); openReplanModal()"
+            >
+              <app-icon name="refresh" [size]="20" [label]="null" />
+              <span>{{ 'calendar.replan_open' | t }}</span>
+            </button>
+          }
         </div>
       </app-modal>
 
@@ -1520,6 +1535,9 @@ export class CalendarComponent implements OnInit {
   readonly expectedMeals = computed(() => this.countedDays().length * MEAL_ORDER.length);
 
   constructor() {
+    const syncPhone = () => this.phone.set(this.phoneQuery.matches);
+    this.phoneQuery.addEventListener('change', syncPhone);
+    this.destroyRef.onDestroy(() => this.phoneQuery.removeEventListener('change', syncPhone));
     onPageDataChange(() => this.recipeService.loadRecipes());
     this.destroyRef.onDestroy(() => this.routeFeatureStyles.releaseStyles('calendar'));
 
@@ -2220,6 +2238,14 @@ export class CalendarComponent implements OnInit {
 
   readonly showMeals = signal(true);
   readonly showTasks = signal(true);
+  private readonly phoneQuery = window.matchMedia('(max-width: 760px)');
+  readonly phone = signal(this.phoneQuery.matches);
+  readonly hasHiddenLayers = computed(
+    () =>
+      (this.kitchen() && !this.showMeals()) ||
+      (!!this.householdService.activeHouseholdId() && !this.showTasks()) ||
+      this.eventKinds.some((kind) => !this.isKindVisible(kind))
+  );
   readonly eventKinds = HOUSEHOLD_EVENT_KINDS;
   readonly eventColors = HOUSEHOLD_EVENT_COLORS;
   readonly isEventModalOpen = signal(false);

@@ -20,3 +20,25 @@ export async function openCalendarAction(page: Page, name: RegExp): Promise<void
   }
   await page.locator('.cal-top__right').getByRole('button', { name }).click();
 }
+
+/** Phone columns have no room for a button per day, so the day is opened first. */
+export async function openMealForm(page: Page): Promise<void> {
+  const add = page.locator('[data-test="timeline-add-meal"]').first();
+  const day = page.locator('.tl__daynum').first();
+  await expect(day).toBeVisible();
+  if (!(await add.isVisible())) await day.click();
+  await add.click();
+}
+
+/** Category filters: a row on wide screens, the options sheet on phones. */
+export async function withCalendarLayers(page: Page, run: () => Promise<void>): Promise<void> {
+  await expect(page.locator('.cal-top')).toBeVisible();
+  const more = page.locator('[data-test="calendar-more"]');
+  const inSheet = await more.isVisible();
+  if (inSheet) await more.click();
+  await run();
+  if (inSheet) {
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cal-options')).toBeHidden();
+  }
+}
