@@ -74,6 +74,14 @@ export class AiActionAssistantService {
       .pipe(map((response) => this.requireData(response)));
   }
 
+  /** Frees the assistant when the person throws away a draft that is still being prepared. */
+  cancel(): Observable<unknown> {
+    return this.http.delete(`${this.apiUrl}/active`, {
+      context: this.silentContext(),
+      headers: this.householdHeaders()
+    });
+  }
+
   private requireData<T>(response: ApiResponse<T>): T {
     if (!response?.success || response.data === undefined) {
       throw new Error('AI assistant returned an invalid response');

@@ -1371,7 +1371,8 @@ calendarRoutes.patch('/events/:id/assistant-update', async (c) => {
   const before = assistantAction.before;
   if (
     assistantAction.householdId !== initialContext.householdId ||
-    before.householdId !== initialContext.householdId
+    // A private event keeps no household even when it is edited from inside one.
+    (before.householdId !== null && before.householdId !== initialContext.householdId)
   ) {
     return c.json({ success: false, code: ASSISTANT_HOUSEHOLD_CONTEXT_CHANGED }, 409);
   }

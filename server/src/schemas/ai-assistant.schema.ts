@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { aiRecipeOutputSchema } from './recipe-ai-output.schema.js';
 import { createAiResponseFormat } from './ai-response-format.js';
+import { RECURRENCE_FREQUENCIES } from '../utils/calendar-recurrence.js';
 import {
   householdTaskPrioritySchema,
   type HouseholdTaskOccurrence
@@ -101,7 +102,14 @@ const assistantActionCandidateSchema = z.union([
               location: pantryLocationSchema.nullable(),
               setLocation: z.boolean(),
               notes: z.string().trim().max(500).nullable(),
-              setNotes: z.boolean()
+              setNotes: z.boolean(),
+              adjust: z
+                .object({
+                  amount: z.number().finite().min(-100000).max(100000),
+                  unit: pantryUnitSchema.nullable()
+                })
+                .strict()
+                .nullish()
             })
             .strict()
             .superRefine((changes, context) => {
@@ -114,7 +122,7 @@ const assistantActionCandidateSchema = z.union([
                 ['location', changes.location, changes.setLocation, false],
                 ['notes', changes.notes, changes.setNotes, true]
               ] as const;
-              if (!fields.some(([, , selected]) => selected)) {
+              if (!changes.adjust && !fields.some(([, , selected]) => selected)) {
                 context.addIssue({
                   code: 'custom',
                   message: 'At least one pantry ingredient field must change'
@@ -198,7 +206,7 @@ const assistantActionCandidateSchema = z.union([
       kind: z.literal('shopping.update_item'),
       payload: z
         .object({
-          listName: z.string().trim().min(1).max(80),
+          listName: z.string().trim().min(1).max(80).nullable(),
           targetName: z.string().trim().min(1).max(200),
           matchUnit: z.boolean(),
           targetUnit: z.string().trim().min(1).max(48).nullable(),
@@ -266,7 +274,7 @@ const assistantActionCandidateSchema = z.union([
       kind: z.literal('shopping.add_item'),
       payload: z
         .object({
-          listName: z.string().trim().min(1).max(80),
+          listName: z.string().trim().min(1).max(80).nullable(),
           name: z.string().trim().min(1).max(200),
           quantity: z.number().finite().positive().max(100000).nullable(),
           unit: z.string().trim().max(48).nullable(),
@@ -354,6 +362,7 @@ const assistantActionCandidateSchema = z.union([
             .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
             .nullable(),
           allDay: z.boolean(),
+          recurrence: z.enum(['none', ...RECURRENCE_FREQUENCIES]).default('none'),
           sharedWithHousehold: z.boolean(),
           location: z.string().trim().max(120).nullable(),
           notes: z.string().trim().max(500).nullable()
@@ -600,6 +609,8 @@ const assistantActionSchemaFieldNames = new Set([
   'setExpirationDate',
   'setLocation',
   'setNotes',
+  'adjust',
+  'amount',
   'store',
   'setStore',
   'listName',
@@ -620,6 +631,7 @@ const assistantActionSchemaFieldNames = new Set([
   'startTime',
   'endTime',
   'allDay',
+  'recurrence',
   'sharedWithHousehold',
   'operation',
   'ingredient',

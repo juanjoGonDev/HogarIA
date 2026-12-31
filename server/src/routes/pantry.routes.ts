@@ -55,11 +55,9 @@ import {
   withAssistantActionIdempotency
 } from '../utils/assistant-action-idempotency.js';
 import {
-  assistantPantryIngredientIdentitiesMatch,
   assistantPantryIngredientScope,
   comparablePantryIngredientName,
-  comparablePantryIngredientUpdatedAt,
-  readAssistantVisiblePantryIngredientIdentities
+  comparablePantryIngredientUpdatedAt
 } from '../utils/assistant-pantry-ingredient-scope.js';
 import { getUserScope } from '../utils/pantry-scope.js';
 import { spendingStatistics } from '../utils/pantry-statistics.js';
@@ -326,27 +324,6 @@ pantryRoutes.post('/ingredients', async (c) => {
           status: 409,
           record: false
         };
-      }
-      if (c.req.header(ASSISTANT_ACTION_ID_HEADER) !== undefined) {
-        const visibleIngredients = readAssistantVisiblePantryIngredientIdentities(
-          db,
-          userId,
-          scope.householdId
-        );
-        if (
-          visibleIngredients.some((ingredient) =>
-            assistantPantryIngredientIdentitiesMatch(ingredient, {
-              ...input,
-              location: input.location ?? 'pantry'
-            })
-          )
-        ) {
-          return {
-            body: { success: false, code: 'ASSISTANT_INGREDIENT_NAME_CONFLICT' },
-            status: 409,
-            record: false
-          };
-        }
       }
       const { id } = addPantryStock(
         db,

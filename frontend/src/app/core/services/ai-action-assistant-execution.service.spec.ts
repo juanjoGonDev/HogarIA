@@ -179,6 +179,7 @@ describe('AiActionAssistantExecutionService', () => {
         startTime: '09:00',
         endTime: '09:30',
         allDay: false,
+        recurrence: 'weekly',
         sharedWithHousehold: false,
         location: null,
         notes: null
@@ -192,6 +193,7 @@ describe('AiActionAssistantExecutionService', () => {
         title: 'Cita',
         kind: 'appointment',
         date: '2026-10-20',
+        recurrenceRule: { frequency: 'weekly', interval: 1, end: { type: 'never' } },
         sharedWithHousehold: false
       })
     );
@@ -253,6 +255,19 @@ describe('AiActionAssistantExecutionService', () => {
     expect(request.request.headers.get('x-assistant-action-id')).toBe(action.id);
     expect(request.request.headers.get('x-assistant-household-id')).toBe('home-a');
     expect(request.request.body.attendeeIds).toBeUndefined();
+    request.flush({ success: true, data: { id: 'event-1' } });
+    await expectAsync(execution).toBeResolvedTo(undefined);
+  });
+
+  it('edits a private event from inside a household', async () => {
+    householdContext.activeHouseholdId.set('home-a');
+    const action = calendarUpdateAction() as any;
+    action.executionTarget.householdId = null;
+
+    const execution = service.execute(action, 'home-a');
+    const request = http.expectOne('/api/calendar/events/event-1/assistant-update');
+    expect(request.request.body.assistantAction.householdId).toBe('home-a');
+    expect(request.request.body.assistantAction.before.householdId).toBeNull();
     request.flush({ success: true, data: { id: 'event-1' } });
     await expectAsync(execution).toBeResolvedTo(undefined);
   });

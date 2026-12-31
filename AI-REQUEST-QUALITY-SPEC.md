@@ -32,11 +32,13 @@ Sustituye la decisión de `AI-QUEUE-STALE-JOB-RECOVERY-SPEC.md` de conservar la 
 
 ## Unidad 2 — Asistente general
 
-- [ ] Añadir un producto que ya existe suma existencias por el mismo flujo que el resto de la app.
-- [ ] «He gastado / quita / añade N» usa la cantidad guardada y convierte unidades compatibles; nunca baja de cero.
-- [ ] Sin nombrar lista se usa la única activa; si no hay, se propone crearla; si hay varias, se pregunta.
-- [ ] No pregunta por cantidades que no hacen falta.
-- [ ] Los recordatorios que se repiten se proponen como evento recurrente del calendario.
+- [x] Añadir un producto que ya existe suma existencias por el mismo flujo que el resto de la app.
+- [x] «He gastado / quita / añade N» usa la cantidad guardada y convierte unidades compatibles; nunca baja de cero.
+- [x] Sin nombrar lista se usa la única activa; si no hay, se propone crearla; si hay varias, se pregunta.
+- [x] No pregunta por cantidades que no hacen falta.
+- [x] Los recordatorios que se repiten se proponen como evento recurrente del calendario.
+- [x] Descartar un borrador en curso libera el asistente al momento; perder la conexión no lo cancela.
+- [x] La batería E2E del asistente, que no corría en ninguna configuración de CI, pasa en escritorio y móvil y entra en `playwright.full-stack.config.ts`.
 
 ## Unidad 3 — Planificación semanal
 

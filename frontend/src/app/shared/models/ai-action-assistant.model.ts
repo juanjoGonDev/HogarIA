@@ -262,6 +262,7 @@ export interface CalendarEventPayload {
   startTime: string | null;
   endTime: string | null;
   allDay: boolean;
+  recurrence?: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
   sharedWithHousehold: boolean;
   location: string | null;
   notes: string | null;

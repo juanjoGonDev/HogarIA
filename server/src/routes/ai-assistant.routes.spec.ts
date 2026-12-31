@@ -465,6 +465,21 @@ function stubProvider(content: string): ReturnType<typeof vi.fn> {
   return fetch;
 }
 
+function addIngredient(id: string, name: string, quantity: number, unit: string): void {
+  db.prepare(
+    `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit)
+     VALUES (?, ?, NULL, ?, 'other', ?, ?)`
+  ).run(id, alice.id, name, quantity, unit);
+}
+
+async function propose(prompt: string): Promise<any> {
+  const response = await call('POST', '/proposals', { prompt }, alice.token, {
+    'x-assistant-household-id': ''
+  });
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { data: any }).data;
+}
+
 function persistedSnapshot() {
   const tables = db
     .prepare(
@@ -639,153 +654,198 @@ describe('POST /api/ai/assistant/proposals', () => {
     expect(persistedSnapshot()).toEqual(before);
   });
 
-  it('asks instead of proposing an exact pantry duplicate in personal scope', async () => {
+  it('proposes adding a product that is already in the pantry', async () => {
     addConfig(alice);
-    db.prepare(
-      `INSERT INTO ingredients
-        (id, user_id, household_id, name, category, quantity, unit, expiration_date, location, notes)
-       VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      'assistant-existing-lentils',
-      alice.id,
-      '  LENTEJAS  ',
-      'other',
-      12,
-      'UNIT',
-      null,
-      'PANTRY',
-      'Lote existente'
-    );
-    const before = persistedSnapshot();
-    const fetchMock = stubProvider(JSON.stringify(assistantCandidate()));
+    addIngredient('assistant-existing-lentils', 'Lentejas', 12, 'unit');
+    stubProvider(JSON.stringify(assistantCandidate()));
 
-    const response = await call(
-      'POST',
-      '/proposals',
-      { prompt: 'Añade lentejas a la despensa', route: 'pantry' },
-      alice.token,
-      { 'x-assistant-household-id': '' }
-    );
+    const data = await propose('Añade lentejas a la despensa');
 
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { data: any };
-    expect(body.data.actions).toEqual([]);
-    expect(body.data.questions).toEqual(
-      expect.arrayContaining([expect.stringMatching(/ya existe una entrada de despensa/i)])
-    );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(persistedSnapshot()).toEqual(before);
+    expect(data.actions).toEqual([expect.objectContaining({ kind: 'pantry.add_ingredient' })]);
+    expect(data.questions).toEqual([]);
   });
 
-  it('checks household pantry duplicates according to shared-pantry visibility', async () => {
-    addConfig(alice);
-    const householdId = 'assistant-pantry-duplicate-household';
-    const bobId = 'assistant-pantry-duplicate-other-member';
-    db.prepare('INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)').run(
-      bobId,
-      'assistant-pantry-duplicate@test.local',
-      'Other member',
-      'hash'
-    );
-    db.prepare(
-      'INSERT INTO households (id, name, invite_code, shared_pantry) VALUES (?, ?, ?, 0)'
-    ).run(householdId, 'Hogar privado', 'INVITE-PANTRY-DUPLICATE');
-    for (const [memberId, userId] of [
-      ['assistant-pantry-duplicate-alice', alice.id],
-      ['assistant-pantry-duplicate-bob', bobId]
-    ]) {
+  describe('what the home already knows', () => {
+    const adjusted = (amount: number, unit: string | null, targetName = 'Huevos') => {
+      const plan = pantryUpdateCandidate(targetName) as any;
+      Object.assign(plan.actions[0].payload.changes, {
+        quantity: null,
+        setQuantity: false,
+        adjust: { amount, unit }
+      });
+      return JSON.stringify(plan);
+    };
+
+    it.each([
+      { stock: 12, stored: 'unit', amount: -3, unit: 'unit', left: 9 },
+      { stock: 2, stored: 'unit', amount: -3, unit: null, left: 0 },
+      { stock: 1, stored: 'kg', amount: -250, unit: 'g', left: 0.75 },
+      { stock: 500, stored: 'ml', amount: 1, unit: 'l', left: 1500 }
+    ])('works out what is left: %o', async ({ stock, stored, amount, unit, left }) => {
+      addConfig(alice);
+      addIngredient('assistant-eggs', 'Huevos', stock, stored);
+      stubProvider(adjusted(amount, unit));
+
+      const data = await propose('He gastado huevos');
+
+      expect(data.questions).toEqual([]);
+      expect(data.actions[0].payload.changes).toMatchObject({
+        quantity: left,
+        setQuantity: true,
+        unit: null,
+        setUnit: false
+      });
+      expect(data.actions[0].payload.changes).not.toHaveProperty('adjust');
+    });
+
+    it('recognises the product under a slightly different name', async () => {
+      addConfig(alice);
+      addIngredient('assistant-oil', 'Aceite de Oliva', 3, 'unit');
+      stubProvider(adjusted(-1, 'unit', 'aceite oliva'));
+      const data = await propose('He gastado una botella de aceite oliva');
+      expect(data.actions[0].payload).toMatchObject({
+        targetName: 'Aceite de Oliva',
+        changes: { quantity: 2 }
+      });
+    });
+
+    it('asks when the units cannot be compared', async () => {
+      addConfig(alice);
+      addIngredient('assistant-eggs', 'Huevos', 12, 'unit');
+      stubProvider(adjusted(-200, 'g'));
+      const data = await propose('He gastado 200 g de huevos');
+      expect(data.actions).toEqual([]);
+      expect(data.questions).toEqual([expect.stringMatching(/otra unidad/i)]);
+    });
+
+    it('only proposes categories that exist, so accepting never fails', async () => {
+      addConfig(alice);
+      const plan = assistantCandidate() as any;
+      plan.actions[0].payload.category = 'Categoría inventada';
+      stubProvider(JSON.stringify(plan));
+      expect((await propose('Añade lentejas')).actions[0].payload.category).toBe('other');
+
+      db.prepare(
+        `INSERT INTO pantry_categories (id, user_id, household_id, key, name, color)
+         VALUES ('assistant-legumes', ?, NULL, 'legumes', 'Legumbres', '#112233')`
+      ).run(alice.id);
+      plan.actions[0].payload.category = 'legumbres';
+      stubProvider(JSON.stringify(plan));
+      expect((await propose('Añade lentejas')).actions[0].payload.category).toBe('legumes');
+    });
+
+    it('leaves out a room the home has not drawn and asks about an unknown person', async () => {
+      const homeId = 'assistant-task-home';
+      db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
+        homeId,
+        'Casa',
+        'INVITE-TASK-HOME'
+      );
       db.prepare(
         `INSERT INTO household_members (id, household_id, user_id, role, permissions)
-         VALUES (?, ?, ?, 'member', '{}')`
-      ).run(memberId, householdId, userId);
-      db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(householdId, userId);
-    }
-    db.prepare('UPDATE ai_configs SET household_id = ? WHERE user_id = ?').run(
-      householdId,
-      alice.id
-    );
-    db.prepare(
-      `INSERT INTO ingredients
-        (id, user_id, household_id, name, category, quantity, unit, expiration_date, location)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      'assistant-shared-pantry-lentils',
-      bobId,
-      householdId,
-      'LENTEJAS',
-      'other',
-      1,
-      'UNIT',
-      null,
-      'PANTRY'
-    );
+         VALUES ('assistant-task-member', ?, ?, 'admin', '{}')`
+      ).run(homeId, alice.id);
+      const task = (assignedMemberName: string | null) =>
+        ({
+          summary: 'Tarea.',
+          questions: [],
+          actions: [
+            {
+              kind: 'household.create_task',
+              title: 'Fregar',
+              summary: 'Fregar el baño.',
+              payload: {
+                title: 'Fregar el baño',
+                details: null,
+                scheduledDate: '2026-10-17',
+                priority: 'medium',
+                spaceName: 'Baño',
+                assignedMemberName
+              },
+              dependsOn: [],
+              warnings: []
+            }
+          ]
+        }) as any;
 
-    const headers = { 'x-assistant-household-id': householdId };
-    stubProvider(JSON.stringify(assistantCandidate()));
-    const privateSnapshot = persistedSnapshot();
-    const privateResponse = await call(
-      'POST',
-      '/proposals',
-      { prompt: 'Añade lentejas a la despensa', route: 'pantry' },
-      alice.token,
-      headers
-    );
-    expect(privateResponse.status).toBe(200);
-    expect(await privateResponse.json()).toMatchObject({
-      data: { actions: [expect.objectContaining({ kind: 'pantry.add_ingredient' })], questions: [] }
+      const { applyAssistantPlanDefaults } = await import('../utils/assistant-plan-defaults.js');
+      const known = applyAssistantPlanDefaults(db, alice.id, homeId, task(null), 'Lista');
+      expect(known.questions.size).toBe(0);
+      expect(known.candidate.actions[0]!.payload).toMatchObject({ spaceName: null });
+
+      const unknown = applyAssistantPlanDefaults(db, alice.id, homeId, task('Nadie'), 'Lista');
+      expect(unknown.questions.get(0)).toContain('«Nadie»');
     });
-    expect(persistedSnapshot()).toEqual(privateSnapshot);
 
-    db.prepare('UPDATE households SET shared_pantry = 1 WHERE id = ?').run(householdId);
-    const sharedSnapshot = persistedSnapshot();
-    const sharedResponse = await call(
-      'POST',
-      '/proposals',
-      { prompt: 'Añade lentejas a la despensa', route: 'pantry' },
-      alice.token,
-      headers
-    );
-    expect(sharedResponse.status).toBe(200);
-    const sharedBody = (await sharedResponse.json()) as { data: any };
-    expect(sharedBody.data.actions).toEqual([]);
-    expect(sharedBody.data.questions).toEqual(
-      expect.arrayContaining([expect.stringMatching(/ya existe una entrada de despensa/i)])
-    );
-    expect(persistedSnapshot()).toEqual(sharedSnapshot);
-  });
+    const items = (...listNames: Array<string | null>) =>
+      JSON.stringify({
+        summary: 'Compra.',
+        questions: [],
+        actions: listNames.map((listName, index) => ({
+          kind: 'shopping.add_item',
+          title: `Añadir producto ${index}`,
+          summary: 'Añade un producto.',
+          payload: {
+            listName,
+            name: `Producto ${index}`,
+            quantity: null,
+            unit: null,
+            category: null
+          },
+          dependsOn: [],
+          warnings: []
+        }))
+      });
+    const addList = (name: string) =>
+      db
+        .prepare(
+          `INSERT INTO shopping_lists (id, user_id, name, status) VALUES (?, ?, ?, 'active')`
+        )
+        .run(`assistant-list-${name}`, alice.id, name);
 
-  it.each([
-    { unit: 'g', location: 'pantry', expirationDate: null },
-    { unit: 'unit', location: 'fridge', expirationDate: null },
-    { unit: 'unit', location: 'pantry', expirationDate: '2026-12-31' }
-  ])('allows a distinct pantry batch when identity differs: %o', async (identity) => {
-    addConfig(alice);
-    db.prepare(
-      `INSERT INTO ingredients
-        (id, user_id, household_id, name, category, quantity, unit, expiration_date, location)
-       VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)`
-    ).run('assistant-existing-lentils', alice.id, 'Lentejas', 'other', 12, 'unit', null, 'pantry');
-    const candidate = structuredClone(assistantCandidate()) as {
-      actions: Array<{
-        payload: { unit: string; location: string; expirationDate: string | null };
-      }>;
-    };
-    Object.assign(candidate.actions[0]!.payload, identity);
-    stubProvider(JSON.stringify(candidate));
+    it('uses the only active list when none is named', async () => {
+      addConfig(alice);
+      addList('Compra semanal');
+      stubProvider(items(null, null));
+      const data = await propose('Compra pan y huevos');
+      expect(data.questions).toEqual([]);
+      expect(data.actions.map((action: any) => action.payload.listName)).toEqual([
+        'Compra semanal',
+        'Compra semanal'
+      ]);
+    });
 
-    const response = await call(
-      'POST',
-      '/proposals',
-      { prompt: 'Añade lentejas a la despensa', route: 'pantry' },
-      alice.token,
-      { 'x-assistant-household-id': '' }
-    );
+    it('creates the first list and makes the items wait for it', async () => {
+      addConfig(alice);
+      stubProvider(items(null, null));
+      const data = await propose('Compra pan y huevos');
+      const [list, ...added] = data.actions;
+      expect(list).toMatchObject({
+        kind: 'shopping.create_list',
+        payload: { name: 'Lista de la compra' }
+      });
+      expect(added).toHaveLength(2);
+      for (const action of added) {
+        expect(action.payload.listName).toBe('Lista de la compra');
+        expect(action.dependsOn).toEqual([list.id]);
+      }
+    });
 
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { data: any };
-    expect(body.data.actions).toHaveLength(1);
-    expect(body.data.actions[0]).toMatchObject({ kind: 'pantry.add_ingredient' });
-    expect(body.data.questions).toEqual([]);
+    it('asks which list when there are several, and when the named one does not exist', async () => {
+      addConfig(alice);
+      addList('Compra semanal');
+      addList('Fiesta');
+      stubProvider(items(null, 'Ferretería', 'fiesta'));
+      const data = await propose('Compra cosas');
+      expect(data.actions).toHaveLength(1);
+      expect(data.actions[0].payload.listName).toBe('fiesta');
+      expect(data.questions).toEqual(
+        expect.arrayContaining([
+          '¿En qué lista: «Compra semanal», «Fiesta»?',
+          expect.stringContaining('«Ferretería»')
+        ])
+      );
+    });
   });
 
   it('resolves a private recipe target server-side and returns its exact preimage without writes', async () => {
@@ -1475,6 +1535,44 @@ describe('POST /api/ai/assistant/proposals', () => {
     const providerRequest = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
     expect(JSON.stringify(providerRequest)).not.toContain('assistant-calendar-target');
     expect(persistedSnapshot()).toEqual(before);
+  });
+
+  it('finds a private event from inside a household', async () => {
+    addConfig(alice);
+    const homeId = 'assistant-private-event-home';
+    db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
+      homeId,
+      'Casa',
+      'INVITE-PRIVATE-EVENT'
+    );
+    db.prepare(
+      `INSERT INTO household_members (id, household_id, user_id, role, permissions)
+       VALUES ('assistant-private-event-member', ?, ?, 'admin', '{}')`
+    ).run(homeId, alice.id);
+    db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(homeId, alice.id);
+    db.prepare('UPDATE ai_configs SET household_id = ? WHERE user_id = ?').run(homeId, alice.id);
+    db.prepare(
+      `INSERT INTO calendar_events (id, household_id, user_id, title, kind, date, start_time, end_time, all_day, source)
+       VALUES ('assistant-private-event', NULL, ?, 'Revisión del coche', 'appointment', '2026-10-20', '09:00', '11:00', 0, 'user')`
+    ).run(alice.id);
+    stubProvider(JSON.stringify(calendarUpdateCandidate()));
+
+    const response = await call(
+      'POST',
+      '/proposals',
+      { prompt: 'Mueve la revisión del coche.' },
+      alice.token,
+      { 'x-assistant-household-id': homeId }
+    );
+
+    expect(((await response.json()) as { data: any }).data.actions).toEqual([
+      expect.objectContaining({
+        executionTarget: expect.objectContaining({
+          id: 'assistant-private-event',
+          householdId: null
+        })
+      })
+    ]);
   });
 
   it('asks for clarification when an owned event is ambiguous and ignores another owner’s row', async () => {
@@ -2198,6 +2296,34 @@ describe('POST /api/ai/assistant/proposals', () => {
     controller.abort();
     finishDetachedFetch();
     expect((await pending).status).toBe(200);
+  });
+
+  it('frees the assistant when a draft in progress is discarded', async () => {
+    addConfig(alice);
+    expect(await (await call('DELETE', '/active')).json()).toMatchObject({
+      data: { cancelled: false }
+    });
+
+    let enterFetch!: () => void;
+    const fetchEntered = new Promise<void>((resolve) => (enterFetch = resolve));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        enterFetch();
+        await new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        );
+      })
+    );
+    const discarded = call('POST', '/proposals', { prompt: 'Añade lentejas' });
+    await fetchEntered;
+    expect(await (await call('DELETE', '/active')).json()).toMatchObject({
+      data: { cancelled: true }
+    });
+    expect(await (await discarded).json()).toMatchObject({ code: 'AI_CANCELLED' });
+
+    stubProvider(JSON.stringify(assistantCandidate()));
+    expect((await call('POST', '/proposals', { prompt: 'Añade lentejas' })).status).toBe(200);
   });
 });
 
