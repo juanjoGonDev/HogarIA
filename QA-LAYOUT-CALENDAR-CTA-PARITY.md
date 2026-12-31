@@ -49,3 +49,5 @@ Este addendum sustituye expresamente el alto/radio 48 px/full del subapartado pr
 
 Revertir solo el token/reglas geométricas de la barra y la regresión E2E añadida por esta unidad; no
 revertir la familia compartida de botones ni otras correcciones de layout.
+
+> En móvil, el desplazamiento horizontal de la semana queda sustituido por `CALENDAR-DENSITY-SPEC.md`.

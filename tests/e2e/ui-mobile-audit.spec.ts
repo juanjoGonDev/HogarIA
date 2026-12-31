@@ -220,7 +220,12 @@ test('cada pantalla cabe y se toca bien en movil y tableta, en claro y oscuro', 
         )
           .filter((element) => element.getBoundingClientRect().width > 1)
           .filter((element) => getComputedStyle(element).visibility !== 'hidden')
-          .filter((element) => size(element).height < 43.5 || size(element).width < 43.5)
+          // Seven days share 320 px: numbers and blocks keep the height but not the width.
+          .filter(
+            (element) =>
+              size(element).height < 43.5 ||
+              size(element).width < (element.matches('.tl__daynum, .tl__block') ? 38.5 : 43.5)
+          )
           .map((element) => {
             const { width: w, height: h } = size(element);
             const label = element.getAttribute('aria-label') ?? element.textContent ?? '';

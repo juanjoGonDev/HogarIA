@@ -59,7 +59,7 @@ import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { CalendarHouseholdTasksComponent } from './calendar-household-tasks.component';
 
-const TIMELINE_GUTTER_WIDTH_PX = 60;
+const TIMELINE_GUTTER_WIDTH = 'var(--tl-gutter, 60px)';
 const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
 
 /**
@@ -614,6 +614,7 @@ const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
         left: 0;
         right: 0;
         height: 2px;
+        z-index: 1;
         background: var(--error);
         pointer-events: none;
       }
@@ -629,13 +630,36 @@ const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
         background: var(--error);
       }
 
-      @media (max-width: 720px) {
+      @media (max-width: 760px) {
         .tl {
-          --tl-day-min: 84px;
+          --tl-day-min: 0px;
+          --tl-gutter: 36px;
+          border-width: 0;
+          border-radius: 0;
         }
         .tl__viewport {
-          max-height: min(70vh, 640px);
+          max-height: var(--cal-phone-body-height, 70vh);
           overflow: auto;
+        }
+        /* All-day items stay in view below the 44px day header and its border. */
+        .tl__band {
+          position: sticky;
+          top: 45px;
+          z-index: 4;
+          background: var(--bg-secondary);
+        }
+        .tl__gutter--band {
+          padding: 2px;
+          line-height: 1.1;
+          white-space: normal;
+        }
+        .tl__bandcol {
+          padding: 2px 1px;
+        }
+        .tl__chip {
+          padding-inline: 3px;
+          border-radius: 3px;
+          text-overflow: clip;
         }
         .tl__scroll {
           max-height: none;
@@ -654,10 +678,11 @@ const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
           background: var(--bg-secondary);
         }
         .tl__dayhead {
-          flex-direction: column;
           justify-content: center;
-          gap: var(--space-1);
-          padding: var(--space-1);
+          padding: 0;
+        }
+        .tl:not(.tl--single) :is(.tl__dayhead app-icon-button, .tl__kcal, .tl__block-when) {
+          display: none;
         }
         .tl__daynum {
           flex-direction: column;
@@ -671,8 +696,15 @@ const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
         .tl__hour {
           font-size: 9px;
         }
-        .tl__block {
-          font-size: 9px;
+        .tl:not(.tl--single) .tl__block {
+          padding: 1px 2px;
+          border-left-width: 2px;
+        }
+        .tl:not(.tl--single) .tl__block-title {
+          hyphens: auto;
+          overflow-wrap: anywhere;
+          text-overflow: clip;
+          white-space: normal;
         }
       }
 
@@ -764,11 +796,11 @@ export class CalendarTimelineComponent implements AfterViewInit, OnChanges {
   protected columns(): string {
     // El track común contiene la etiqueta más larga («Todo el día») y las horas («22:00»),
     // de modo que cabecera, banda y rejilla sigan alineadas sin recortar texto.
-    return `${TIMELINE_GUTTER_WIDTH_PX}px repeat(${Math.max(1, this.days.length)}, minmax(${MIN_DAY_COLUMN_WIDTH}, 1fr))`;
+    return `${TIMELINE_GUTTER_WIDTH} repeat(${Math.max(1, this.days.length)}, minmax(${MIN_DAY_COLUMN_WIDTH}, 1fr))`;
   }
 
   protected gridMinWidth(): string {
-    return `calc(${TIMELINE_GUTTER_WIDTH_PX}px + ${Math.max(1, this.days.length)} * ${MIN_DAY_COLUMN_WIDTH})`;
+    return `calc(${TIMELINE_GUTTER_WIDTH} + ${Math.max(1, this.days.length)} * ${MIN_DAY_COLUMN_WIDTH})`;
   }
 
   /** La altura de hora, una sola vez: la geometria y el CSS tienen que medir lo mismo. */
@@ -1018,11 +1050,7 @@ export class CalendarTimelineComponent implements AfterViewInit, OnChanges {
     scroller.scrollTop = top;
     const viewport = scroller.parentElement;
     if (!viewport) return;
-    const todayIndex = this.days.findIndex((day) => day.isToday);
-    const dayWidth =
-      (viewport.scrollWidth - TIMELINE_GUTTER_WIDTH_PX) / Math.max(1, this.days.length);
     viewport.scrollTop = top;
-    viewport.scrollLeft = Math.max(0, todayIndex) * dayWidth;
   }
 }
 

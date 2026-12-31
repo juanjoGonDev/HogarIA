@@ -305,14 +305,21 @@ import { MEAL_LABEL_KEYS } from '../../core/i18n/labels';
         pointer-events: auto;
       }
 
-      @media (max-width: 767px) {
-        :host([data-mode='row']) .cal-event__open--with-edit {
-          padding-right: 48px;
-          min-height: 44px;
+      /* A phone month cell is one target that opens the day, where meals are edited. */
+      @media (max-width: 760px) {
+        :host([data-mode='row']) .cal-event__open {
+          min-height: 0;
+          margin-top: 1px;
+          padding: 0 2px;
+          background: var(--meal-tint);
+          font-size: 10px;
+          line-height: 15px;
         }
-        :host([data-mode='row']) .cal-event__actions--row .cal-event__action--edit {
-          width: 44px;
-          height: 44px;
+        :host([data-mode='row']) .cal-event__name {
+          text-overflow: clip;
+        }
+        :host([data-mode='row']) :is(.cal-event__actions--row, .cal-event__time) {
+          display: none;
         }
       }
 

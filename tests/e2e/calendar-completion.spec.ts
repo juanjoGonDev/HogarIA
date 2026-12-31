@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { TestInfo } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { registerAndGoto } from './helpers/auth';
-import { selectCalendarView } from './helpers/calendar-ui';
+import { selectCalendarView, openMealForm } from './helpers/calendar-ui';
 
 const isoOf = (date: Date): string =>
   `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, '0')}-${`${date.getDate()}`.padStart(2, '0')}`;
@@ -18,7 +18,7 @@ async function addMeal(page: Page, title: string): Promise<void> {
   const nextMonday = new Date();
   nextMonday.setDate(nextMonday.getDate() + 7);
   await page.locator('input[type="date"]').fill(mondayOfIsoWeek(isoOf(nextMonday)));
-  await page.locator('[data-test="timeline-add-meal"]').first().click();
+  await openMealForm(page);
   await page.locator('#meal-custom').fill(title);
   await page.getByRole('button', { name: 'Añadir', exact: true }).click();
   await expect(page.locator('.modal-overlay')).toHaveCount(0);
@@ -38,7 +38,9 @@ async function openMealFromTimeline(page: Page, title: string): Promise<void> {
 async function openMealFromRow(page: Page, title: string): Promise<void> {
   const meal = page.locator('app-calendar-event').filter({ hasText: title });
   await expect(meal).toHaveCount(1);
-  await page.getByRole('button', { name: `Editar ${title}`, exact: true }).click();
+  const edit = page.getByRole('button', { name: `Editar ${title}`, exact: true });
+  if (!(await edit.isVisible())) await selectCalendarView(page, 'day', 'Día');
+  await edit.click();
 }
 
 function isMealCompletionPatch(

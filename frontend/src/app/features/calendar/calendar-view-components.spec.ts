@@ -175,8 +175,27 @@ describe('calendar view presentation components', () => {
     expect(component.monthCells(0).every((entry) => entry === null)).toBeTrue();
   });
 
+  it('fills a phone cell with the lines that fit and counts everything left out', () => {
+    const component = TestBed.createComponent(CalendarMonthComponent).componentInstance;
+    component.compact = true;
+    component.linesPerCell.set(3);
+    const event = { id: 'e1' } as HouseholdEvent;
+    const task = { id: 't1' } as CalendarHouseholdTask;
+
+    const full = component.shown(
+      day('2026-10-05', { events: [event], tasks: [task], meals: [meal('1'), meal('2')] })
+    );
+    expect([full.events.length, full.tasks.length, full.meals.length, full.hidden]).toEqual([
+      1, 1, 0, 2
+    ]);
+
+    const fits = component.shown(day('2026-10-05', { meals: [meal('1'), meal('2'), meal('3')] }));
+    expect(fits.meals.length).toBe(3);
+    expect(fits.hidden).toBe(0);
+  });
+
   it('caches month rows, finds visible meals and selects the first available meal slot', () => {
-    const component = new CalendarMonthComponent();
+    const component = TestBed.createComponent(CalendarMonthComponent).componentInstance;
     const first = day('2026-10-05', {
       meals: [meal('1'), meal('2'), meal('3'), meal('4')],
       slots: { breakfast: [meal('b', { mealType: 'breakfast' })], lunch: [], snack: [], dinner: [] }
@@ -197,7 +216,7 @@ describe('calendar view presentation components', () => {
 
     expect(rows.map((row) => row.length)).toEqual([7, 1]);
     expect(component.rows).toBe(rows);
-    expect(component.visible(first).map((entry) => entry.id)).toEqual(['1', '2']);
+    expect(component.shown(first).meals.map((entry) => entry.id)).toEqual(['1', '2']);
     expect(component.firstFreeMealType(first)).toBe('lunch');
     expect(component.fmt(1234)).toBeTruthy();
     expect(component.dayLabel(first)).toContain('2026');

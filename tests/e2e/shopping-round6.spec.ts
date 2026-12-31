@@ -5,6 +5,7 @@ import { test } from './fixtures';
 import { backControl } from './helpers/app-bar';
 import { registerAndGoto } from './helpers/auth';
 import { shoppingNewListAction, skipOptionalShoppingLocationPrompt } from './helpers/shopping-ui';
+import { withCalendarLayers } from './helpers/calendar-ui';
 
 /**
  * Ronda 6 (HOGARIA-SPEC §8f): la bandeja como tabla con filtros, controles de solo icono,
@@ -629,14 +630,16 @@ test.describe('Calendario de la casa', () => {
     await page.locator('[data-test="event-save"]').click();
     await expect(page.locator('[data-test="household-event"]')).toContainText('Carpinteria');
 
-    await page.locator('[data-test="layer-home"]').click();
+    const toggleLayer = (layer: string) =>
+      withCalendarLayers(page, () => page.locator(`[data-test="${layer}"]`).click());
+    await toggleLayer('layer-home');
     await expect(page.locator('[data-test="household-event"]')).toHaveCount(0);
-    await page.locator('[data-test="layer-home"]').click();
+    await toggleLayer('layer-home');
     await expect(page.locator('[data-test="household-event"]')).toHaveCount(1);
 
-    await page.locator('[data-test="layer-meals"]').click();
+    await toggleLayer('layer-meals');
     await expect(page.locator('[data-test="household-event"]')).toHaveCount(1);
-    await page.locator('[data-test="layer-meals"]').click();
+    await toggleLayer('layer-meals');
     expect(echo()).toBe('sin errores de pagina');
   });
 

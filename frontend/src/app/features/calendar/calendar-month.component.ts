@@ -1,4 +1,15 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  DestroyRef,
+  ElementRef,
+  EventEmitter,
+  Input,
+  Output,
+  ViewChild,
+  inject,
+  signal
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   CalendarDayView,
@@ -12,6 +23,9 @@ import { CalendarHouseholdTasksComponent } from './calendar-household-tasks.comp
 import { HouseholdEvent } from '../../shared/models/calendar.model';
 import { CalendarEventComponent } from './calendar-event.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
+
+const CELL_HEAD_HEIGHT_PX = 24;
+const CELL_LINE_HEIGHT_PX = 16;
 
 /**
  * Vista de mes: la rejilla clásica de 7 columnas con filas justas (4–6).
@@ -31,14 +45,14 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
     CalendarEventComponent
   ],
   template: `
-    <div class="cal-month">
+    <div class="cal-month" [class.cal-month--compact]="compact">
       <div class="cal-month__head" role="row">
         <span *ngFor="let label of weekLabels" class="cal-month__dow" role="columnheader">{{
           label
         }}</span>
       </div>
 
-      <div class="cal-month__grid" role="rowgroup">
+      <div class="cal-month__grid" role="rowgroup" #grid>
         <div *ngFor="let row of rows; trackBy: trackByRow" class="cal-month__row" role="row">
           <div
             *ngFor="let day of row; trackBy: trackByIso"
@@ -63,16 +77,20 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
               <span class="cal-cell__kcal" *ngIf="day.hasNutrition">{{ fmt(day.calories) }}</span>
             </div>
 
-            <div class="cal-cell__events">
+            <div class="cal-cell__events" *ngIf="shown(day) as cell">
               <app-calendar-household-events
-                [events]="day.events"
+                [events]="cell.events"
                 [dense]="true"
                 (edit)="editEvent.emit($event)"
               />
-              <app-calendar-household-tasks [tasks]="day.tasks" [dense]="true" [maxVisible]="1" />
+              <app-calendar-household-tasks
+                [tasks]="cell.tasks"
+                [dense]="true"
+                [maxVisible]="cell.maxTasks"
+              />
 
               <app-calendar-event
-                *ngFor="let meal of visible(day)"
+                *ngFor="let meal of cell.meals"
                 mode="row"
                 [meal]="meal"
                 (open)="openMeal.emit(meal)"
@@ -81,12 +99,12 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
               ></app-calendar-event>
 
               <button
-                *ngIf="day.planned - maxVisible > 0"
+                *ngIf="cell.hidden > 0"
                 type="button"
                 class="cal-cell__more"
                 (click)="$event.stopPropagation(); openDay.emit(day.iso)"
               >
-                {{ 'calendar.month_more' | t: { n: day.planned - maxVisible } }}
+                {{ 'calendar.month_more' | t: { n: cell.hidden } }}
               </button>
             </div>
 
@@ -299,23 +317,43 @@ import { TranslatePipe } from '../../core/pipes/translate.pipe';
         border-color: var(--primary);
       }
 
-      /* En móvil la rejilla de mes se apila por semana: celdas legibles sin zoom. */
-      @media (max-width: 767px) {
+      .cal-month--compact {
+        .cal-month__head {
+          height: 22px;
+        }
+        .cal-month__dow {
+          padding: 4px 0;
+        }
         .cal-month__grid {
-          grid-auto-rows: minmax(64px, auto);
+          height: calc(var(--cal-phone-body-height, 70vh) - 22px);
+          grid-auto-rows: minmax(0, 1fr);
+        }
+        .cal-cell {
+          gap: 0;
+          padding: 1px;
+          overflow: hidden;
+        }
+        .cal-cell__head {
+          justify-content: center;
+        }
+        /* The whole cell is the target: a 15 px line is too small for a finger. */
+        .cal-cell__events {
+          pointer-events: none;
+        }
+        .cal-cell__more {
+          padding: 0 2px;
+          line-height: 15px;
         }
         .cal-cell__kcal,
-        .cal-cell__count {
-          display: none;
-        }
+        .cal-cell__count,
         .cal-cell__plus {
-          opacity: 1;
+          display: none;
         }
       }
     `
   ]
 })
-export class CalendarMonthComponent {
+export class CalendarMonthComponent implements AfterViewInit {
   @Input({ required: true }) days!: CalendarDayView[];
   /**
    * `false` cuando la cuenta no tiene cocina: la casilla no anade comidas —no hay nada que
@@ -323,6 +361,8 @@ export class CalendarMonthComponent {
    */
   @Input() kitchen = true;
   @Input() anchorIso = '';
+  /** Phones: the month fills the screen and each day shows as many lines as fit. */
+  @Input() compact = false;
   /** Comidas que se ven por celda antes de recurir a «+N más». */
   @Input() maxVisible = 3;
 
@@ -332,6 +372,10 @@ export class CalendarMonthComponent {
   @Output() openDay = new EventEmitter<string>();
   /** Tocar un evento de la celda = editarlo (o verlo, si es de otra persona). */
   @Output() editEvent = new EventEmitter<HouseholdEvent>();
+
+  @ViewChild('grid', { static: true }) private grid!: ElementRef<HTMLElement>;
+  private readonly destroyRef = inject(DestroyRef);
+  readonly linesPerCell = signal(1);
 
   private cachedSource: CalendarDayView[] | null = null;
   private cachedRows: CalendarDayView[][] = [];
@@ -348,8 +392,39 @@ export class CalendarMonthComponent {
     return rows;
   }
 
-  visible(day: CalendarDayView): CalendarMeal[] {
-    return day.meals.slice(0, this.maxVisible);
+  shown(day: CalendarDayView) {
+    if (!this.compact) {
+      return {
+        events: day.events,
+        tasks: day.tasks,
+        maxTasks: 1,
+        meals: day.meals.slice(0, this.maxVisible),
+        hidden: day.planned - this.maxVisible
+      };
+    }
+    const total = day.events.length + day.tasks.length + day.meals.length;
+    const lines = this.linesPerCell();
+    let left = total > lines ? lines - 1 : total;
+    const take = <T>(items: T[]): T[] => {
+      const taken = items.slice(0, left);
+      left -= taken.length;
+      return taken;
+    };
+    const [events, tasks, meals] = [take(day.events), take(day.tasks), take(day.meals)];
+    const visible = events.length + tasks.length + meals.length;
+    return { events, tasks, maxTasks: tasks.length, meals, hidden: total - visible };
+  }
+
+  ngAfterViewInit(): void {
+    const grid = this.grid.nativeElement;
+    const observer = new ResizeObserver(() => {
+      const cell = grid.clientHeight / Math.max(1, this.rows.length);
+      this.linesPerCell.set(
+        Math.max(1, Math.floor((cell - CELL_HEAD_HEIGHT_PX) / CELL_LINE_HEIGHT_PX))
+      );
+    });
+    observer.observe(grid);
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   /** La primera franja libre del día: añadir desde el mes no debería imponer una. */
@@ -360,7 +435,7 @@ export class CalendarMonthComponent {
     ) {
       return;
     }
-    if (!this.kitchen) {
+    if (!this.kitchen || this.compact) {
       this.openDay.emit(day.iso);
       return;
     }

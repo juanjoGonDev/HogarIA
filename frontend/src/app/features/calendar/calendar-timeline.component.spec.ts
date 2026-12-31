@@ -50,8 +50,12 @@ describe('CalendarTimelineComponent grid geometry', () => {
       gridMinWidth: () => string;
     };
 
-    expect(geometry.columns()).toBe('60px repeat(1, minmax(var(--tl-day-min, 48px), 1fr))');
-    expect(geometry.gridMinWidth()).toBe('calc(60px + 1 * var(--tl-day-min, 48px))');
+    expect(geometry.columns()).toBe(
+      'var(--tl-gutter, 60px) repeat(1, minmax(var(--tl-day-min, 48px), 1fr))'
+    );
+    expect(geometry.gridMinWidth()).toBe(
+      'calc(var(--tl-gutter, 60px) + 1 * var(--tl-day-min, 48px))'
+    );
   });
 
   it('allocates the same 48px minimum track for every day in a week', () => {
@@ -62,8 +66,12 @@ describe('CalendarTimelineComponent grid geometry', () => {
     };
     component.days = Array.from({ length: 7 }, () => ({})) as CalendarTimelineComponent['days'];
 
-    expect(geometry.columns()).toBe('60px repeat(7, minmax(var(--tl-day-min, 48px), 1fr))');
-    expect(geometry.gridMinWidth()).toBe('calc(60px + 7 * var(--tl-day-min, 48px))');
+    expect(geometry.columns()).toBe(
+      'var(--tl-gutter, 60px) repeat(7, minmax(var(--tl-day-min, 48px), 1fr))'
+    );
+    expect(geometry.gridMinWidth()).toBe(
+      'calc(var(--tl-gutter, 60px) + 7 * var(--tl-day-min, 48px))'
+    );
   });
 
   it('resets the initial position only when the visible date range changes', () => {
