@@ -483,7 +483,10 @@ export function submitAiTask<T>(input: SubmitAiTask<T>): AiJobHandle<T> {
   const householdId =
     input.householdId === undefined ? activeHouseholdId(db, input.userId) : input.householdId;
   const payloadBytes = Math.max(0, Math.trunc(input.payloadBytes ?? 0));
-  const vivos = [...trabajosEnMemoria.values()].filter((job) => job.userId === input.userId);
+  const configId = input.configId === undefined ? (input.config?.id ?? null) : input.configId;
+  const vivos = [...trabajosEnMemoria.values()].filter(
+    (job) => job.userId === input.userId && job.configId === configId
+  );
   const bytesVivos = vivos.reduce((total, job) => total + job.payloadBytes, 0);
   if (
     vivos.length >= TRABAJOS_MAXIMOS_POR_USUARIO ||
@@ -498,7 +501,6 @@ export function submitAiTask<T>(input: SubmitAiTask<T>): AiJobHandle<T> {
 
   ensureWorker();
   const id = input.id ?? nanoid();
-  const configId = input.configId === undefined ? (input.config?.id ?? null) : input.configId;
   const resolveRef: { current: (value: T) => void } = { current: () => undefined };
   const rejectRef: { current: (reason: unknown) => void } = { current: () => undefined };
   const result = new Promise<T>((resolve, reject) => {
@@ -931,9 +933,9 @@ function paso(): void {
     const enCola = db
       .prepare(
         `SELECT id, user_id, kind, receipt_id FROM ai_jobs WHERE status = 'queued' AND config_id IS ?
-         ORDER BY queue_order, created_at, id LIMIT ?`
+         ORDER BY kind = ?, queue_order, created_at, id LIMIT ?`
       )
-      .all(configId, Math.min(100, disponibles)) as {
+      .all(configId, SELF_STORED_KIND, Math.min(100, disponibles)) as {
       id: string;
       user_id: string;
       kind: string;
@@ -2133,10 +2135,10 @@ export function activeAiJobsForUser(db: SqlDb, userId: string): AiActiveJobDto[]
   const rows = db
     .prepare(
       `SELECT id, kind, status, created_at, started_at FROM ai_jobs
-       WHERE user_id = ? AND status IN ('queued', 'running')
+       WHERE user_id = ? AND status IN ('queued', 'running') AND kind != ?
        ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END, created_at, id`
     )
-    .all(userId) as Array<{
+    .all(userId, SELF_STORED_KIND) as Array<{
     id: string;
     kind: string;
     status: 'queued' | 'running';

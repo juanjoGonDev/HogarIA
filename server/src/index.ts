@@ -8,6 +8,7 @@ import { getDatabase, initializeDatabase } from './config/database.js';
 import { memoryMonitor } from './utils/memory-monitor.js';
 import { installConsoleCapture } from './utils/log-store.js';
 import { uploadsRoot } from './utils/uploads.js';
+import { resumeProductImageSearches } from './utils/product-image-search.js';
 import { ensureWorker } from './utils/ticket-queue.js';
 import { startHouseholdPlanningAutomationScheduler } from './utils/household-planning-automation.scheduler.js';
 import { isolatedHouseholdPlanningSchedulerOptions } from './utils/household-planning-automation.scheduler.runtime.js';
@@ -43,6 +44,7 @@ async function startServer() {
     console.log('[SERVER] ✓ Household planning automation scheduler started');
 
     ensureWorker();
+    resumeProductImageSearches(getDatabase());
     console.log('[SERVER] ✓ AI queue started');
 
     memoryMonitor.start();

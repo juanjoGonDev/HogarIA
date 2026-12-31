@@ -393,9 +393,10 @@ describe('AI provider queue dispatcher', () => {
         ('active-own-running', ?, ?, 'assistant', 'running', 'secret provider body', 'resp_secret',
          'responses_background', 200, 100, 'polling'),
         ('active-own-queued', ?, ?, 'receipt', 'queued', NULL, NULL, NULL, NULL, NULL, NULL),
+        ('active-own-photo', ?, NULL, 'product_image_search', 'running', NULL, NULL, NULL, NULL, NULL, NULL),
         ('active-own-done', ?, ?, 'recipe', 'done', NULL, NULL, NULL, NULL, NULL, NULL),
         ('active-other-running', ?, ?, 'recipe', 'running', NULL, NULL, NULL, NULL, NULL, NULL)`
-    ).run(userId, config.id, userId, config.id, userId, config.id, otherUserId, config.id);
+    ).run(userId, config.id, userId, config.id, userId, userId, config.id, otherUserId, config.id);
     db.prepare(
       "UPDATE ai_jobs SET started_at = CURRENT_TIMESTAMP WHERE id = 'active-own-running'"
     ).run();
