@@ -4,7 +4,12 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './fixtures';
 import { expectAiParticipantsSafetyNoteGeometry } from './helpers/ai-participants';
-import { responsesCompleted, userInputText, type ResponsesRequest } from './helpers/ai-responses';
+import {
+  requestedPlanDates,
+  responsesCompleted,
+  userInputText,
+  type ResponsesRequest
+} from './helpers/ai-responses';
 import { createHousehold, registerAndGoto } from './helpers/auth';
 
 type ProviderRequest = ResponsesRequest;
@@ -34,42 +39,38 @@ test('la planificación usa solo miembros activos elegidos e invitados efímeros
       const payload = JSON.parse(body) as ProviderRequest;
       providerRequests.push(payload);
       const userPrompt = userInputText(payload);
-      const startDate = userPrompt.match(/Del (\d{4}-\d{2}-\d{2}) al /)?.[1];
+      const dates = requestedPlanDates(userPrompt);
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(
         JSON.stringify(
           responsesCompleted(
             JSON.stringify({
-              days: startDate
-                ? [
-                    {
-                      date: startDate,
-                      meals: {
-                        breakfast: {
-                          name: 'Avena con plátano de prueba',
-                          ingredients: ['avena', 'plátano'],
-                          time: 10
-                        },
-                        lunch: {
-                          name: 'Garbanzos sintéticos de prueba',
-                          ingredients: ['garbanzos'],
-                          time: 30
-                        },
-                        snack: {
-                          name: 'Manzana de prueba',
-                          ingredients: ['manzana'],
-                          time: 2
-                        },
-                        dinner: {
-                          name: 'Arroz con calabacín de prueba',
-                          ingredients: ['arroz', 'calabacín'],
-                          time: 25
-                        }
-                      },
-                      totalCalories: 350
-                    }
-                  ]
-                : [],
+              days: dates.map((date) => ({
+                date,
+                meals: {
+                  breakfast: {
+                    name: 'Avena con plátano de prueba',
+                    ingredients: ['avena', 'plátano'],
+                    time: 10
+                  },
+                  lunch: {
+                    name: 'Garbanzos sintéticos de prueba',
+                    ingredients: ['garbanzos'],
+                    time: 30
+                  },
+                  snack: {
+                    name: 'Manzana de prueba',
+                    ingredients: ['manzana'],
+                    time: 2
+                  },
+                  dinner: {
+                    name: 'Arroz con calabacín de prueba',
+                    ingredients: ['arroz', 'calabacín'],
+                    time: 25
+                  }
+                },
+                totalCalories: 350
+              })),
               shoppingList: []
             })
           )

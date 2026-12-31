@@ -45,6 +45,7 @@ import {
 import { persistWeeklyPlan, resolveMealTypes } from '../utils/weekly-plan.js';
 import {
   logWeeklyPlanRejection,
+  normalizeWeeklyPlan,
   WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES,
   weeklyPlanOutputVerificationSchema,
   weeklyPlanRestrictionError,
@@ -1754,9 +1755,14 @@ aiRoutes.post('/plan-week', (c) => handleWeeklyPlan(c, true));
 aiRoutes.post('/plan-week/preview', (c) => handleWeeklyPlan(c, false));
 
 const WEEKLY_PLAN_MAX_RETRIES = 3;
+/** A broken or incomplete answer is asked once more; each attempt takes minutes. */
+const WEEKLY_PLAN_MAX_SHAPE_RETRIES = 1;
 const WEEKLY_PLAN_RETRY_DELAY_MS = 1000;
 const WEEKLY_PLAN_RETRY_CORRECTION =
   'La salida anterior no superó la validación de restricciones alimentarias seleccionadas. Genera una propuesta semanal nueva desde cero; respeta todas las restricciones del mensaje original. Devuelve únicamente JSON conforme al esquema.';
+
+const WEEKLY_PLAN_SHAPE_CORRECTION =
+  'La salida anterior no era un JSON válido o le faltaban días. Genera la propuesta completa desde cero, con un día por cada fecha pedida. Devuelve únicamente JSON conforme al esquema.';
 
 type AiFailureCode =
   | 'AI_TIMEOUT'
@@ -1844,6 +1850,8 @@ ${input.goals.caloriesTarget ? `Calorías diarias objetivo: ${input.goals.calori
 ${input.availableIngredients.length > 0 ? `Ingredientes disponibles: ${input.availableIngredients.join(', ')}` : ''}
 ${caducan ? `${caducan}` : ''}
 ${participants.prompt}
+Incluye un único día por cada fecha del rango, en orden y sin saltarte ninguna.
+Si las indicaciones piden no planificar una comida (por ejemplo, porque se come fuera), deja esa comida con "name" vacío, "ingredients" vacío y "time" 0; no escribas una nota como nombre.
 Planifica SOLO estas comidas: ${mealTypes.join(', ')}. No añadas otras.
 Horarios de esta casa: ${houseHours}. Tenlos en cuenta al elegir plato (no propongas un asado de tres horas para un desayuno de media mañana); el reloj de cada comida lo pone la app, no tú.
 
@@ -1876,25 +1884,23 @@ ${mealShape}
     );
     let plan: any;
     let rejectionCode: WeeklyPlanRestrictionValidationCode | undefined;
+    let correction = WEEKLY_PLAN_RETRY_CORRECTION;
 
     for (let retry = 0; retry <= WEEKLY_PLAN_MAX_RETRIES; retry += 1) {
       const messages =
         retry === 0
           ? baseMessages
-          : [...baseMessages, { role: 'user' as const, content: WEEKLY_PLAN_RETRY_CORRECTION }];
+          : [...baseMessages, { role: 'user' as const, content: correction }];
       const response = await callAI(userId, messages, db, responseFormat, 'weekly_plan');
 
       try {
         plan = extractJsonObject(response);
       } catch (error) {
-        if (
-          participants.strictRestrictions.length === 0 ||
-          !(error instanceof AiCallError) ||
-          error.code !== 'BAD_JSON'
-        ) {
-          throw error;
+        if (!(error instanceof AiCallError) || error.code !== 'BAD_JSON') throw error;
+        plan = null;
+        if (participants.strictRestrictions.length > 0) {
+          rejectionCode = WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.unverifiable;
         }
-        rejectionCode = WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.unverifiable;
       }
 
       if (rejectionCode === undefined && participants.strictRestrictions.length > 0) {
@@ -1906,9 +1912,20 @@ ${mealShape}
         }
       }
 
-      if (rejectionCode === undefined) break;
+      if (rejectionCode === undefined) {
+        const normalized = normalizeWeeklyPlan(plan, input.startDate, input.endDate, mealTypes);
+        const lastShapeAttempt = retry >= WEEKLY_PLAN_MAX_SHAPE_RETRIES;
+        if (normalized && (normalized.complete || lastShapeAttempt)) {
+          plan = normalized.plan;
+          break;
+        }
+        if (lastShapeAttempt) throw new AiCallError('BAD_JSON', 'Invalid AI response format');
+        correction = WEEKLY_PLAN_SHAPE_CORRECTION;
+      } else {
+        correction = WEEKLY_PLAN_RETRY_CORRECTION;
+      }
 
-      if (retry === WEEKLY_PLAN_MAX_RETRIES) {
+      if (rejectionCode && retry === WEEKLY_PLAN_MAX_RETRIES) {
         logWeeklyPlanRejection(rejectionCode, 'generated_output');
         return rejectionCode === WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES.conflict
           ? participantRestrictionConflictResponse(c)

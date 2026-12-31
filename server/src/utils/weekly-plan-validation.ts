@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { MealTypeKey } from './taste-profile.js';
 import { weeklyPlanResponseSchema } from '../schemas/ai-generated-output.schema.js';
 import { findIngredientRestrictionConflicts } from './recipe-replacement.js';
+import { shiftDays, toUTCISO, utcDate } from './week-calendar.js';
 
 export const WEEKLY_PLAN_RESTRICTION_VALIDATION_CODES = {
   conflict: 'PARTICIPANT_RESTRICTION_CONFLICT',
@@ -143,6 +144,86 @@ export function weeklyPlanHasVerifiableMealIngredients(plan: unknown): boolean {
     });
   });
   return valid && activeMeals > 0;
+}
+
+interface WeeklyPlanMeal {
+  name: string;
+  ingredients: string[];
+  time: number;
+}
+
+export interface NormalizedWeeklyPlan {
+  plan: {
+    days: Array<{ date: string; meals: Record<string, WeeklyPlanMeal>; totalCalories: number }>;
+    shoppingList: string[];
+  };
+  /** False when a requested day is missing; an empty meal is a turn the person asked to skip. */
+  complete: boolean;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function textList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => String((typeof item === 'string' ? item : asRecord(item).name) ?? '').trim())
+    .filter(Boolean);
+}
+
+function positiveNumber(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function normalizeMeal(value: unknown): WeeklyPlanMeal {
+  const record = asRecord(value);
+  const name = String((typeof value === 'string' ? value : record.name) ?? '').trim();
+  const ingredients = textList(record.ingredients);
+  // «Cena fuera de casa», without ingredients and in 0 minutes, is a note and not a dish.
+  const skipped = !name || (ingredients.length === 0 && record.time === 0);
+  return skipped
+    ? { name: '', ingredients: [], time: 0 }
+    : { name, ingredients, time: positiveNumber(record.time) };
+}
+
+/** Keeps the requested days and turns in the shape the review screen confirms; null if nothing is left. */
+export function normalizeWeeklyPlan(
+  plan: unknown,
+  startDate: string,
+  endDate: string,
+  mealTypes: readonly MealTypeKey[]
+): NormalizedWeeklyPlan | null {
+  const start = utcDate(startDate);
+  const end = utcDate(endDate);
+  const source = asRecord(plan);
+  if (!start || !end || !Array.isArray(source.days)) return null;
+
+  const received = new Map<string, Record<string, unknown>>();
+  for (const day of source.days.map(asRecord)) {
+    const date = String(day.date ?? '');
+    if (!received.has(date)) received.set(date, day);
+  }
+
+  const days: NormalizedWeeklyPlan['plan']['days'] = [];
+  let complete = true;
+  for (let date = start; date <= end; date = shiftDays(date, 1)) {
+    const iso = toUTCISO(date);
+    const day = received.get(iso);
+    if (!day) {
+      complete = false;
+      continue;
+    }
+    const meals = asRecord(day.meals);
+    days.push({
+      date: iso,
+      meals: Object.fromEntries(mealTypes.map((type) => [type, normalizeMeal(meals[type])])),
+      totalCalories: positiveNumber(day.totalCalories)
+    });
+  }
+
+  if (!days.some((day) => Object.values(day.meals).some((meal) => meal.name))) return null;
+  return { plan: { days, shoppingList: textList(source.shoppingList) }, complete };
 }
 
 /** Safe diagnostic: only fixed stage/code values, never request or generated content. */

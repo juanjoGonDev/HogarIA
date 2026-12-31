@@ -46,3 +46,14 @@ export function responsesCompleted(text: string, id = 'resp_e2e_fixture') {
     output: [{ type: 'message', content: [{ type: 'output_text', text }] }]
   };
 }
+
+/** Every date the weekly planner asks for, so a synthetic plan can answer the whole range. */
+export function requestedPlanDates(prompt: string): string[] {
+  const range = prompt.match(/Del (\d{4}-\d{2}-\d{2}) al (\d{4}-\d{2}-\d{2})/);
+  if (!range) return [];
+  const dates: string[] = [];
+  for (let day = Date.parse(range[1]); day <= Date.parse(range[2]); day += 86_400_000) {
+    dates.push(new Date(day).toISOString().slice(0, 10));
+  }
+  return dates;
+}
