@@ -62,12 +62,14 @@ import {
   readAssistantVisiblePantryIngredientIdentities
 } from '../utils/assistant-pantry-ingredient-scope.js';
 import { getUserScope } from '../utils/pantry-scope.js';
+import { spendingStatistics } from '../utils/pantry-statistics.js';
 import { addPantryStock, findPantryProduct } from '../utils/pantry-stock.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
 import {
   createIngredientSchema,
   updateIngredientSchema,
   ingredientFilterSchema,
+  statisticsQuerySchema,
   createUtensilSchema,
   updateUtensilSchema,
   utensilFilterSchema
@@ -253,6 +255,15 @@ pantryRoutes.get('/ingredients/stats', async (c) => {
       byCategory: Object.fromEntries(byCategory.map((r: any) => [r.category, r.count])),
       byLocation: Object.fromEntries(byLocation.map((r: any) => [r.location, r.count]))
     }
+  });
+});
+
+// GET /api/pantry/statistics
+pantryRoutes.get('/statistics', (c) => {
+  const { months } = statisticsQuerySchema.parse(c.req.query());
+  return c.json({
+    success: true,
+    data: spendingStatistics(getDatabase(), c.get('userId'), months)
   });
 });
 

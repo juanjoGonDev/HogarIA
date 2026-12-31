@@ -59,12 +59,13 @@ import type { PantryCategoryKey } from '../../shared/models/pantry.model';
 import type { TranslationKey } from '../../core/i18n';
 import { I18nService } from '../../core/services/i18n.service';
 import { pantryUnitOptions } from './pantry-units';
+import { PantryStatisticsComponent } from './pantry-statistics.component';
 import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 
-type PantryTab = 'ingredients' | 'utensils' | 'manage';
+type PantryTab = 'ingredients' | 'utensils' | 'statistics' | 'manage';
 
 /** Pestañas de la despensa: cada una se refleja en la URL (?tab=...). */
-const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
+const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const;
 
 /**
  * El inventario se pinta con `app-data-table` (## 12ab): orden, filtros por columna, paginacion y lote
@@ -95,6 +96,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
     CatalogLabelPipe,
     PantryCategoryLabelPipe,
     PickerComponent,
+    PantryStatisticsComponent,
     IconComponent
   ],
   template: `
@@ -104,7 +106,11 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
         <div class="pantry__title-section">
           <h1 class="pantry__title app-bar-title">{{ 'pantry.title' | t }}</h1>
         </div>
-        <div class="pantry__header-acciones" data-fill *ngIf="activeTab() !== 'manage'">
+        <div
+          class="pantry__header-acciones"
+          data-fill
+          *ngIf="activeTab() === 'ingredients' || activeTab() === 'utensils'"
+        >
           <!-- ## 12aa: el alta manual sigue, pero la puerta rapida al inventario de la casa es el catalogo. -->
           <app-button
             variant="secondary"
@@ -142,6 +148,15 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
           (click)="switchTab('utensils')"
         >
           {{ 'pantry.utensilios' | t }} <span class="tab__count">{{ ownedUtensilsCount() }}</span>
+        </button>
+        <button
+          type="button"
+          class="tab"
+          [class.tab--active]="activeTab() === 'statistics'"
+          (click)="switchTab('statistics')"
+          data-test="pantry-tab-statistics"
+        >
+          {{ 'pantry.statistics' | t }}
         </button>
         <button
           type="button"
@@ -446,6 +461,10 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'manage'] as const;
           }
         </div>
       </ng-container>
+
+      @if (activeTab() === 'statistics') {
+        <app-pantry-statistics />
+      }
 
       @if (activeTab() === 'manage') {
         <div class="pantry__gestion" data-test="pantry-gestion">

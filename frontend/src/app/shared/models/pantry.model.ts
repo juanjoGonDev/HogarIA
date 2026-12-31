@@ -263,6 +263,19 @@ export interface PantryFilter {
   pageSize?: number;
 }
 
+export interface SpendingShare {
+  key: string | null;
+  totalMinor: number;
+  count: number;
+}
+
+export interface SpendingStatistics {
+  months: { month: string; totalMinor: number; receipts: number }[];
+  byStore: SpendingShare[];
+  byCategory: SpendingShare[];
+  products: SpendingShare[];
+}
+
 export interface PantryStats {
   totalItems: number;
   expiringSoon: number;

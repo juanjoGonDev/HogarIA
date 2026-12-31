@@ -100,6 +100,10 @@ export const ingredientFilterSchema = z.object({
   pageSize: formDefault(z.coerce.number().int().positive().max(100), 20)
 });
 
+export const statisticsQuerySchema = z.object({
+  months: formDefault(z.coerce.number().int().min(1).max(24), 6)
+});
+
 // ── El gestor de categorias del inventario (HOGARIA-SPEC ## 12x) ──
 // `name` es la etiqueta y `key` es el dato que guardan las filas y el prompt: por eso el PATCH no expone
 // `key` ni siquiera con otro nombre. El color es `#rrggbb` o nada (formColor), y `parentKey` admite `null`
