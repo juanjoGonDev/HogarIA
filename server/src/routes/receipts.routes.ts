@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/household-permission.middleware.js';
 import type { AppEnv } from '../types/hono-env.js';
 import {
   createReceiptItemSchema,
@@ -10,7 +11,12 @@ import {
 } from '../schemas/receipts.schema.js';
 import { addPantryStock } from '../utils/pantry-stock.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
-import { storeTicket, detectarKindTicket } from '../utils/uploads.js';
+import {
+  deleteUpload,
+  detectarKindTicket,
+  signedUploadUrl,
+  storeTicket
+} from '../utils/uploads.js';
 import { ficherosDeTicket, type TicketFile } from '../utils/ticket-files.js';
 import { ensureDefaultCategories as ensurePantryCategories } from '../utils/pantry-categories.js';
 import { productKeyOf } from '../utils/product-key.js';
@@ -46,6 +52,7 @@ import { storeGeocoder } from '../utils/store-geocoder-runtime.js';
 
 const receiptsRoutes = new Hono<AppEnv>();
 receiptsRoutes.use('*', authMiddleware);
+receiptsRoutes.use('*', requirePermission('pantry.view', 'pantry.edit'));
 
 const RECEIPT_JOB_STATUSES = new Set(['queued', 'running', 'done', 'failed', 'stopped']);
 const RECEIPT_JOB_ERROR_CODES = new Set([
@@ -212,9 +219,9 @@ function pintar(recibo: Record<string, any>, items: number) {
     currency: recibo.currency,
     totalMinor: recibo.total_minor,
     notes: recibo.notes,
-    fileUrl: recibo.file_url,
+    fileUrl: signedUploadUrl(String(recibo.file_url)),
     fileKind: recibo.file_kind,
-    files: ficherosDeTicket(recibo),
+    files: ficherosDeTicket(recibo).map((file) => ({ ...file, url: signedUploadUrl(file.url) })),
     fileName: recibo.file_name,
     error: recibo.error_code,
     warnings: JSON.parse(String(recibo.warnings ?? '[]')) as string[],
@@ -1109,6 +1116,7 @@ receiptsRoutes.delete('/:id', async (c) => {
   db.prepare('DELETE FROM receipt_items WHERE receipt_id = ?').run(recibo.id);
   db.prepare('DELETE FROM ai_jobs WHERE receipt_id = ?').run(recibo.id);
   db.prepare('DELETE FROM receipts WHERE id = ?').run(recibo.id);
+  for (const file of ficherosDeTicket(recibo)) deleteUpload(file.url);
   return c.json({ success: true, data: { ok: true } });
 });
 

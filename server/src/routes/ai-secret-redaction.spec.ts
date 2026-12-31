@@ -228,8 +228,8 @@ describe('redacción de secretos en la configuración IA', () => {
     });
     const body = await generated.text();
 
-    expect(generated.status).toBe(500);
+    expect(generated.status).toBe(502);
     expect(body).not.toContain(SECRET);
-    expect(body).toContain('Invalid AI response format');
+    expect(body).toContain('INVALID_AI_RESULT');
   });
 });

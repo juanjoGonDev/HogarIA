@@ -89,7 +89,9 @@ describe('que no consume cupo', () => {
     expect(key('Bearer aaaaaa111111bbbbbb')).toMatch(/^session:[0-9a-z]{1,7}$/);
     expect(key('Bearer aaaaaa111111bbbbbb')).toBe(key('Bearer aaaaaa111111bbbbbb'));
     expect(key('Bearer cccccc222222dddddd')).not.toBe(key('Bearer aaaaaa111111bbbbbb'));
-    expect(key(undefined, '203.0.113.5, 70.41.3.38')).toBe('ip:203.0.113.5');
+    // Only the last entry is written by the proxy; the ones before it can be invented.
+    expect(key(undefined, '203.0.113.5, 70.41.3.38')).toBe('ip:70.41.3.38');
+    expect(rateLimitKey(undefined, '1.1.1.1', '70.41.3.38')).toBe('ip:70.41.3.38');
     expect(key(undefined, undefined)).toBe('ip:unknown');
   });
 });

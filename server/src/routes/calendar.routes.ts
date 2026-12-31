@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { nanoid } from 'nanoid';
 import { isDeepStrictEqual } from 'node:util';
 import { getDatabase } from '../config/database.js';
@@ -56,6 +56,8 @@ import {
 import { readForm } from '../utils/form-body.js';
 import { describeIssues } from '../schemas/form.js';
 import { activeHouseholdId, activeHouseholdMemberCount } from '../utils/household-context.js';
+import { hasHouseholdPermission } from '../utils/household-permissions.js';
+import { permissionDenied } from '../middleware/household-permission.middleware.js';
 import {
   canViewSharedMeals,
   listSharedMealsForHouseholdViewer
@@ -288,6 +290,10 @@ calendarRoutes.post('/', async (c) => {
   return c.json({ success: true, data: calendar }, 201);
 });
 
+function recipeNotFound(c: Context<AppEnv>) {
+  return c.json({ success: false, code: 'RECIPE_NOT_FOUND' }, 404);
+}
+
 // POST /api/calendar/meals
 calendarRoutes.post('/meals', async (c) => {
   const userId = c.get('userId');
@@ -296,6 +302,7 @@ calendarRoutes.post('/meals', async (c) => {
   const input = parsed.data;
 
   const db = getDatabase();
+  if (!canUseRecipe(db, userId, input.recipeId)) return recipeNotFound(c);
   const id = nanoid();
 
   // La comida vive en el calendario de SU semana, creándolo si es la primera que
@@ -457,6 +464,9 @@ calendarRoutes.patch('/meals/bulk/replace-selected', async (c) => {
       404
     );
   }
+  if (!canEditShared(userId, householdId) && includesSharedMeal(db, ids)) {
+    return permissionDenied(c);
+  }
   if (owned.some((meal) => meal.completed === 1)) {
     return c.json(
       {
@@ -549,6 +559,15 @@ calendarRoutes.patch('/meals/:id', async (c) => {
 
   const db = getDatabase();
   const householdId = activeHouseholdId(db, userId);
+
+  if (!canEditShared(userId, householdId) && includesSharedMeal(db, [id])) {
+    return permissionDenied(c);
+  }
+  const current = db.prepare('SELECT recipe_id FROM meals WHERE id = ?').get(id) as
+    { recipe_id: string | null } | undefined;
+  if (input.recipeId !== current?.recipe_id && !canUseRecipe(db, userId, input.recipeId)) {
+    return recipeNotFound(c);
+  }
 
   const updates: string[] = [];
   const values: any[] = [];
@@ -644,6 +663,9 @@ calendarRoutes.delete('/meals/:id', async (c) => {
   const id = c.req.param('id');
   const db = getDatabase();
   const householdId = activeHouseholdId(db, userId);
+  if (!canEditShared(userId, householdId) && includesSharedMeal(db, [id])) {
+    return permissionDenied(c);
+  }
 
   const result = db
     .prepare(
@@ -795,7 +817,45 @@ function readRecurrenceRule(raw: string | null | undefined): RecurrenceSchedule 
  * cambiar de casa a mitad de temporada no puede dejar eventos huerfanos.
  */
 /** Subconsulta comun a las dos formas del ambito: «me invitaron a esto». */
-const INVITED_CLAUSE = 'id IN (SELECT event_id FROM calendar_event_attendees WHERE user_id = ?)';
+const INVITED_CLAUSE = `id IN (
+  SELECT a.event_id FROM calendar_event_attendees a
+    JOIN calendar_events e ON e.id = a.event_id
+   WHERE a.user_id = ? AND (e.household_id IS NULL OR EXISTS (
+     SELECT 1 FROM household_members m
+      WHERE m.household_id = e.household_id AND m.user_id = a.user_id AND m.is_active = 1)))`;
+
+/** Shared rows belong to the household: writing them takes its permission and a current membership. */
+function canEditShared(userId: string, ...householdIds: (string | null)[]): boolean {
+  return householdIds.every(
+    (id) => !id || hasHouseholdPermission(getDatabase(), userId, 'calendar.edit', id)
+  );
+}
+
+function includesSharedMeal(db: ReturnType<typeof getDatabase>, ids: string[]): boolean {
+  return Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM meals
+          WHERE source_proposal_id IS NOT NULL AND id IN (${ids.map(() => '?').join(', ')})`
+      )
+      .get(...ids)
+  );
+}
+
+function canUseRecipe(
+  db: ReturnType<typeof getDatabase>,
+  userId: string,
+  recipeId: string | null | undefined
+): boolean {
+  if (!recipeId) return true;
+  return Boolean(
+    db
+      .prepare(
+        "SELECT 1 FROM recipes WHERE id = ? AND (author = 'catalog' OR author_id = ? OR is_public = 1)"
+      )
+      .get(recipeId, userId)
+  );
+}
 
 function eventScope(userId: string, householdSnapshot?: string | null) {
   const db = getDatabase();
@@ -804,7 +864,7 @@ function eventScope(userId: string, householdSnapshot?: string | null) {
   const householdId = householdSnapshot === undefined ? (user?.hid ?? null) : householdSnapshot;
   // Un evento al que te han invitado se ve, casa o no casa: una invitacion que no se ve es una
   // invitacion que no ha funcionado, y esa es justo la pregunta que hace el usuario al invitar.
-  return householdId
+  return householdId && hasHouseholdPermission(db, userId, 'calendar.view', householdId)
     ? {
         clause: `(household_id = ? OR user_id = ? OR ${INVITED_CLAUSE})`,
         params: [householdId, userId, userId],
@@ -815,7 +875,7 @@ function eventScope(userId: string, householdSnapshot?: string | null) {
         clause: `(user_id = ? OR ${INVITED_CLAUSE})`,
         params: [userId, userId],
         userId,
-        householdId: null
+        householdId
       };
 }
 
@@ -866,7 +926,9 @@ function checkAttendees(
   const allowed = new Set<string>(alreadyInvited);
   if (householdId) {
     const members = db
-      .prepare('SELECT user_id AS id FROM household_members WHERE household_id = ?')
+      .prepare(
+        'SELECT user_id AS id FROM household_members WHERE household_id = ? AND is_active = 1'
+      )
       .all(householdId) as unknown as { id: string }[];
     for (const member of members) allowed.add(member.id);
   }
@@ -988,7 +1050,7 @@ calendarRoutes.get('/events', async (c) => {
         // El frontend no adivina si puede editar: lo dice el servidor, que es quien sabe
         // quien es quien. Y es `editable`, no `es mio`, porque el dia que haya roles de
         // admin de casa solo hay que cambiar esta linea.
-        editable: row.user_id === scope.userId
+        editable: row.user_id === scope.userId && canEditShared(scope.userId, row.household_id)
       });
     }
   }
@@ -1037,6 +1099,7 @@ calendarRoutes.post('/events', async (c) => {
   if (actionId && input.sharedWithHousehold && !householdId) {
     return c.json({ success: false, code: 'ASSISTANT_HOUSEHOLD_REQUIRED' }, 409);
   }
+  if (input.sharedWithHousehold && !canEditShared(userId, householdId)) return permissionDenied(c);
   // Sin `allDay` explicito, «sin hora» significa «todo el dia»: es la nota de la que no se sabe la
   // hora, no un evento de cero minutos a medianoche.
   const allDay = flag(input.allDay, input.startTime ? 0 : 1);
@@ -1145,6 +1208,12 @@ calendarRoutes.patch('/events/:id', async (c) => {
     return c.json({ success: false, code: 'INVALID_FORM', ...describeIssues(parsed.error) }, 400);
   }
   const input = parsed.data as Record<string, unknown> & { attendeeIds?: string[] | null };
+  const sharesNow = input.sharedWithHousehold && !existing.household_id;
+  if (
+    !canEditShared(userId, existing.household_id, sharesNow ? eventScope(userId).householdId : null)
+  ) {
+    return permissionDenied(c);
+  }
 
   const nextSchedule =
     input.recurrenceRule !== undefined
@@ -1340,6 +1409,13 @@ calendarRoutes.patch('/events/:id/assistant-update', async (c) => {
         )
         .get(targetId, userId) as
         ({ id: string } & Omit<typeof before, 'allDay'> & { allDay: number }) | undefined;
+      if (row && !canEditShared(userId, row.householdId)) {
+        return {
+          body: { success: false, code: 'PERMISSION_DENIED' },
+          status: 403,
+          record: false
+        };
+      }
       if (!row) {
         return {
           body: { success: false, message: 'Evento no encontrado' },
@@ -1561,11 +1637,12 @@ calendarRoutes.delete('/events/:id/occurrences/:date', async (c) => {
   }
   const row = db
     .prepare(
-      'SELECT user_id, date, recurrence, recurrence_rule, exceptions FROM calendar_events WHERE id = ?'
+      'SELECT user_id, household_id, date, recurrence, recurrence_rule, exceptions FROM calendar_events WHERE id = ?'
     )
     .get(id) as
     | {
         user_id: string;
+        household_id: string | null;
         date: string;
         recurrence: string;
         recurrence_rule?: string | null;
@@ -1583,6 +1660,7 @@ calendarRoutes.delete('/events/:id/occurrences/:date', async (c) => {
       403
     );
   }
+  if (!canEditShared(userId, row.household_id)) return permissionDenied(c);
   const schedule = readRecurrenceRule(row.recurrence_rule);
   const legacyRepeats = isRecurrence(row.recurrence) && row.recurrence !== 'none';
   if (!schedule && !legacyRepeats) {
@@ -1641,8 +1719,9 @@ calendarRoutes.delete('/events/:id', async (c) => {
   const db = getDatabase();
   const id = c.req.param('id');
   const userId = c.get('userId') as string;
-  const existing = db.prepare('SELECT user_id FROM calendar_events WHERE id = ?').get(id) as
-    { user_id: string } | undefined;
+  const existing = db
+    .prepare('SELECT user_id, household_id FROM calendar_events WHERE id = ?')
+    .get(id) as { user_id: string; household_id: string | null } | undefined;
   if (!existing) return c.json({ success: false, message: 'Evento no encontrado' }, 404);
   if (existing.user_id !== userId) {
     return c.json(
@@ -1654,6 +1733,7 @@ calendarRoutes.delete('/events/:id', async (c) => {
       403
     );
   }
+  if (!canEditShared(userId, existing.household_id)) return permissionDenied(c);
   db.prepare('DELETE FROM calendar_events WHERE id = ?').run(id);
   return c.json({ success: true, message: 'Evento eliminado' });
 });

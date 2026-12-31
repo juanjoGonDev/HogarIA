@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid';
 import { isDeepStrictEqual } from 'node:util';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/household-permission.middleware.js';
 import { assistantHouseholdContextMiddleware } from '../utils/ai-assistant-household-context.js';
 import {
   ASSISTANT_ACTION_ID_HEADER,
@@ -40,6 +41,7 @@ const recipeRoutes = new Hono<AppEnv>();
 
 recipeRoutes.use('*', authMiddleware);
 recipeRoutes.use('*', assistantHouseholdContextMiddleware());
+recipeRoutes.use('*', requirePermission('recipes.view'));
 
 // Map from camelCase API field names to snake_case DB column names,
 // plus an allow-list to prevent SQL injection via ORDER BY.
@@ -616,7 +618,7 @@ recipeRoutes.get('/:id', async (c) => {
 });
 
 // POST /api/recipes
-recipeRoutes.post('/', recipeContentBodyLimit(), async (c) => {
+recipeRoutes.post('/', requirePermission('recipes.create'), recipeContentBodyLimit(), async (c) => {
   const userId = c.get('userId');
   const body = await c.req.json();
   const input = createRecipeSchema.parse(body);

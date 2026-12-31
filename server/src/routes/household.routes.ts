@@ -6,6 +6,12 @@ import { createHouseholdSchema, joinHouseholdSchema } from '../schemas/household
 import type { AppEnv } from '../types/hono-env.js';
 import { seedDefaultsForHousehold, adoptPersonalRowsIntoHousehold } from '../utils/seed-data.js';
 import { activeHouseholdId } from '../utils/household-context.js';
+import {
+  defaultPermissions,
+  hasHouseholdPermission,
+  membershipAllows
+} from '../utils/household-permissions.js';
+import { permissionDenied } from '../middleware/household-permission.middleware.js';
 import { copyActivePersonalAiConfigToHousehold } from '../utils/household-ai-config.js';
 import { initializeHouseholdMealPlanningFromCreator } from '../utils/household-meal-planning.store.js';
 
@@ -16,11 +22,13 @@ function generateInviteCode(): string {
   return nanoid(8).toUpperCase();
 }
 
-function mapHousehold(raw: any) {
+function mapHousehold(raw: any, viewerId: string) {
+  const viewer = (raw.members || []).find((m: any) => m.user_id === viewerId);
+  const canInvite = Boolean(viewer) && membershipAllows(viewer, 'members.invite');
   return {
     id: raw.id,
     name: raw.name,
-    inviteCode: raw.invite_code,
+    ...(canInvite ? { inviteCode: raw.invite_code } : {}),
     sharedPantry: !!raw.shared_pantry,
     shareRecipes: !!raw.share_recipes,
     shareCalendar: !!raw.share_calendar,
@@ -41,46 +49,8 @@ function mapHousehold(raw: any) {
   };
 }
 
-export function defaultPermissions(role: string) {
-  // Default permissions by role. Granular flags allow fine-tuning later.
-  if (role === 'admin') {
-    return {
-      pantry: { view: true, edit: true, manage: true },
-      recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
-      calendar: { view: true, edit: true },
-      members: { invite: true, kick: true, manageRoles: true },
-      settings: true
-    };
-  }
-  if (role === 'child') {
-    return {
-      pantry: { view: true, edit: false, manage: false },
-      recipes: { view: true, create: false, edit: false, delete: false, generateAI: false },
-      calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
-      settings: false
-    };
-  }
-  // member
-  return {
-    pantry: { view: true, edit: true, manage: false },
-    recipes: { view: true, create: true, edit: false, delete: false, generateAI: true },
-    calendar: { view: true, edit: true },
-    members: { invite: false, kick: false, manageRoles: false },
-    settings: false
-  };
-}
-
 function canKickMember(membership: { role: string; permissions: string | null }): boolean {
-  try {
-    const permissions = JSON.parse(membership.permissions ?? '{}');
-    const configuredPermission = permissions?.members?.kick;
-    return typeof configuredPermission === 'boolean'
-      ? configuredPermission
-      : membership.role === 'admin';
-  } catch {
-    return false;
-  }
+  return membershipAllows(membership, 'members.kick');
 }
 
 // Public (no auth) invite info endpoint — so links work for non-logged users
@@ -220,7 +190,7 @@ householdRoutes.get('/', authMiddleware, async (c) => {
 
   return c.json({
     success: true,
-    data: mapHousehold({ ...household, members })
+    data: mapHousehold({ ...household, members }, userId)
   });
 });
 
@@ -277,7 +247,7 @@ householdRoutes.post('/', authMiddleware, async (c) => {
     )
     .all(id);
 
-  return c.json({ success: true, data: mapHousehold({ ...household, members }) }, 201);
+  return c.json({ success: true, data: mapHousehold({ ...household, members }, userId) }, 201);
 });
 
 // POST /api/household/join
@@ -361,6 +331,14 @@ householdRoutes.patch('/', authMiddleware, async (c) => {
     body.sharedPantry !== undefined ||
     body.shareRecipes !== undefined ||
     body.shareCalendar !== undefined;
+  if (
+    body.memberPermissions !== undefined &&
+    (body.memberPermissions === null ||
+      typeof body.memberPermissions !== 'object' ||
+      Array.isArray(body.memberPermissions))
+  ) {
+    return c.json({ success: false, message: 'Invalid member permissions' }, 400);
+  }
   const hasRoleOrPermissionChanges = Boolean(body.memberRole || body.memberPermissions);
   const isStatusOnlyRequest =
     hasMemberActive && !hasHouseholdChanges && !hasRoleOrPermissionChanges;
@@ -470,6 +448,13 @@ householdRoutes.patch('/', authMiddleware, async (c) => {
         db.prepare(
           `UPDATE household_members SET ${memUpdates.join(', ')} WHERE id = ? AND household_id = ?`
         ).run(...memValues);
+        if (target.is_active === 1 && !body.memberActive) {
+          // They know the current code and could come back with another account.
+          db.prepare('UPDATE households SET invite_code = ? WHERE id = ?').run(
+            generateInviteCode(),
+            selectedHouseholdId
+          );
+        }
         return 'ok';
       })();
       if (result === 'missing') return c.json({ success: false, message: 'Member not found' }, 404);
@@ -498,7 +483,7 @@ householdRoutes.patch('/', authMiddleware, async (c) => {
   `
     )
     .all(selectedHouseholdId);
-  return c.json({ success: true, data: mapHousehold({ ...household, members }) });
+  return c.json({ success: true, data: mapHousehold({ ...household, members }, userId) });
 });
 
 // POST /api/household/regenerate-invite
@@ -510,6 +495,7 @@ householdRoutes.post('/regenerate-invite', authMiddleware, async (c) => {
   if (!selectedHouseholdId) {
     return c.json({ success: false, message: 'No household found' }, 404);
   }
+  if (!hasHouseholdPermission(db, userId, 'members.invite')) return permissionDenied(c);
 
   const newCode = generateInviteCode();
   db.prepare(

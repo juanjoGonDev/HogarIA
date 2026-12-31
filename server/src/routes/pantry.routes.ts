@@ -43,6 +43,7 @@ import type { MealTypeKey } from '../utils/taste-profile.js';
 import { nanoid } from 'nanoid';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/household-permission.middleware.js';
 import {
   ASSISTANT_HOUSEHOLD_HEADER,
   ASSISTANT_HOUSEHOLD_CONTEXT_CHANGED,
@@ -93,6 +94,7 @@ function enqueueIngredientPhoto(
 // Apply auth middleware to all routes
 pantryRoutes.use('*', authMiddleware);
 pantryRoutes.use('*', assistantHouseholdContextMiddleware());
+pantryRoutes.use('*', requirePermission('pantry.view', 'pantry.edit'));
 
 /**
  * Returns the user's household context:

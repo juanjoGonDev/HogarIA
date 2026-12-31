@@ -1,3 +1,4 @@
+import { bodyLimit } from 'hono/body-limit';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { Context, Next } from 'hono';
@@ -96,17 +97,26 @@ logRoutes.get('/stream', authMiddleware, householdAdmin, (c) => {
 });
 
 // POST /api/logs - Receive browser console logs. Public: the sign-in screen reports its errors too.
-logRoutes.post('/', optionalAuthMiddleware, async (c) => {
+const BROWSER_LEVELS = ['debug', 'info', 'log', 'warn', 'error'];
+const clip = (value: unknown, max: number): string | undefined =>
+  value === undefined || value === null ? undefined : String(value).slice(0, max);
+
+const logBodyLimit = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: (c) => c.json({ success: false, code: 'LOG_TOO_LARGE' }, 413)
+});
+
+logRoutes.post('/', logBodyLimit, optionalAuthMiddleware, async (c) => {
   try {
     const body = await c.req.json();
 
     const entry: LogEntry = {
-      timestamp: body.timestamp || new Date().toISOString(),
-      level: body.level || 'error',
+      timestamp: clip(body.timestamp, 40) || new Date().toISOString(),
+      level: BROWSER_LEVELS.includes(body.level) ? body.level : 'error',
       source: 'browser',
-      message: body.message || '',
-      stack: body.stack,
-      url: body.url
+      message: clip(body.message, 4000) ?? '',
+      stack: clip(body.stack, 8000),
+      url: clip(body.url, 500)
     };
 
     addLog(entry);

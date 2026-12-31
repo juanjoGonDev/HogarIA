@@ -33,6 +33,8 @@ export const aiConfigEs = {
   'ai_config.agrega_un_proveedor_de':
     'Agrega un proveedor de IA para que el planificador y las sugerencias funcionen',
   'ai_config.agregar_configuracion': 'Agregar configuración',
+  'ai_config.api_key_for_new_server':
+    'Has cambiado de servidor: escribe la clave de ese servidor para guardar.',
   'ai_config.api_key': 'API Key',
   'ai_config.api_key_edit_helper':
     'Déjala vacía para conservar la clave guardada; escribe otra para cambiarla.',
@@ -188,6 +190,7 @@ export const aiConfigEn: Record<keyof typeof aiConfigEs, string> = {
   'ai_config.agrega_un_proveedor_de':
     'Add an AI provider so the planner and the suggestions start working',
   'ai_config.agregar_configuracion': 'Add configuration',
+  'ai_config.api_key_for_new_server': 'The server changed: enter the key for that server to save.',
   'ai_config.api_key': 'API Key',
   'ai_config.api_key_edit_helper':
     'Leave it blank to keep the saved key; enter a new one to replace it.',

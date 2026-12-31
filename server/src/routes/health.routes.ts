@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { memoryMonitor } from '../utils/memory-monitor.js';
 import os from 'os';
 
 const healthRoutes = new Hono();
@@ -33,30 +32,6 @@ healthRoutes.get('/', (c) => {
       systemUsage: usagePercent + '%'
     },
     version: '1.0.0'
-  });
-});
-
-healthRoutes.get('/detailed', (c) => {
-  c.header('Cache-Control', 'no-store');
-  const stats = memoryMonitor.getStats();
-  const cpus = os.cpus();
-
-  return c.json({
-    status: 'ok',
-    timestamp: new Date().toISOString(),
-    uptime: Math.round(process.uptime()),
-    memory: stats,
-    cpu: {
-      model: cpus[0]?.model || 'Unknown',
-      cores: cpus.length,
-      loadAverage: os.loadavg()
-    },
-    process: {
-      pid: process.pid,
-      version: process.version,
-      platform: process.platform,
-      arch: process.arch
-    }
   });
 });
 

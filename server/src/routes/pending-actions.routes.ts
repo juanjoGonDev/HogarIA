@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types/hono-env.js';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/household-permission.middleware.js';
 import { PRODUCT_SCAN_RESPONSE_FORMAT } from '../schemas/ai-generated-output.schema.js';
 import {
   pendingActionsQuerySchema,
@@ -25,6 +26,7 @@ const SCAN_BATCH = 60;
 
 export const pendingActionsRoutes = new Hono<AppEnv>();
 pendingActionsRoutes.use('*', authMiddleware);
+pendingActionsRoutes.use('*', requirePermission('pantry.view', 'pantry.edit'));
 
 pendingActionsRoutes.get('/', (c) => {
   const { state, limit, offset } = pendingActionsQuerySchema.parse(c.req.query());

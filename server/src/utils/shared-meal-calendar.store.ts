@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { MEAL_PROPOSAL_LIMITS } from '../schemas/household-meal-proposal.schema.js';
 import { aiRecipeOutputSchema } from '../schemas/recipe-ai-output.schema.js';
 import { activeHouseholdId } from './household-context.js';
+import { hasHouseholdPermission } from './household-permissions.js';
 import { ensureWeekCalendar, utcDate } from './week-calendar.js';
 
 type SqliteDb = import('better-sqlite3').Database;
@@ -793,7 +794,7 @@ export function canViewSharedCalendar(
   householdId: string | null,
   userId: string
 ): householdId is string {
-  return Boolean(householdId && canUseCalendarPermission(db, householdId, userId, 'view'));
+  return Boolean(householdId && hasHouseholdPermission(db, userId, 'calendar.view', householdId));
 }
 
 /** Returns household-plan meals to any active calendar reader, with private fields stripped. */

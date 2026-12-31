@@ -1049,7 +1049,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
       servings: 4
     });
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect((await json(response)).success).toBe(false);
     expect(requests).toHaveLength(1);
     expect(recipeCount()).toBe(0);
@@ -1271,7 +1271,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     const response = await call(alice, 'POST', '/generate-recipe', peticionGeneracion);
     const result = await json(response);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect(result.success).toBe(false);
     expect(result).not.toHaveProperty('data');
     expect(requests).toHaveLength(1);
@@ -1551,7 +1551,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     });
     const result = await json(response);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect(result.success).toBe(false);
     expect(result).not.toHaveProperty('data');
     expect(requests).toHaveLength(1);
@@ -1608,7 +1608,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     });
     const result = await json(response);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect(result.success).toBe(false);
     expect(result).not.toHaveProperty('data');
     expect(requests).toHaveLength(2);
@@ -1690,7 +1690,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     });
     const result = await json(response);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect(result.success).toBe(false);
     expect(result).not.toHaveProperty('data', []);
     expect(requests).toHaveLength(5);
@@ -1706,7 +1706,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     const response = await call(alice, 'POST', '/generate-recipe', peticionGeneracion);
     const result = await json(response);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect(result.success).toBe(false);
     expect(requests).toHaveLength(4);
     expect(recipeCount()).toBe(0);
@@ -1730,7 +1730,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     });
     const result = await json(response);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect(result.success).toBe(false);
     expect(result.data ?? []).toHaveLength(0);
     expect(requests).toHaveLength(1);
@@ -1747,7 +1747,7 @@ describe('POST /generate-recipe y /generate-multiple-recipes', () => {
     const response = await call(alice, 'POST', '/generate-recipe', peticionGeneracion);
     const result = await json(response);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     expect(result.success).toBe(false);
     expect(recipeCount()).toBe(0);
   });

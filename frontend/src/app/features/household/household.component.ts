@@ -229,7 +229,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
             </div>
 
             <!-- Invite Code -->
-            <div class="invite-card">
+            <div *ngIf="canInvite()" class="invite-card">
               <div class="invite-card__content">
                 <span class="invite-card__label">{{ 'household.enlace_de_invitacion' | t }}</span>
                 <span class="invite-card__code">{{ inviteLink() }}</span>
@@ -239,12 +239,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
                   <app-icon name="content_copy" [size]="16" [label]="null" />
                   {{ 'household.copiar_enlace' | t }}
                 </app-button>
-                <app-button
-                  variant="ghost"
-                  size="sm"
-                  (onClick)="regenerateCode()"
-                  *ngIf="canInvite()"
-                >
+                <app-button variant="ghost" size="sm" (onClick)="regenerateCode()">
                   <app-icon name="refresh" [size]="16" [label]="null" />
                   {{ 'household.regenerar' | t }}
                 </app-button>
@@ -1714,7 +1709,7 @@ export class HouseholdComponent implements OnInit, OnDestroy {
   }
 
   canInvite(): boolean {
-    return !!this.householdService.household()?.myPermissions?.members?.invite || this.isAdmin();
+    return this.householdService.household()?.myPermissions?.members?.invite ?? this.isAdmin();
   }
 
   canToggleMember(member: HouseholdMember): boolean {

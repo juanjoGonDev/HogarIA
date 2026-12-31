@@ -8,6 +8,7 @@ import { isDemoProfileAccessEnabled } from '../config/demo-mode.js';
 import { demoTodayInMadrid, isDemoPlanningActive } from '../config/demo-planning.js';
 import { readForm } from '../utils/form-body.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { isCurrentSession, sessionVersion } from '../utils/session-token.js';
 import {
   loginSchema,
   registerSchema,
@@ -118,13 +119,14 @@ function listDemoProfiles() {
 
 // Helper to generate tokens
 function generateTokens(userId: string, email: string) {
+  const version = sessionVersion(getDatabase(), userId);
   // Cast explícito: los tipos de jsonwebtoken exigen `number | StringValue`,
   // mientras que la configuración tipa las duraciones como `string`.
-  const token = jwt.sign({ sub: userId, email }, config.auth.jwtSecret, {
+  const token = jwt.sign({ sub: userId, email, version }, config.auth.jwtSecret, {
     expiresIn: config.auth.jwtExpiresIn as jwt.SignOptions['expiresIn']
   });
 
-  const refreshToken = jwt.sign({ sub: userId, type: 'refresh' }, config.auth.jwtSecret, {
+  const refreshToken = jwt.sign({ sub: userId, type: 'refresh', version }, config.auth.jwtSecret, {
     expiresIn: config.auth.refreshTokenExpiresIn as jwt.SignOptions['expiresIn']
   });
 
@@ -301,7 +303,7 @@ authRoutes.post('/refresh', async (c) => {
     const db = getDatabase();
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub) as any;
 
-    if (!user) {
+    if (!user || !isCurrentSession(db, payload)) {
       throw new Error('User not found');
     }
 
@@ -336,7 +338,7 @@ authRoutes.post('/reset-password', async (c) => {
   try {
     const payload = jwt.verify(input.token, config.auth.jwtSecret) as any;
 
-    if (payload.type !== 'password-reset') {
+    if (payload.type !== 'password-reset' || !isCurrentSession(getDatabase(), payload)) {
       throw new Error('Invalid token type');
     }
 
@@ -344,7 +346,7 @@ authRoutes.post('/reset-password', async (c) => {
     const passwordHash = await bcrypt.hash(input.newPassword, config.auth.bcryptRounds);
 
     db.prepare(
-      'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+      'UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
     ).run(passwordHash, payload.sub);
 
     return c.json({
@@ -369,7 +371,7 @@ authRoutes.post('/change-password', authMiddleware, async (c) => {
   const userId = c.get('userId');
 
   const db = getDatabase();
-  const user = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId) as any;
+  const user = db.prepare('SELECT email, password_hash FROM users WHERE id = ?').get(userId) as any;
 
   const isValidPassword = await bcrypt.compare(input.oldPassword, user.password_hash);
   if (!isValidPassword) {
@@ -383,14 +385,14 @@ authRoutes.post('/change-password', authMiddleware, async (c) => {
   }
 
   const passwordHash = await bcrypt.hash(input.newPassword, config.auth.bcryptRounds);
-  db.prepare('UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(
-    passwordHash,
-    userId
-  );
+  db.prepare(
+    'UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+  ).run(passwordHash, userId);
 
   return c.json({
     success: true,
-    message: 'Password changed successfully'
+    message: 'Password changed successfully',
+    data: generateTokens(userId, user.email)
   });
 });
 
@@ -444,8 +446,7 @@ authRoutes.post('/avatar', authMiddleware, async (c) => {
     return c.json(
       {
         success: false,
-        message: 'UPLOAD_WRITE_FAILED',
-        data: { detail: error instanceof Error ? error.message : '' }
+        message: 'UPLOAD_WRITE_FAILED'
       },
       500
     );
@@ -535,6 +536,14 @@ authRoutes.patch('/profile', authMiddleware, async (c) => {
     values.push(input.name);
   }
 
+  if (input.avatar?.startsWith('/')) {
+    const own = db.prepare('SELECT avatar FROM users WHERE id = ?').get(userId) as
+      { avatar: string | null } | undefined;
+    // Removing a photo deletes its file, so nobody may claim someone else's.
+    if (input.avatar !== own?.avatar) {
+      return c.json({ success: false, code: 'AVATAR_NOT_OWNED' }, 400);
+    }
+  }
   if (input.avatar !== undefined) {
     updates.push('avatar = ?');
     values.push(input.avatar);

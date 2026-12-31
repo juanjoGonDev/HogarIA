@@ -485,6 +485,7 @@ async function cancelResponsesBackground(url: string, responseId: string, apiKey
   try {
     await fetch(`${url}/${encodeURIComponent(responseId)}/cancel`, {
       method: 'POST',
+      redirect: 'error',
       headers: { Authorization: `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(RESPONSES_CANCEL_TIMEOUT_MS)
     });
@@ -576,6 +577,7 @@ async function awaitBackgroundResponse(input: BackgroundRequest): Promise<Backgr
   try {
     created = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${input.apiKey}`,
@@ -688,6 +690,7 @@ async function awaitBackgroundResponse(input: BackgroundRequest): Promise<Backgr
     try {
       current = await fetch(`${url}/${encodeURIComponent(responseId!)}`, {
         method: 'GET',
+        redirect: 'error',
         headers: { Authorization: `Bearer ${input.apiKey}` },
         signal: requestSignal()
       });

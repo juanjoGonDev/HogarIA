@@ -509,7 +509,7 @@ async function main() {
     ...(demoMode ? { HOGARIA_DEMO_MODE: '1', HOGARIA_DEMO_RUN: '1' } : {}),
     PANTRY_IMAGE_SEARCH_FIXTURE: '1',
     E2E_NGINX_INGRESS: nginxIngress ? '1' : '0',
-    ...(nginxIngress ? { JWT_SECRET: randomBytes(32).toString('base64url') } : {})
+    JWT_SECRET: randomBytes(32).toString('base64url')
   };
   const geocoderMockEnabled =
     process.env.E2E_STORE_GEOCODER_MOCK === '1' ||

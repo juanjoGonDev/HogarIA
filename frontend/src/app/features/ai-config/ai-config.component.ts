@@ -1342,7 +1342,15 @@ export class AiConfigComponent implements OnInit {
 
   private notifySaveError(error?: unknown): void {
     if (this.notifyValidationError(error)) return;
-    this.toastService.error(this.i18n.t('ui.error'), this.i18n.t('ai_config.no_se_pudo_guardar'));
+    const code = (error as { error?: { code?: unknown } } | undefined)?.error?.code;
+    this.toastService.error(
+      this.i18n.t('ui.error'),
+      this.i18n.t(
+        code === 'AI_API_KEY_REQUIRED'
+          ? 'ai_config.api_key_for_new_server'
+          : 'ai_config.no_se_pudo_guardar'
+      )
+    );
   }
 
   private notifyValidationError(error: unknown): boolean {

@@ -1076,7 +1076,7 @@ test.describe('Generación de recetas IA', () => {
       expect(firstPayload.ingredients).toContainEqual(
         expect.objectContaining({ name: 'Zanahoria QA recetas', quantity: 2 })
       );
-      expect((await firstResponse).status()).toBe(500);
+      expect((await firstResponse).status()).toBe(502);
       expect(syntheticProvider.requests).toHaveLength(1);
       expect(JSON.stringify(syntheticProvider.requests[0].input)).toContain('Zanahoria QA recetas');
       // The global interceptor owns the user-facing server-error copy; assert the
@@ -1158,7 +1158,7 @@ test.describe('Generación de recetas IA', () => {
         expect.objectContaining({ name: 'Zanahoria QA recetas', quantity: 2 })
       );
       await expect(page.locator('.toast--error')).toBeVisible();
-      expect((await firstResponse).status()).toBe(500);
+      expect((await firstResponse).status()).toBe(502);
       expect(syntheticProvider.requests).toHaveLength(1);
       expect(await page.getByText('¡Recetas generadas!', { exact: true }).count()).toBe(0);
       await expect(generate).toBeEnabled();
@@ -1267,7 +1267,7 @@ test.describe('Generación de recetas IA', () => {
           response.request().method() === 'POST'
       );
       await generate.click();
-      expect((await failedRetry).status()).toBe(500);
+      expect((await failedRetry).status()).toBe(502);
       await expect(page.locator('.toast--error')).toBeVisible();
       await expect(generatedOptions).toHaveCount(3);
       for (const [index, option] of [1, 2, 3].entries()) {
