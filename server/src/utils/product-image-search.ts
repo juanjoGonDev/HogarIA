@@ -1,9 +1,11 @@
 import type Database from 'better-sqlite3';
 import { nanoid } from 'nanoid';
-import { activeAiConfigForFunctionInScope } from './ai-client.js';
+import { setTimeout as delay } from 'node:timers/promises';
 import { activeHouseholdId } from './household-context.js';
+import { productNamer } from './product-catalog.js';
 import { submitAiTask, cancelarTrabajo } from './ticket-queue.js';
 import {
+  PhotoSearchBusyError,
   recipeStepPhotoProvider,
   type RecipeStepPhoto,
   type RecipeStepPhotoProvider
@@ -91,6 +93,7 @@ function safeState(row: StoredSearch): ProductImageSearchView['status'] {
   if (row.queue_status === 'done') return 'complete';
   if (row.queue_status === 'failed') return 'failed';
   if (row.queue_status === 'stopped') return 'cancelled';
+  if (row.status === 'queued' || row.status === 'running') return 'failed';
   return row.status;
 }
 
@@ -129,10 +132,48 @@ export function readProductImageSearch(
   };
 }
 
+const MAX_QUERY_LENGTH = 60;
+const SIZE_IN_NAME =
+  /(?<![\p{L}\d])(?:\d+\s*x\s*)?\d+(?:[.,]\d+)?\s*(?:kg|gr?|mg|l|ml|cl|uds?|u|%)?(?![\p{L}\d])/giu;
+
+/** From the most specific search to the broadest one. */
+export function productImageQueries(name: string): string[] {
+  const words = name
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(SIZE_IN_NAME, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(' ');
+  const queries = [words, words.slice(0, 2), words.slice(0, 1)].map((part) =>
+    part.join(' ').slice(0, MAX_QUERY_LENGTH).trim()
+  );
+  return [...new Set(queries)].filter((query) => query.length > 2);
+}
+
+/** Every background search waits for the same source, so its pause is shared. */
+let nextSearchAt = 0;
+
+async function searchInTurn(
+  provider: RecipeStepPhotoProvider,
+  query: string,
+  signal: AbortSignal
+): Promise<RecipeStepPhoto[]> {
+  const wait = nextSearchAt - Date.now();
+  if (wait > 0) await delay(wait, undefined, { signal });
+  let pauseMs = provider.searchIntervalMs ?? 0;
+  try {
+    return await provider.searchByQuery(query, signal);
+  } catch (error) {
+    if (error instanceof PhotoSearchBusyError) pauseMs = error.retryAfterMs;
+    throw error;
+  } finally {
+    nextSearchAt = Date.now() + pauseMs;
+  }
+}
+
 /**
- * Add/retry a Commons lookup through the shared AI dispatcher. A household's configured
- * concurrency therefore also bounds background photo discovery; with no provider configured,
- * the dispatcher serializes provider-independent work at one job at a time.
+ * Add/retry a Commons lookup through the shared dispatcher. It never calls the AI, so it carries no
+ * provider: the dispatcher runs provider-independent work one at a time, outside the AI's turn.
  */
 export function queueProductImageSearch(
   db: SqlDb,
@@ -171,16 +212,10 @@ export function queueProductImageSearch(
   if (ingredient.image && !options.force) return existing;
 
   const jobId = nanoid();
-  const providerHouseholdId =
+  const jobHouseholdId =
     options.householdId === undefined
       ? (activeHouseholdId(db, userId) ?? ingredient.household_id)
       : options.householdId;
-  const config = activeAiConfigForFunctionInScope(
-    db,
-    userId,
-    providerHouseholdId,
-    'shopping_pantry'
-  );
   db.prepare(
     `INSERT INTO product_image_searches
       (ingredient_id, user_id, household_id, job_id, candidates_json, status, error_code, updated_at)
@@ -195,8 +230,8 @@ export function queueProductImageSearch(
       db,
       id: jobId,
       userId,
-      householdId: providerHouseholdId,
-      config: config ?? null,
+      householdId: jobHouseholdId,
+      config: null,
       kind: 'product_image_search',
       payloadBytes: Buffer.byteLength(ingredient.name, 'utf8'),
       run: async (_fixedConfig, signal) => {
@@ -205,12 +240,13 @@ export function queueProductImageSearch(
             WHERE ingredient_id = ? AND job_id = ?`
         ).run(ingredient.id, jobId);
         try {
-          const name = ingredient.name
-            .replace(/[\u0000-\u001f\u007f]/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 65);
-          const photos = await provider.searchByQuery(`${name} food product`, signal);
+          let photos: RecipeStepPhoto[] = [];
+          for (const query of productImageQueries(
+            productNamer(db, userId)(ingredient.name, null)
+          )) {
+            photos = await searchInTurn(provider, query, signal);
+            if (photos.length > 0) break;
+          }
           if (signal.aborted)
             throw Object.assign(new Error('Search cancelled'), { name: 'AbortError' });
           const candidates: ProductImageCandidate[] = photos.slice(0, 10).map((photo) => ({
@@ -265,6 +301,26 @@ export function queueProductImageSearch(
   }
 
   return readProductImageSearch(db, ingredientId, userId, ingredient.household_id);
+}
+
+/** Searches live in memory: a restart loses the pending ones, and a failed one deserves another try. */
+export function resumeProductImageSearches(db: SqlDb): number {
+  const rows = db
+    .prepare(
+      `SELECT s.ingredient_id, s.user_id, s.household_id FROM product_image_searches s
+         JOIN ingredients i ON i.id = s.ingredient_id
+        WHERE s.status IN ('queued', 'running', 'failed') AND COALESCE(i.image, '') = ''
+          AND i.household_id IS s.household_id
+        ORDER BY s.updated_at, s.ingredient_id`
+    )
+    .all() as Pick<StoredSearch, 'ingredient_id' | 'user_id' | 'household_id'>[];
+  for (const row of rows) {
+    queueProductImageSearch(db, row.user_id, row.ingredient_id, {
+      force: true,
+      householdId: row.household_id
+    });
+  }
+  return rows.length;
 }
 
 export function cancelProductImageSearch(

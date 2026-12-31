@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export const RECIPE_STEP_PHOTO_SCENES = [
   'wash',
@@ -35,12 +36,23 @@ export interface RecipeStepPhotoProvider {
   getPhoto(id: string): RecipeStepPhoto | null;
   getImage(id: string): Promise<RecipeStepPhotoImage | null>;
   getImageFromUrl?(url: string): Promise<RecipeStepPhotoImage | null>;
+  /** Pause between consecutive background searches. */
+  searchIntervalMs?: number;
+}
+
+/** The photo source asked to slow down; nothing is wrong with the query. */
+export class PhotoSearchBusyError extends Error {
+  constructor(readonly retryAfterMs: number) {
+    super('Photo search is busy');
+    this.name = 'PhotoSearchBusyError';
+  }
 }
 
 export interface RecipeStepPhotoProviderOptions {
   fetcher?: typeof fetch;
   now?: () => number;
   timeoutMs?: number;
+  busyRetryDelayMs?: number;
 }
 
 const SEARCH_QUERY: Record<RecipeStepPhotoScene, string> = {
@@ -67,6 +79,13 @@ const MAX_SOURCE_IMAGES = 32;
 const RASTER_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_SEARCH_QUERY_LENGTH = 80;
 const MAX_QUERY_RESULTS = 10;
+const SEARCHED_PAGES = 20;
+const SEARCH_INTERVAL_MS = 2000;
+const BUSY_RETRIES = 2;
+const BUSY_RETRY_DELAY_MS = 1500;
+const DEFAULT_RETRY_AFTER_MS = 15_000;
+const MAX_RETRY_AFTER_MS = 60_000;
+const BUSY_API_ERRORS = new Set(['cirrussearch-too-busy-error', 'ratelimited', 'maxlag']);
 const LICENSE_HOSTS = new Set([
   'creativecommons.org',
   'www.creativecommons.org',
@@ -78,6 +97,13 @@ const LICENSE_HOSTS = new Set([
   'freedomdefined.org'
 ]);
 const IMAGE_HOSTS = new Set(['thumb.wikimedia.org', 'upload.wikimedia.org']);
+
+function retryAfterMs(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after') ?? '');
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(seconds * 1000, MAX_RETRY_AFTER_MS)
+    : DEFAULT_RETRY_AFTER_MS;
+}
 
 type CommonsExtMetadata = { value?: unknown };
 
@@ -195,6 +221,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function rankOf(page: unknown): number {
+  return isRecord(page) && typeof page.index === 'number' ? page.index : Number.MAX_SAFE_INTEGER;
+}
+
 function asExtMetadata(value: unknown): Record<string, CommonsExtMetadata> {
   if (!isRecord(value)) return {};
   return value as Record<string, CommonsExtMetadata>;
@@ -284,6 +314,7 @@ export function createRecipeStepPhotoProvider(
   const fetcher = options.fetcher ?? fetch;
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? UPSTREAM_TIMEOUT_MS;
+  const busyRetryDelayMs = options.busyRetryDelayMs ?? BUSY_RETRY_DELAY_MS;
   const scenes = new Map<RecipeStepPhotoScene, CachedScene>();
   const sourceImages = new Map<string, CachedSourceImage>();
   const photos = new Map<string, { photo: RecipeStepPhoto; expiresAt: number }>();
@@ -307,6 +338,9 @@ export function createRecipeStepPhotoProvider(
         redirect: 'error',
         signal: controller.signal
       });
+      if (response.status === 429 || response.status === 503) {
+        throw new PhotoSearchBusyError(retryAfterMs(response));
+      }
       if (!response.ok) throw new Error(`Wikimedia request failed (${response.status})`);
       const bytes = await readBoundedBody(response, limit);
       if (bytes.byteLength > limit) throw new Error('Upstream response too large');
@@ -317,18 +351,14 @@ export function createRecipeStepPhotoProvider(
     }
   }
 
-  async function searchCommons(
-    query: string,
-    limit: number,
-    signal?: AbortSignal
-  ): Promise<RecipeStepPhoto[]> {
+  async function fetchPages(query: string, signal?: AbortSignal): Promise<unknown[]> {
     const url = new URL(API_URL);
     url.search = new URLSearchParams({
       action: 'query',
       generator: 'search',
-      gsrsearch: query,
+      gsrsearch: `${query} filetype:bitmap`,
       gsrnamespace: '6',
-      gsrlimit: String(limit),
+      gsrlimit: String(SEARCHED_PAGES),
       prop: 'imageinfo',
       iiprop: 'url|mime|extmetadata',
       iiurlwidth: '800',
@@ -336,22 +366,43 @@ export function createRecipeStepPhotoProvider(
       formatversion: '2'
     }).toString();
 
-    const { response, bytes } = await request(url.href, MAX_API_BYTES, signal);
-    if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
-      throw new Error('Invalid Wikimedia response type');
+    for (let attempt = 0; ; attempt += 1) {
+      const { response, bytes } = await request(url.href, MAX_API_BYTES, signal);
+      if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+        throw new Error('Invalid Wikimedia response type');
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(new TextDecoder().decode(bytes));
+      } catch {
+        throw new Error('Invalid Wikimedia response');
+      }
+      if (!isRecord(parsed)) throw new Error('Invalid Wikimedia response');
+      if (isRecord(parsed.error)) {
+        if (!BUSY_API_ERRORS.has(String(parsed.error.code))) {
+          throw new Error('Wikimedia rejected the search');
+        }
+        if (attempt >= BUSY_RETRIES) throw new PhotoSearchBusyError(retryAfterMs(response));
+        await delay(busyRetryDelayMs, undefined, { signal });
+        continue;
+      }
+      // MediaWiki omits `query` when the search has no matches.
+      if (parsed.query === undefined && parsed.batchcomplete === true) return [];
+      if (!isRecord(parsed.query) || !Array.isArray(parsed.query.pages)) {
+        throw new Error('Invalid Wikimedia response');
+      }
+      // Pages arrive by page id; `index` is the relevance rank.
+      return [...parsed.query.pages].sort((left, right) => rankOf(left) - rankOf(right));
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(new TextDecoder().decode(bytes));
-    } catch {
-      throw new Error('Invalid Wikimedia response');
-    }
-    if (!isRecord(parsed) || !isRecord(parsed.query) || !Array.isArray(parsed.query.pages)) {
-      throw new Error('Invalid Wikimedia response');
-    }
+  }
 
+  async function searchCommons(
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<RecipeStepPhoto[]> {
     const found: RecipeStepPhoto[] = [];
-    for (const page of parsed.query.pages) {
+    for (const page of await fetchPages(query, signal)) {
       if (found.length >= limit) break;
       if (!isRecord(page) || !Array.isArray(page.imageinfo)) continue;
       const imageInfo = page.imageinfo[0];
@@ -491,7 +542,14 @@ export function createRecipeStepPhotoProvider(
     }
   }
 
-  return { search, searchByQuery, getPhoto, getImage, getImageFromUrl };
+  return {
+    search,
+    searchByQuery,
+    getPhoto,
+    getImage,
+    getImageFromUrl,
+    searchIntervalMs: SEARCH_INTERVAL_MS
+  };
 }
 
 export const recipeStepPhotoProvider = createRecipeStepPhotoProvider();

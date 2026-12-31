@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  PhotoSearchBusyError,
   RECIPE_STEP_PHOTO_SCENES,
   createRecipeStepPhotoProvider,
   type RecipeStepPhotoScene
@@ -93,9 +94,9 @@ describe('recipe step photo search', () => {
     const apiUrl = new URL(String(request[0]));
     expect(apiUrl.origin).toBe('https://commons.wikimedia.org');
     expect(apiUrl.searchParams.get('gsrsearch')).toBe(
-      'photo chopping vegetables cutting board knife'
+      'photo chopping vegetables cutting board knife filetype:bitmap'
     );
-    expect(apiUrl.searchParams.get('gsrlimit')).toBe('5');
+    expect(apiUrl.searchParams.get('gsrlimit')).toBe('20');
     expect(request[1]?.headers).toMatchObject({
       'Api-User-Agent': expect.stringContaining('https://github.com/juanjoGonDev/HogarIA'),
       'User-Agent': expect.stringContaining('https://github.com/juanjoGonDev/HogarIA')
@@ -237,6 +238,83 @@ describe('recipe step photo search', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  function json(body: unknown, headers: Record<string, string> = {}, status = 200): Response {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json', ...headers }
+    });
+  }
+
+  it('treats a search without matches as an empty result', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ batchcomplete: true }));
+
+    await expect(
+      createRecipeStepPhotoProvider({ fetcher }).searchByQuery('leche entera')
+    ).resolves.toEqual([]);
+  });
+
+  it('offers the most relevant photo first', async () => {
+    const payload = JSON.parse(await commonsResponse().text());
+    const [page] = payload.query.pages;
+    payload.query.pages = [3, 1, 2].map((index) => ({
+      ...page,
+      index,
+      imageinfo: [
+        { ...page.imageinfo[0], thumburl: `https://thumb.wikimedia.org/thumbs/rank-${index}.jpg` }
+      ]
+    }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(payload));
+
+    const photos = await createRecipeStepPhotoProvider({ fetcher }).searchByQuery('tomate');
+
+    expect(photos.map((photo) => photo.thumbnailUrl?.at(-5))).toEqual(['1', '2', '3']);
+  });
+
+  it('repeats a search that the source was too busy to answer, and gives up in the end', async () => {
+    const busy = () => json({ error: { code: 'cirrussearch-too-busy-error' } });
+    const recovers = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(commonsResponse());
+    await expect(
+      createRecipeStepPhotoProvider({ fetcher: recovers, busyRetryDelayMs: 0 }).searchByQuery('pan')
+    ).resolves.toHaveLength(1);
+
+    const saturated = vi.fn<typeof fetch>().mockImplementation(async () => busy());
+    await expect(
+      createRecipeStepPhotoProvider({ fetcher: saturated, busyRetryDelayMs: 0 }).searchByQuery(
+        'pan'
+      )
+    ).rejects.toBeInstanceOf(PhotoSearchBusyError);
+    expect(saturated).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['32', 32_000],
+    ['600', 60_000],
+    [undefined, 15_000]
+  ])('reports how long the source asked to wait (%s)', async (header, retryAfterMs) => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json({}, header ? { 'retry-after': header } : {}, 429));
+
+    await expect(
+      createRecipeStepPhotoProvider({ fetcher }).searchByQuery('pan')
+    ).rejects.toMatchObject({ retryAfterMs });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat a search that the source rejects', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ error: { code: 'badvalue' } }));
+
+    await expect(
+      createRecipeStepPhotoProvider({ fetcher }).searchByQuery('pan')
+    ).rejects.not.toBeInstanceOf(PhotoSearchBusyError);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it('searches recipe cover photos by a bounded user query and retains validated metadata', async () => {
     const payload = JSON.parse(await commonsResponse().text());
     payload.query.pages.push({
@@ -275,9 +353,9 @@ describe('recipe step photo search', () => {
       licenseName: 'CC BY-SA 4.0'
     });
     expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('gsrsearch')).toBe(
-      'tortilla española'
+      'tortilla española filetype:bitmap'
     );
-    expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('gsrlimit')).toBe('10');
+    expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('gsrlimit')).toBe('20');
     expect(provider.getPhoto(photos[1].id)).toMatchObject({ author: 'María' });
   });
 
@@ -310,7 +388,7 @@ describe('recipe step photo search', () => {
 
     expect(photos).toHaveLength(10);
     expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('gsrsearch')).toBe(
-      'pollo al horno'
+      'pollo al horno filetype:bitmap'
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
   });

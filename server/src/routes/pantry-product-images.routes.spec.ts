@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Hono } from 'hono';
 import jwt from 'jsonwebtoken';
 import { existsSync } from 'node:fs';
-import type { RecipeStepPhotoProvider } from '../utils/recipe-step-photos.js';
+import { PhotoSearchBusyError, type RecipeStepPhotoProvider } from '../utils/recipe-step-photos.js';
 
 process.env.DATABASE_PATH = ':memory:';
 process.env.NODE_ENV = 'test';
@@ -97,7 +97,8 @@ beforeAll(async () => {
     }))
   };
 
-  const { createPantryProductImageRoutes, createProductImagePreviewRoutes } = await import('./pantry-product-images.routes.js');
+  const { createPantryProductImageRoutes, createProductImagePreviewRoutes } =
+    await import('./pantry-product-images.routes.js');
   const { errorHandler } = await import('../middleware/error.middleware.js');
   app = new Hono();
   app.onError(errorHandler as never);
@@ -137,7 +138,9 @@ beforeEach(async () => {
     searches += 1;
     return photos;
   });
-  vi.mocked(imageProvider.getPhoto).mockImplementation((id) => photos.find((photo) => photo.id === id) ?? null);
+  vi.mocked(imageProvider.getPhoto).mockImplementation(
+    (id) => photos.find((photo) => photo.id === id) ?? null
+  );
   vi.mocked(imageProvider.getImage).mockClear();
   vi.mocked(imageProvider.getImage).mockResolvedValue({
     bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
@@ -165,7 +168,7 @@ beforeEach(async () => {
 });
 
 describe('pantry product image queue', () => {
-  it('runs the search asynchronously in the household provider queue and returns at most ten licensed candidates', async () => {
+  it('runs the search asynchronously outside the AI provider queue and returns at most ten licensed candidates', async () => {
     addIngredient('ingredient-a');
 
     const queued = await request('POST', '/ingredients/ingredient-a/image-search/retry');
@@ -176,15 +179,19 @@ describe('pantry product image queue', () => {
     expect(searches).toBe(0);
 
     await waitFor(() => {
-      const row = db.prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?').get('ingredient-a') as
-        | { status: string }
-        | undefined;
+      const row = db
+        .prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?')
+        .get('ingredient-a') as { status: string } | undefined;
       return row?.status === 'complete';
     });
 
-    expect(db.prepare('SELECT household_id, config_id, kind FROM ai_jobs WHERE id = ?').get(queuedBody.data.jobId)).toEqual({
+    expect(
+      db
+        .prepare('SELECT household_id, config_id, kind FROM ai_jobs WHERE id = ?')
+        .get(queuedBody.data.jobId)
+    ).toEqual({
       household_id: homeId,
-      config_id: configId,
+      config_id: null,
       kind: 'product_image_search'
     });
     const response = await json(await request('GET', '/ingredients/ingredient-a/image-search'));
@@ -202,9 +209,9 @@ describe('pantry product image queue', () => {
     addIngredient('ingredient-a');
     await request('POST', '/ingredients/ingredient-a/image-search/retry');
     await waitFor(() => {
-      const row = db.prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?').get('ingredient-a') as
-        | { status: string }
-        | undefined;
+      const row = db
+        .prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?')
+        .get('ingredient-a') as { status: string } | undefined;
       return row?.status === 'complete';
     });
 
@@ -229,12 +236,12 @@ describe('pantry product image queue', () => {
 
     expect((await request('GET', '/ingredients/ingredient-other/image-search')).status).toBe(404);
 
-    db.prepare('UPDATE household_members SET permissions = ? WHERE household_id = ? AND user_id = ?').run(
-      JSON.stringify({ pantry: { view: true, edit: false } }),
-      homeId,
-      userId
+    db.prepare(
+      'UPDATE household_members SET permissions = ? WHERE household_id = ? AND user_id = ?'
+    ).run(JSON.stringify({ pantry: { view: true, edit: false } }), homeId, userId);
+    expect((await request('POST', '/ingredients/ingredient-a/image-search/retry')).status).toBe(
+      403
     );
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/retry')).status).toBe(403);
     expect(searches).toBe(0);
   });
 
@@ -256,46 +263,74 @@ describe('pantry product image queue', () => {
     expect((await request('GET', '/ingredients/ingredient-a/image-search')).status).toBe(409);
     db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(homeId, userId);
 
-    db.prepare('UPDATE household_members SET permissions = ? WHERE household_id = ? AND user_id = ?').run(
-      JSON.stringify({ pantry: { view: false, edit: false } }),
-      homeId,
-      userId
-    );
+    db.prepare(
+      'UPDATE household_members SET permissions = ? WHERE household_id = ? AND user_id = ?'
+    ).run(JSON.stringify({ pantry: { view: false, edit: false } }), homeId, userId);
     expect((await request('GET', '/ingredients/ingredient-a/image-search')).status).toBe(403);
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/retry')).status).toBe(403);
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/cancel')).status).toBe(403);
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/select', { photoId: photos[0].id })).status).toBe(403);
-    expect((await request('POST', '/ingredients/ingredient-a/image', { dataUrl: 'invalid' })).status).toBe(403);
+    expect((await request('POST', '/ingredients/ingredient-a/image-search/retry')).status).toBe(
+      403
+    );
+    expect((await request('POST', '/ingredients/ingredient-a/image-search/cancel')).status).toBe(
+      403
+    );
+    expect(
+      (
+        await request('POST', '/ingredients/ingredient-a/image-search/select', {
+          photoId: photos[0].id
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (await request('POST', '/ingredients/ingredient-a/image', { dataUrl: 'invalid' })).status
+    ).toBe(403);
     expect(searches).toBe(0);
   });
 
   it('rejects invalid and stale candidate selections and reports unavailable media', async () => {
     addIngredient('ingredient-a');
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/select', { photoId: 'bad-id' })).status).toBe(400);
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/select', { photoId: photos[0].id })).status).toBe(409);
+    expect(
+      (
+        await request('POST', '/ingredients/ingredient-a/image-search/select', {
+          photoId: 'bad-id'
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await request('POST', '/ingredients/ingredient-a/image-search/select', {
+          photoId: photos[0].id
+        })
+      ).status
+    ).toBe(409);
 
     await request('POST', '/ingredients/ingredient-a/image-search/retry');
     await waitFor(() => {
-      const row = db.prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?').get('ingredient-a') as
-        | { status: string }
-        | undefined;
+      const row = db
+        .prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?')
+        .get('ingredient-a') as { status: string } | undefined;
       return row?.status === 'complete';
     });
     vi.mocked(imageProvider.getImage).mockResolvedValue(null);
     vi.mocked(imageProvider.getImageFromUrl!).mockResolvedValue(null);
-    const unavailable = await request('POST', '/ingredients/ingredient-a/image-search/select', { photoId: photos[0].id });
+    const unavailable = await request('POST', '/ingredients/ingredient-a/image-search/select', {
+      photoId: photos[0].id
+    });
     expect(unavailable.status).toBe(502);
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/retry')).status).toBe(409);
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/cancel')).status).toBe(409);
+    expect((await request('POST', '/ingredients/ingredient-a/image-search/retry')).status).toBe(
+      409
+    );
+    expect((await request('POST', '/ingredients/ingredient-a/image-search/cancel')).status).toBe(
+      409
+    );
   });
 
   it('serves persisted candidate previews after a provider cache expires and bounds failures', async () => {
     addIngredient('preview-product');
     await request('POST', '/ingredients/preview-product/image-search/retry');
     await waitFor(() => {
-      const row = db.prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?').get('preview-product') as
-        | { status: string }
-        | undefined;
+      const row = db
+        .prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?')
+        .get('preview-product') as { status: string } | undefined;
       return row?.status === 'complete';
     });
     const candidateUrl = `/api/product-image-candidates/${photos[0].id}`;
@@ -304,7 +339,9 @@ describe('pantry product image queue', () => {
     expect(ok.headers.get('content-type')).toBe('image/jpeg');
     expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
     expect(ok.headers.get('cross-origin-resource-policy')).toBe('same-origin');
-    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(
+      new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+    );
 
     expect((await app.request('/api/product-image-candidates/not-an-id')).status).toBe(404);
     expect((await app.request(`/api/product-image-candidates/${'f'.repeat(24)}`)).status).toBe(404);
@@ -338,11 +375,15 @@ describe('pantry product image queue', () => {
     expect(fixturePhotos).toHaveLength(10);
     expect(productImagePhotoProvider.getPhoto(fixturePhotos[0].id)).toEqual(fixturePhotos[0]);
     expect(productImagePhotoProvider.getPhoto('missing')).toBeNull();
-    expect(await productImagePhotoProvider.getImage(fixturePhotos[0].id)).toMatchObject({ mimeType: 'image/png' });
+    expect(await productImagePhotoProvider.getImage(fixturePhotos[0].id)).toMatchObject({
+      mimeType: 'image/png'
+    });
     expect(await productImagePhotoProvider.getImage('missing')).toBeNull();
     const aborted = new AbortController();
     aborted.abort();
-    await expect(productImagePhotoProvider.searchByQuery('tomate', aborted.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(
+      productImagePhotoProvider.searchByQuery('tomate', aborted.signal)
+    ).rejects.toMatchObject({ name: 'AbortError' });
 
     const states = [
       { queue: 'queued', expected: 'queued', error: null },
@@ -357,21 +398,31 @@ describe('pantry product image queue', () => {
       const jobId = `state-job-${index}`;
       addIngredient(ingredientId);
       if (state.queue) {
-        db.prepare('INSERT INTO ai_jobs (id, user_id, household_id, kind, status, error_code) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(jobId, userId, homeId, 'product_image_search', state.queue, state.error);
+        db.prepare(
+          'INSERT INTO ai_jobs (id, user_id, household_id, kind, status, error_code) VALUES (?, ?, ?, ?, ?, ?)'
+        ).run(jobId, userId, homeId, 'product_image_search', state.queue, state.error);
       }
-      const candidatesJson = index === 0
-        ? JSON.stringify(fixturePhotos.concat(fixturePhotos))
-        : index === 1
-          ? '{bad-json'
-          : index === 2
-            ? '{"not":"an array"}'
-            : '[]';
+      const candidatesJson =
+        index === 0
+          ? JSON.stringify(fixturePhotos.concat(fixturePhotos))
+          : index === 1
+            ? '{bad-json'
+            : index === 2
+              ? '{"not":"an array"}'
+              : '[]';
       db.prepare(
         `INSERT INTO product_image_searches
           (ingredient_id, user_id, household_id, job_id, candidates_json, status, error_code)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(ingredientId, userId, homeId, jobId, candidatesJson, state.expected, index === 3 ? 'STORED_ERROR' : null);
+      ).run(
+        ingredientId,
+        userId,
+        homeId,
+        jobId,
+        candidatesJson,
+        state.expected,
+        index === 3 ? 'STORED_ERROR' : null
+      );
 
       const view = readProductImageSearch(db, ingredientId, userId, homeId);
       expect(view.status).toBe(state.expected);
@@ -379,52 +430,82 @@ describe('pantry product image queue', () => {
       if (index === 0) expect(view.candidates).toHaveLength(10);
       if (index === 1 || index === 2) expect(view.candidates).toEqual([]);
       expect(readProductImageSearch(db, `missing-${index}`, userId, homeId)).toEqual({
-        status: 'idle', jobId: null, candidates: [], errorCode: null
+        status: 'idle',
+        jobId: null,
+        candidates: [],
+        errorCode: null
       });
     }
 
     const failedIngredient = 'state-ingredient-3';
     db.prepare('UPDATE ai_jobs SET error_code = NULL WHERE id = ?').run('state-job-3');
-    db.prepare('UPDATE product_image_searches SET error_code = NULL WHERE ingredient_id = ?').run(failedIngredient);
-    expect(readProductImageSearch(db, failedIngredient, userId, homeId).errorCode).toBe('SEARCH_FAILED');
+    db.prepare('UPDATE product_image_searches SET error_code = NULL WHERE ingredient_id = ?').run(
+      failedIngredient
+    );
+    expect(readProductImageSearch(db, failedIngredient, userId, homeId).errorCode).toBe(
+      'SEARCH_FAILED'
+    );
     expect(photoCandidateFor(db, failedIngredient, userId, homeId, fixturePhotos[0].id)).toBeNull();
-    expect(photoCandidateFor(db, 'state-ingredient-0', userId, homeId, fixturePhotos[0].id)).toEqual(fixturePhotos[0]);
-    expect(photoCandidateFor(db, 'missing-ingredient', userId, homeId, fixturePhotos[0].id)).toBeNull();
+    expect(
+      photoCandidateFor(db, 'state-ingredient-0', userId, homeId, fixturePhotos[0].id)
+    ).toEqual(fixturePhotos[0]);
+    expect(
+      photoCandidateFor(db, 'missing-ingredient', userId, homeId, fixturePhotos[0].id)
+    ).toBeNull();
     expect(cancelProductImageSearch(db, 'missing-ingredient', userId, homeId)).toBe(false);
 
     addIngredient('already-imaged');
-    db.prepare('UPDATE ingredients SET image = ? WHERE id = ?').run('/existing.jpg', 'already-imaged');
+    db.prepare('UPDATE ingredients SET image = ? WHERE id = ?').run(
+      '/existing.jpg',
+      'already-imaged'
+    );
     expect(queueProductImageSearch(db, userId, 'already-imaged')).toMatchObject({ status: 'idle' });
-    expect(() => queueProductImageSearch(db, userId, 'missing-product')).toThrow('PRODUCT_NOT_FOUND');
+    expect(() => queueProductImageSearch(db, userId, 'missing-product')).toThrow(
+      'PRODUCT_NOT_FOUND'
+    );
 
     addIngredient('default-provider-search');
-    expect(queueProductImageSearch(db, userId, 'default-provider-search', { force: true }).status).toBe('queued');
-    await waitFor(() => readProductImageSearch(db, 'default-provider-search', userId, homeId).status === 'complete');
-    expect(readProductImageSearch(db, 'default-provider-search', userId, homeId).candidates[0].previewUrl)
-      .toMatch(/^\/api\/product-image-previews\//);
+    expect(
+      queueProductImageSearch(db, userId, 'default-provider-search', { force: true }).status
+    ).toBe('queued');
+    await waitFor(
+      () =>
+        readProductImageSearch(db, 'default-provider-search', userId, homeId).status === 'complete'
+    );
+    expect(
+      readProductImageSearch(db, 'default-provider-search', userId, homeId).candidates[0].previewUrl
+    ).toMatch(/^\/api\/product-image-previews\//);
 
     addIngredient('failed-provider-search');
     const failed = queueProductImageSearch(db, userId, 'failed-provider-search', {
       force: true,
       provider: {
         search: vi.fn(async () => null),
-        searchByQuery: vi.fn(async () => { throw new Error('offline'); }),
+        searchByQuery: vi.fn(async () => {
+          throw new Error('offline');
+        }),
         getPhoto: vi.fn(() => null),
         getImage: vi.fn(async () => null)
       }
     });
     expect(failed.status).toBe('queued');
-    await waitFor(() => readProductImageSearch(db, 'failed-provider-search', userId, homeId).status === 'failed');
-    expect(readProductImageSearch(db, 'failed-provider-search', userId, homeId).errorCode).toMatch(/SEARCH|PROVIDER/);
+    await waitFor(
+      () => readProductImageSearch(db, 'failed-provider-search', userId, homeId).status === 'failed'
+    );
+    expect(readProductImageSearch(db, 'failed-provider-search', userId, homeId).errorCode).toMatch(
+      /SEARCH|PROVIDER/
+    );
   });
 
   it('copies a selected licensed candidate to stable local storage and updates only the active-home ingredient', async () => {
     addIngredient('ingredient-a');
-    const queued = await json(await request('POST', '/ingredients/ingredient-a/image-search/retry'));
+    const queued = await json(
+      await request('POST', '/ingredients/ingredient-a/image-search/retry')
+    );
     await waitFor(() => {
-      const row = db.prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?').get('ingredient-a') as
-        | { status: string }
-        | undefined;
+      const row = db
+        .prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?')
+        .get('ingredient-a') as { status: string } | undefined;
       return row?.status === 'complete';
     });
 
@@ -457,21 +538,146 @@ describe('pantry product image queue', () => {
     });
 
     const first = await json(await request('POST', '/ingredients/ingredient-a/image-search/retry'));
-    const duplicate = await json(await request('POST', '/ingredients/ingredient-a/image-search/retry'));
+    const duplicate = await json(
+      await request('POST', '/ingredients/ingredient-a/image-search/retry')
+    );
     expect(duplicate.data.jobId).toBe(first.data.jobId);
     await waitFor(() => searches === 1);
-    expect((await request('POST', '/ingredients/ingredient-a/image-search/cancel')).status).toBe(200);
+    expect((await request('POST', '/ingredients/ingredient-a/image-search/cancel')).status).toBe(
+      200
+    );
     release();
     await waitFor(() => {
-      const status = db.prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?').get('ingredient-a') as
-        | { status: string }
-        | undefined;
+      const status = db
+        .prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?')
+        .get('ingredient-a') as { status: string } | undefined;
       return status?.status === 'cancelled';
     });
-    expect(db.prepare('SELECT status FROM ai_jobs WHERE id = ?').get(first.data.jobId)).toEqual({ status: 'stopped' });
+    expect(db.prepare('SELECT status FROM ai_jobs WHERE id = ?').get(first.data.jobId)).toEqual({
+      status: 'stopped'
+    });
   });
 
-  it('serializes background searches to the configured household provider concurrency', async () => {
+  function searchRow(ingredientId: string) {
+    return db
+      .prepare('SELECT status, candidates_json FROM product_image_searches WHERE ingredient_id = ?')
+      .get(ingredientId) as { status: string; candidates_json: string } | undefined;
+  }
+
+  it('broadens the search until it finds photos and leaves out the size', async () => {
+    addIngredient('ingredient-a');
+    db.prepare(
+      "UPDATE ingredients SET name = 'LECHE ENTERA MARCA 1,5L' WHERE id = 'ingredient-a'"
+    ).run();
+    vi.mocked(imageProvider.searchByQuery).mockImplementation(async (query) =>
+      query === 'LECHE' ? photos : []
+    );
+
+    await request('POST', '/ingredients/ingredient-a/image-search/retry');
+    await waitFor(() => searchRow('ingredient-a')?.status === 'complete');
+
+    expect(vi.mocked(imageProvider.searchByQuery).mock.calls.map(([query]) => query)).toEqual([
+      'LECHE ENTERA MARCA',
+      'LECHE ENTERA',
+      'LECHE'
+    ]);
+    expect(JSON.parse(searchRow('ingredient-a')!.candidates_json)).toHaveLength(10);
+  });
+
+  it('completes without photos when nothing matches', async () => {
+    addIngredient('ingredient-a');
+    vi.mocked(imageProvider.searchByQuery).mockResolvedValue([]);
+
+    await request('POST', '/ingredients/ingredient-a/image-search/retry');
+    await waitFor(() => searchRow('ingredient-a')?.status === 'complete');
+
+    expect(db.prepare('SELECT status, attempts FROM ai_jobs').get()).toEqual({
+      status: 'done',
+      attempts: 1
+    });
+  });
+
+  it('waits as long as the source asks before trying again', async () => {
+    addIngredient('ingredient-a');
+    const calls: number[] = [];
+    vi.mocked(imageProvider.searchByQuery).mockImplementation(async () => {
+      calls.push(Date.now());
+      if (calls.length === 1) throw new PhotoSearchBusyError(300);
+      return photos;
+    });
+
+    await request('POST', '/ingredients/ingredient-a/image-search/retry');
+    await waitFor(() => searchRow('ingredient-a')?.status === 'complete');
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1] - calls[0]).toBeGreaterThanOrEqual(290);
+  });
+
+  it('leaves the AI provider free while photos wait, and lets provider-independent work go first', async () => {
+    const { submitAiTask, activeAiJobsForUser } = await import('../utils/ticket-queue.js');
+    addIngredient('ingredient-a');
+    addIngredient('ingredient-b');
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => (release = resolve));
+    const order: string[] = [];
+    vi.mocked(imageProvider.searchByQuery).mockImplementation(async (query) => {
+      order.push(query);
+      await blocked;
+      return photos;
+    });
+    await request('POST', '/ingredients/ingredient-a/image-search/retry');
+    await request('POST', '/ingredients/ingredient-b/image-search/retry');
+    await waitFor(() => order.length === 1);
+    const config = db.prepare('SELECT * FROM ai_configs WHERE id = ?').get(configId) as never;
+
+    await expect(
+      submitAiTask({ db, userId, config, kind: 'assistant', run: async () => 'answer' }).result
+    ).resolves.toBe('answer');
+    expect(activeAiJobsForUser(db, userId)).toEqual([]);
+
+    const independent = submitAiTask({
+      db,
+      userId,
+      config: null,
+      kind: 'test.independent',
+      run: async () => void order.push('independent')
+    });
+    release();
+    await independent.result;
+    await waitFor(() => searchRow('ingredient-b')?.status === 'complete');
+    expect(order.indexOf('independent')).toBe(1);
+  });
+
+  it('resumes pending and failed searches after a restart, only for products without an image', async () => {
+    const { resumeProductImageSearches } = await import('../utils/product-image-search.js');
+    for (const [id, status] of [
+      ['ingredient-a', 'queued'],
+      ['ingredient-b', 'failed'],
+      ['ingredient-c', 'failed'],
+      ['ingredient-d', 'cancelled']
+    ]) {
+      addIngredient(id);
+      db.prepare(
+        `INSERT INTO product_image_searches (ingredient_id, user_id, household_id, job_id, status)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(id, userId, homeId, `lost-${id}`, status);
+    }
+    db.prepare(
+      "UPDATE ingredients SET image = '/api/recipe-images/x' WHERE id = 'ingredient-c'"
+    ).run();
+
+    expect(resumeProductImageSearches(db)).toBe(2);
+    await waitFor(
+      () =>
+        searchRow('ingredient-a')?.status === 'complete' &&
+        searchRow('ingredient-b')?.status === 'complete'
+    );
+
+    expect(searchRow('ingredient-c')?.status).toBe('failed');
+    expect(searchRow('ingredient-d')?.status).toBe('cancelled');
+  });
+
+  it('serializes background searches one at a time', async () => {
     addIngredient('ingredient-a');
     addIngredient('ingredient-b');
     const releases: Array<() => void> = [];
@@ -487,16 +693,22 @@ describe('pantry product image queue', () => {
     });
 
     const first = await json(await request('POST', '/ingredients/ingredient-a/image-search/retry'));
-    const second = await json(await request('POST', '/ingredients/ingredient-b/image-search/retry'));
+    const second = await json(
+      await request('POST', '/ingredients/ingredient-b/image-search/retry')
+    );
     await waitFor(() => releases.length === 1);
     expect(maximum).toBe(1);
-    expect(db.prepare('SELECT status FROM ai_jobs WHERE id = ?').get(second.data.jobId)).toEqual({ status: 'queued' });
+    expect(db.prepare('SELECT status FROM ai_jobs WHERE id = ?').get(second.data.jobId)).toEqual({
+      status: 'queued'
+    });
     releases.shift()?.();
     await waitFor(() => releases.length === 1);
     expect(maximum).toBe(1);
     releases.shift()?.();
     await waitFor(() => {
-      const done = db.prepare("SELECT COUNT(*) AS n FROM product_image_searches WHERE status = 'complete'").get() as { n: number };
+      const done = db
+        .prepare("SELECT COUNT(*) AS n FROM product_image_searches WHERE status = 'complete'")
+        .get() as { n: number };
       return done.n === 2;
     });
     expect(first.data.jobId).not.toBe(second.data.jobId);
@@ -504,16 +716,37 @@ describe('pantry product image queue', () => {
 
   it('accepts bounded JPEG/PNG/WebP uploads with matching file signatures only', async () => {
     addIngredient('ingredient-a');
-    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S40AAAAASUVORK5CYII=';
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S40AAAAASUVORK5CYII=';
     const accepted = await request('POST', '/ingredients/ingredient-a/image', { dataUrl: png });
     expect(accepted.status).toBe(200);
     const saved = await json(accepted);
     expect(saved.data.image).toMatch(/^\/api\/uploads\/product-images\//);
-    expect(db.prepare('SELECT image FROM ingredients WHERE id = ?').get('ingredient-a')).toEqual({ image: saved.data.image });
+    expect(db.prepare('SELECT image FROM ingredients WHERE id = ?').get('ingredient-a')).toEqual({
+      image: saved.data.image
+    });
 
-    expect((await request('POST', '/ingredients/ingredient-a/image', { dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' })).status).toBe(400);
-    expect((await request('POST', '/ingredients/ingredient-a/image', { dataUrl: 'data:image/png;base64,/9j/2Q==' })).status).toBe(400);
-    expect((await request('POST', '/ingredients/ingredient-a/image', { dataUrl: `data:image/png;base64,${'A'.repeat(2_900_001)}` })).status).toBe(400);
+    expect(
+      (
+        await request('POST', '/ingredients/ingredient-a/image', {
+          dataUrl: 'data:image/svg+xml;base64,PHN2Zz4='
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await request('POST', '/ingredients/ingredient-a/image', {
+          dataUrl: 'data:image/png;base64,/9j/2Q=='
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await request('POST', '/ingredients/ingredient-a/image', {
+          dataUrl: `data:image/png;base64,${'A'.repeat(2_900_001)}`
+        })
+      ).status
+    ).toBe(400);
 
     const { deleteUpload, resolveUploadUrl, uploadsRoot } = await import('../utils/uploads.js');
     const uploadedPath = resolveUploadUrl(saved.data.image, uploadsRoot());
@@ -522,9 +755,9 @@ describe('pantry product image queue', () => {
 
     await request('POST', '/ingredients/ingredient-a/image-search/retry');
     await waitFor(() => {
-      const row = db.prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?').get('ingredient-a') as
-        | { status: string }
-        | undefined;
+      const row = db
+        .prepare('SELECT status FROM product_image_searches WHERE ingredient_id = ?')
+        .get('ingredient-a') as { status: string } | undefined;
       return row?.status === 'complete';
     });
     const selected = await request('POST', '/ingredients/ingredient-a/image-search/select', {
