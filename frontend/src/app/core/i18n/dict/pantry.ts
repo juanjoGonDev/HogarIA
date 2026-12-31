@@ -243,7 +243,7 @@ export const pantryEs = {
   'pantry.item_tabs_aria': 'Secciones de la ficha del artículo',
   'pantry.item_tab_detalles': 'Detalles',
   'pantry.item_image_title': 'Imagen del producto',
-  'pantry.item_image_help': 'Busca una foto real, elige una y se guardará en este hogar.',
+  'pantry.item_image_help': 'Búscala, súbela o créala con IA. Se guardará en este hogar.',
   'pantry.item_image_search': 'Buscar imágenes',
   'pantry.item_image_retry': 'Reintentar búsqueda',
   'pantry.item_image_busy': 'Buscando imágenes…',
@@ -718,7 +718,8 @@ export const pantryEn: Record<keyof typeof pantryEs, string> = {
   'pantry.item_tabs_aria': 'Sections of the item sheet',
   'pantry.item_tab_detalles': 'Details',
   'pantry.item_image_title': 'Product image',
-  'pantry.item_image_help': 'Search for a real photo, choose one, and save it to this household.',
+  'pantry.item_image_help':
+    'Search for it, upload it, or create it with AI. It is saved to this household.',
   'pantry.item_image_search': 'Search images',
   'pantry.item_image_retry': 'Retry search',
   'pantry.item_image_busy': 'Searching for images…',

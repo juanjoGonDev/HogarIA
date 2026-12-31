@@ -1064,6 +1064,8 @@ const EXEMPT: Record<string, string> = {
   createPriceSchema:
     'alta de precios desde el cierre de lista: los cuatro campos son obligatorios por contrato de negocio',
   productScanAnswerSchema: 'respuesta del modelo al clasificar nombres, no es un formulario',
+  generatedPhotoRequestSchema:
+    'peticion de un boton con nombre obligatorio, sin campos de formulario',
   pendingActionsQuerySchema: 'filtro y pagina de la bandeja, sin cuerpo de formulario',
   resolvePendingActionsSchema: 'seleccion y decision obligatorias, sin campos que dejar vacios',
   shelfAnswerSchema:

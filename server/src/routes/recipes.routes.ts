@@ -27,6 +27,13 @@ import {
   assistantRecipeContentSnapshotSchema,
   assistantRecipeContentUpdateRequestSchema
 } from '../schemas/ai-assistant-recipe-update.schema.js';
+import {
+  generatedPhotoAttribution,
+  generatedPhotoUrl,
+  isGeneratedPhoto,
+  isGeneratedPhotoUrl,
+  withGeneratedPhotos
+} from '../utils/generated-photos.js';
 import { recipeStepPhotoProvider } from '../utils/recipe-step-photos.js';
 import {
   recipeStepVideoProvider,
@@ -130,7 +137,9 @@ async function resolveStepPhotoSelections(
       const step = value as Record<string, unknown>;
       const photoId = typeof step.imagePhotoId === 'string' ? step.imagePhotoId : '';
       if (!photoId) {
-        resolved.push(step);
+        // Library photos are added when reading, so an editor sends them back without choosing them.
+        const { image, ...withoutPhoto } = step;
+        resolved.push(isGeneratedPhotoUrl(getDatabase(), image) ? withoutPhoto : step);
         continue;
       }
 
@@ -338,10 +347,15 @@ function attachStepPhotoAttribution(storedSteps: unknown): unknown {
 // Helper to convert snake_case DB row to camelCase API object
 function mapRecipe(r: Record<string, unknown>) {
   const recipeId = String(r.id ?? '');
+  const illustrated = withGeneratedPhotos(getDatabase(), {
+    name: String(r.name ?? ''),
+    image: (r.image as string | null) || null,
+    steps: JSON.parse((r.steps as string) || '[]')
+  });
   const storedSteps = attachRecipeStepVideoAttribution(
     getDatabase(),
     recipeId,
-    attachStepPhotoAttribution(JSON.parse((r.steps as string) || '[]'))
+    attachStepPhotoAttribution(illustrated.steps)
   );
   const instructionData = Array.isArray(storedSteps)
     ? { steps: storedSteps }
@@ -356,7 +370,13 @@ function mapRecipe(r: Record<string, unknown>) {
     countryCode: r.country_code ?? null,
     catalogKey: r.catalog_key ?? null,
     sourceAttribution: r.source_attribution ? JSON.parse(r.source_attribution as string) : null,
-    imageAttribution: r.image_attribution ? JSON.parse(r.image_attribution as string) : null,
+    imageAttribution: r.image
+      ? r.image_attribution
+        ? JSON.parse(r.image_attribution as string)
+        : null
+      : illustrated.image
+        ? generatedPhotoAttribution(String(r.name ?? ''))
+        : null,
     mealType: JSON.parse((r.meal_type as string) || '[]'),
     totalTime: r.total_time,
     prepTime: r.prep_time,
@@ -364,7 +384,7 @@ function mapRecipe(r: Record<string, unknown>) {
     restTime: r.rest_time,
     servings: r.servings,
     calories: r.calories,
-    image: r.image,
+    image: r.image || illustrated.image,
     ingredients: JSON.parse((r.ingredients as string) || '[]'),
     utensils: JSON.parse((r.utensils as string) || '[]'),
     guidance: r.recipe_guidance ? JSON.parse(r.recipe_guidance as string) : null,
@@ -689,7 +709,7 @@ recipeRoutes.post('/', requirePermission('recipes.create'), recipeContentBodyLim
           input.restTime,
           input.servings,
           input.calories,
-          input.image,
+          isGeneratedPhotoUrl(db, input.image) ? null : input.image,
           JSON.stringify(input.ingredients),
           JSON.stringify(input.utensils),
           JSON.stringify(resolvedVideos.data),
@@ -892,6 +912,7 @@ recipeRoutes.patch('/:id', recipeContentBodyLimit(), async (c) => {
   if (existing.author !== 'catalog' && existing.author_id !== userId && existing.is_public !== 1) {
     return c.json({ success: false, message: 'Recipe not found' }, 404);
   }
+  if (!existing.image && isGeneratedPhotoUrl(db, input.image)) input.image = undefined;
   const hasContentChanges =
     typeof input.imagePhotoId === 'string' ||
     Object.keys(RECIPE_EDIT_COLUMNS).some(
@@ -955,7 +976,8 @@ recipeRoutes.patch('/:id', recipeContentBodyLimit(), async (c) => {
       }
     | undefined;
   const imagePhotoId = typeof input.imagePhotoId === 'string' ? input.imagePhotoId : undefined;
-  if (imagePhotoId) {
+  const generatedCover = imagePhotoId !== undefined && isGeneratedPhoto(db, imagePhotoId);
+  if (imagePhotoId && !generatedCover) {
     const photo = recipeStepPhotoProvider.getPhoto(imagePhotoId);
     if (!photo) {
       return c.json({ success: false, message: 'Photo selection expired; search again' }, 400);
@@ -1000,6 +1022,12 @@ recipeRoutes.patch('/:id', recipeContentBodyLimit(), async (c) => {
     values.push(
       `/api/recipe-images/${selectedPhoto.id}`,
       JSON.stringify(selectedPhoto.attribution)
+    );
+  } else if (generatedCover) {
+    updates.push('image = ?', 'image_attribution = ?');
+    values.push(
+      generatedPhotoUrl(imagePhotoId!),
+      JSON.stringify(generatedPhotoAttribution(String(input.name ?? existing.name)))
     );
   } else if (input.image !== undefined && input.image !== existing.image) {
     updates.push('image_attribution = ?');

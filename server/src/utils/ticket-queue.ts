@@ -422,6 +422,8 @@ const TRABAJOS_MAXIMOS_POR_USUARIO = 100;
 const VENTANA_REINTENTO_MANUAL_MS = 5 * 60 * 1000;
 /** Only photo searches keep their own result; any other caller is waiting for the failure to act. */
 const SELF_STORED_KIND = 'product_image_search';
+/** Nobody waits for these: they go last in their lane and never show as the user's own AI work. */
+const BACKGROUND_PHOTO_KINDS = "('product_image_search', 'photo_generation')";
 
 /** Coalesces local queue changes without polling SQLite on every short interval. */
 function despertarWorker(): void {
@@ -933,9 +935,9 @@ function paso(): void {
     const enCola = db
       .prepare(
         `SELECT id, user_id, kind, receipt_id FROM ai_jobs WHERE status = 'queued' AND config_id IS ?
-         ORDER BY kind = ?, queue_order, created_at, id LIMIT ?`
+         ORDER BY kind IN ${BACKGROUND_PHOTO_KINDS}, queue_order, created_at, id LIMIT ?`
       )
-      .all(configId, SELF_STORED_KIND, Math.min(100, disponibles)) as {
+      .all(configId, Math.min(100, disponibles)) as {
       id: string;
       user_id: string;
       kind: string;
@@ -2135,10 +2137,10 @@ export function activeAiJobsForUser(db: SqlDb, userId: string): AiActiveJobDto[]
   const rows = db
     .prepare(
       `SELECT id, kind, status, created_at, started_at FROM ai_jobs
-       WHERE user_id = ? AND status IN ('queued', 'running') AND kind != ?
+       WHERE user_id = ? AND status IN ('queued', 'running') AND kind NOT IN ${BACKGROUND_PHOTO_KINDS}
        ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END, created_at, id`
     )
-    .all(userId, SELF_STORED_KIND) as Array<{
+    .all(userId) as Array<{
     id: string;
     kind: string;
     status: 'queued' | 'running';

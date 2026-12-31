@@ -12,6 +12,12 @@
  * planificador al leer la respuesta del modelo (HOGARIA-SPEC §12s-A).
  */
 export const uiEs = {
+  'ui.ai_photo_label': 'Imagen generada con IA',
+  'ui.ai_photo_create': 'Crear foto con IA',
+  'ui.ai_photo_another': 'Crear otra con IA',
+  'ui.ai_photo_pending': 'Creando la foto… Tarda un par de minutos y puedes salir de aquí.',
+  'ui.ai_photo_failed': 'La IA no consiguió una foto buena. Puedes intentarlo de nuevo.',
+  'ui.ai_photo_unavailable': 'Tu IA configurada no puede crear fotos de esto.',
   'ui.unit.unit': 'ud.',
   'ui.unit.bunch': 'manojo',
   'ui.unit.slice': 'loncha',
@@ -219,6 +225,13 @@ export const uiEs = {
 } as const;
 
 export const uiEn: Record<keyof typeof uiEs, string> = {
+  'ui.ai_photo_label': 'AI-generated image',
+  'ui.ai_photo_create': 'Create photo with AI',
+  'ui.ai_photo_another': 'Create another with AI',
+  'ui.ai_photo_pending':
+    'Creating the photo… It takes a couple of minutes and you can leave this page.',
+  'ui.ai_photo_failed': 'The AI did not get a good photo. You can try again.',
+  'ui.ai_photo_unavailable': 'Your configured AI cannot create photos of this.',
   'ui.unit.unit': 'pcs',
   'ui.unit.bunch': 'bunch',
   'ui.unit.slice': 'slice',

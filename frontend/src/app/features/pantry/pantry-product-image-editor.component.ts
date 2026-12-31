@@ -16,6 +16,7 @@ import { PantryService } from '../../core/services/pantry.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { AiPhotoButtonComponent } from '../../shared/components/ai-photo-button.component';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { CatalogLabelPipe } from '../../shared/pipes/catalog-label.pipe';
 import type { PantryProduct, ProductImageSearchView } from '../../shared/models/pantry.model';
@@ -25,7 +26,14 @@ type ImageProduct = Pick<PantryProduct, 'id' | 'name' | 'image'>;
 @Component({
   selector: 'app-pantry-product-image-editor',
   standalone: true,
-  imports: [CommonModule, TranslatePipe, ButtonComponent, IconComponent, CatalogLabelPipe],
+  imports: [
+    CommonModule,
+    TranslatePipe,
+    ButtonComponent,
+    IconComponent,
+    CatalogLabelPipe,
+    AiPhotoButtonComponent
+  ],
   template: `
     <section class="item__imagen" aria-labelledby="item-imagen-titulo" data-test="item-imagen">
       <div class="item__imagen-cabecera">
@@ -77,6 +85,12 @@ type ImageProduct = Pick<PantryProduct, 'id' | 'name' | 'image'>;
             class="item__imagen-archivo"
             (change)="subirImagen($event)"
             [attr.aria-label]="'pantry.item_image_upload' | t"
+          />
+          <app-ai-photo-button
+            kind="product"
+            [name]="producto.name"
+            [current]="producto.image ?? null"
+            (created)="seleccionarImagen($event.photoId)"
           />
         </div>
       }

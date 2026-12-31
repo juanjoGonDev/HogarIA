@@ -22,6 +22,7 @@ import {
   type BadgeVariant
 } from '../../shared/components/ui/badge/badge.component';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
+import { PhotoCreditComponent } from '../../shared/components/photo-credit.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { RecipeCookingViewComponent } from './recipe-cooking-view.component';
 import type { TranslationKey } from '../../core/i18n';
@@ -37,6 +38,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
   selector: 'app-recipe-detail-view',
   standalone: true,
   imports: [
+    PhotoCreditComponent,
     UnitLabelPipe,
     CommonModule,
     FormsModule,
@@ -173,13 +175,7 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
               "
             />
             <p *ngIf="recipe.imageAttribution as credit" class="recipe-detail__image-credit">
-              <span>{{ 'recipes.step_photo_credit' | t: { author: credit.author } }}</span>
-              <a [href]="credit.licenseUrl" target="_blank" rel="noopener noreferrer">{{
-                credit.licenseName
-              }}</a>
-              <a [href]="credit.sourceUrl" target="_blank" rel="noopener noreferrer">{{
-                'recipes.step_photo_source' | t
-              }}</a>
+              <app-photo-credit [credit]="credit" />
             </p>
           </div>
           <div

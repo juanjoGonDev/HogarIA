@@ -19,6 +19,7 @@ import {
 import { shoppingRoutes } from './routes/shopping.routes.js';
 import { receiptsRoutes } from './routes/receipts.routes.js';
 import { recipeRoutes } from './routes/recipes.routes.js';
+import { generatedPhotoRoutes } from './routes/generated-photos.routes.js';
 import { recipeImageRoutes } from './routes/recipe-images.routes.js';
 import {
   recipePhotoPreviewRoutes,
@@ -507,6 +508,7 @@ export function createApp(options: AppOptions = {}): Hono {
   app.route('/api/recipes', recipeStepVideoRoutes);
   app.route('/api/recipe-photo-previews', recipePhotoPreviewRoutes);
   app.route('/api/recipe-images', recipeImageRoutes);
+  app.route('/api/generated-photos', generatedPhotoRoutes);
   app.route('/api/recipes', recipeRoutes);
   app.route('/api/household', householdRoutes);
   app.route('/api/household', householdMealPlanningRoutes);

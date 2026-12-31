@@ -3,6 +3,7 @@ import { ActivatedRoute, convertToParamMap, ParamMap, Router } from '@angular/ro
 import { BehaviorSubject } from 'rxjs';
 import { of, Subject, throwError } from 'rxjs';
 import { I18nService } from '../../core/services/i18n.service';
+import { AiPhotoService } from '../../core/services/ai-photo.service';
 import { AiService } from '../../core/services/ai.service';
 import { RecipeService } from '../../core/services/recipe.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -87,6 +88,10 @@ describe('RecipeEditComponent', () => {
         { provide: Router, useValue: router },
         { provide: RecipeService, useValue: recipeService },
         { provide: AiService, useValue: aiService },
+        {
+          provide: AiPhotoService,
+          useValue: { read: () => new Promise(() => undefined) }
+        },
         { provide: AuthService, useValue: { userId: () => 'user-qa' } },
         {
           provide: I18nService,
@@ -283,9 +288,14 @@ describe('RecipeEditComponent', () => {
     fixture.componentInstance.setActiveTab('media');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-test="recipe-photo-search"]')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain(
-      'recipes.editor.generate_image_unavailable'
-    );
+    expect(fixture.nativeElement.querySelector('app-ai-photo-button')).not.toBeNull();
+    const draft = fixture.componentInstance.draft!;
+    fixture.componentInstance.useAiCover(draft, {
+      photoId: 'b'.repeat(24),
+      image: '/api/recipe-images/b'
+    });
+    expect(draft.imagePhotoId).toBe('b'.repeat(24));
+    expect(draft.imageAttribution?.author).toBe('');
   });
 
   it('debounces explicit photo searches, lets the user choose a result, and submits its stable id', fakeAsync(() => {
