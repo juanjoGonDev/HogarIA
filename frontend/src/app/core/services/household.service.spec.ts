@@ -14,10 +14,10 @@ import { STORAGE_KEYS } from './storage.service';
 
 const API_URL = '/api/household';
 const PERMISSIONS: MemberPermissions = {
-  pantry: { view: true, edit: true, manage: true },
+  pantry: { view: true, edit: true },
   recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
   calendar: { view: true, edit: true },
-  members: { invite: true, kick: true, manageRoles: true },
+  members: { invite: true, kick: true },
   settings: true
 };
 

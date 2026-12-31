@@ -856,10 +856,10 @@ describe('household create and join transactions', () => {
        VALUES (?, ?, ?, 'member', '{}')`
     ).run('custom-access-membership', 'target-house', localMember.id);
     const customPermissions = {
-      pantry: { view: true, edit: false, manage: false },
+      pantry: { view: true, edit: false },
       recipes: { view: true, create: false, edit: false, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     };
 

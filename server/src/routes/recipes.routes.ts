@@ -3,7 +3,11 @@ import { nanoid } from 'nanoid';
 import { isDeepStrictEqual } from 'node:util';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
-import { requirePermission } from '../middleware/household-permission.middleware.js';
+import {
+  permissionDenied,
+  requirePermission
+} from '../middleware/household-permission.middleware.js';
+import { hasHouseholdPermission } from '../utils/household-permissions.js';
 import { assistantHouseholdContextMiddleware } from '../utils/ai-assistant-household-context.js';
 import {
   ASSISTANT_ACTION_ID_HEADER,
@@ -764,6 +768,13 @@ recipeRoutes.patch('/:id/assistant-update', recipeContentBodyLimit(), async (c) 
           record: false
         };
       }
+      if (!hasHouseholdPermission(db, userId, 'recipes.edit')) {
+        return {
+          body: { success: false, code: 'PERMISSION_DENIED' },
+          status: 403,
+          record: false
+        };
+      }
 
       let current: ReturnType<typeof assistantRecipeContentSnapshotSchema.parse>;
       try {
@@ -888,6 +899,9 @@ recipeRoutes.patch('/:id', recipeContentBodyLimit(), async (c) => {
     );
   if (hasContentChanges && !isOwnedEditableRecipe(existing, userId)) {
     return c.json({ success: false, message: 'Recipe is read-only' }, 403);
+  }
+  if (hasContentChanges && !hasHouseholdPermission(db, userId, 'recipes.edit')) {
+    return permissionDenied(c);
   }
 
   let resolvedInstructionData: unknown;
@@ -1032,6 +1046,7 @@ recipeRoutes.delete('/:id', async (c) => {
   if (!isOwnedEditableRecipe(existing, userId)) {
     return c.json({ success: false, message: 'Recipe is read-only' }, 403);
   }
+  if (!hasHouseholdPermission(db, userId, 'recipes.delete')) return permissionDenied(c);
 
   const deleted = db.transaction(() => {
     const otherUsersHaveState = db

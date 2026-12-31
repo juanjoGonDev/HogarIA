@@ -9,7 +9,8 @@ import { activeHouseholdId } from '../utils/household-context.js';
 import {
   defaultPermissions,
   hasHouseholdPermission,
-  membershipAllows
+  membershipAllows,
+  withoutRetiredPermissions
 } from '../utils/household-permissions.js';
 import { permissionDenied } from '../middleware/household-permission.middleware.js';
 import { copyActivePersonalAiConfigToHousehold } from '../utils/household-ai-config.js';
@@ -417,7 +418,7 @@ householdRoutes.patch('/', authMiddleware, async (c) => {
     }
     if (body.memberPermissions !== undefined) {
       memUpdates.push('permissions = ?');
-      memValues.push(JSON.stringify(body.memberPermissions));
+      memValues.push(JSON.stringify(withoutRetiredPermissions(body.memberPermissions)));
     } else if (body.memberRole) {
       memUpdates.push('permissions = ?');
       memValues.push(JSON.stringify(defaultPermissions(body.memberRole)));

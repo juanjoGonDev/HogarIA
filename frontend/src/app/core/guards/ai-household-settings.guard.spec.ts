@@ -19,10 +19,10 @@ describe('aiHouseholdSettingsGuard', () => {
 
   function permissions(settings: boolean): MemberPermissions {
     return {
-      pantry: { view: false, edit: false, manage: false },
+      pantry: { view: false, edit: false },
       recipes: { view: false, create: false, edit: false, delete: false, generateAI: false },
       calendar: { view: false, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings
     };
   }

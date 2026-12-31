@@ -592,6 +592,10 @@ describe('RecipesComponent', () => {
     expect(router.navigate).not.toHaveBeenCalledWith(['/recipes', RECIPE.id, 'edit']);
     component.editRecipe(owned);
     expect(router.navigate).toHaveBeenCalledWith(['/recipes', RECIPE.id, 'edit']);
+    household.household.set({ myPermissions: { recipes: { edit: false } } });
+    expect(component.canEditRecipe(owned)).toBeFalse();
+    household.household.set({ myPermissions: { recipes: { edit: true } } });
+    expect(component.canEditRecipe(owned)).toBeTrue();
     authUserId = null;
     expect(component.canEditRecipe(owned)).toBeFalse();
     authUserId = 'synthetic-user';

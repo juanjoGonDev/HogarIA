@@ -13,6 +13,10 @@ no impide hacer la petición. Además, quien salía de un hogar conservaba acces
 - `pantry.view` y `pantry.edit` cubren inventario, tickets, productos, acciones pendientes y sugerencias de compra.
   Terminar una compra exige `pantry.edit`, porque suma existencias.
 - `recipes.view`, `recipes.create` y `recipes.generateAI` cubren ver, crear y generar recetas o planes con IA.
+- `recipes.edit` y `recipes.delete` cubren las recetas propias: las ajenas y las del catálogo no las toca nadie.
+  Vienen activados para miembros. Marcar favoritas y tomar notas no es editar.
+- `pantry.manage` y `members.manageRoles` dejan de existir. El primero repetía `pantry.edit`; el segundo permitiría
+  hacerse administrador, y para eso está el rol.
 - `calendar.view` y `calendar.edit` afectan a lo compartido. Lo privado de cada persona no se restringe.
 - Escribir en algo de un hogar exige seguir perteneciendo a él, aunque lo creara esa persona.
 
@@ -32,10 +36,19 @@ no impide hacer la petición. Además, quien salía de un hogar conservaba acces
 - [x] El envío anónimo de logs tiene límite de tamaño y de frecuencia.
 - [x] En producción el servidor no arranca con una clave de firma publicada en este repositorio.
 
+- [x] Sin `recipes.edit` o `recipes.delete` no se cambia o borra ni una receta propia, tampoco con el asistente.
+- [x] La pantalla de permisos solo enseña interruptores que tienen efecto.
+- [x] Al actualizar, los miembros actuales conservan la edición y el borrado de sus recetas.
+- [x] La actualización ocurre una vez: reiniciar no vuelve a activar lo que se haya apagado después.
+
+## Migración
+
+Las filas guardadas antes se reconocen porque aún llevan `pantry.manage`. A esas se les retiran los dos permisos y, si
+son de un miembro, se les activan `recipes.edit` y `recipes.delete`: estaban apagados de serie sin tener efecto, así que
+no se puede saber si alguien los apagó a propósito. Las cuentas infantiles y las administradoras no cambian.
+
 ## Decisiones pendientes de producto
 
-- `recipes.edit`, `recipes.delete`, `pantry.manage` y `members.manageRoles` se pueden marcar, pero no cambian nada.
-  Aplicarlos tal cual quitaría a los miembros funciones que hoy usan.
 - Una receta pública la ve cualquier cuenta del servidor, no solo el hogar.
 - Marcar una comida del hogar como consumida descuenta existencias sin exigir `pantry.edit`.
 - La IA puede apuntar a direcciones de la red local, necesario para modelos propios. Ya no sigue redirecciones.
