@@ -25,6 +25,14 @@ import type { CaducidadRow } from '../../shared/models/caducidades.model';
  */
 
 type Columna = 'caduca' | 'nombre' | 'dura';
+type Filtro = 'caducados' | 'semana' | 'estimadas' | 'sinFecha';
+
+const FILTROS: Record<Filtro, (fila: CaducidadRow) => boolean> = {
+  caducados: (fila) => fila.daysLeft !== null && fila.daysLeft < 0,
+  semana: (fila) => fila.daysLeft !== null && fila.daysLeft >= 0 && fila.daysLeft <= 7,
+  estimadas: (fila) => fila.shelfSource === 'ia' || fila.shelfSource === 'catalogo',
+  sinFecha: (fila) => fila.daysLeft === null
+};
 
 @Component({
   selector: 'app-caducidades',
@@ -84,28 +92,29 @@ type Columna = 'caduca' | 'nombre' | 'dura';
             {{ 'caducidades.reintentar' | t }}
           </app-button>
         </section>
-      } @else if (filas().length === 0) {
+      } @else if (service.caducidades().length === 0) {
         <div class="cad__vacio" data-test="cad-vacio">
           <span class="cad__vacio-titulo">{{ 'caducidades.vacio' | t }}</span>
           <span class="cad__vacio-hint">{{ 'caducidades.vacio_hint' | t }}</span>
         </div>
       } @else {
         <div class="cad__resumen" data-test="cad-resumen">
-          <span class="cad__chip cad__chip--caducado">{{
-            'caducidades.resumen_caducados' | t: { n: resumen().caducados }
-          }}</span>
-          <span class="cad__chip cad__chip--semana">{{
-            'caducidades.resumen_semana' | t: { n: resumen().semana }
-          }}</span>
-          <span class="cad__chip">{{
-            'caducidades.resumen_estimadas' | t: { n: resumen().estimadas }
-          }}</span>
-          <span class="cad__chip">{{
-            'caducidades.resumen_sin_fecha' | t: { n: resumen().sinFecha }
-          }}</span>
+          @for (opcion of filtros; track opcion.id) {
+            <button
+              type="button"
+              class="cad__chip"
+              [class]="'cad__chip--' + opcion.id"
+              [attr.aria-pressed]="filtro() === opcion.id"
+              [disabled]="resumen()[opcion.id] === 0"
+              [attr.data-test]="'cad-filtro-' + opcion.id"
+              (click)="filtrarPor(opcion.id)"
+            >
+              {{ opcion.label | t: { n: resumen()[opcion.id] } }}
+            </button>
+          }
         </div>
 
-        @if (resumen().sinFecha === filas().length) {
+        @if (resumen().sinFecha === service.caducidades().length) {
           <p class="cad__hint">{{ 'caducidades.sin_nada_hint' | t }}</p>
         }
 
@@ -334,15 +343,37 @@ type Columna = 'caduca' | 'nombre' | 'dura';
       }
 
       .cad__chip {
+        min-height: 44px;
         padding: 4px var(--space-3, 12px);
+        border: 1px solid transparent;
         border-radius: var(--radius-full, 999px);
+        cursor: pointer;
         background: var(--bg-tertiary);
         color: var(--text-secondary);
         font-size: var(--text-xs, 12px);
         font-weight: var(--font-medium, 500);
       }
 
-      .cad__chip--caducado {
+      .cad__chip[aria-pressed='true'] {
+        border-color: currentColor;
+        font-weight: var(--font-semibold, 600);
+      }
+
+      .cad__chip:hover:not(:disabled) {
+        border-color: var(--border-strong);
+      }
+
+      .cad__chip:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+
+      .cad__chip:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+
+      .cad__chip--caducados {
         background: rgba(220, 38, 38, 0.08);
         color: var(--danger);
       }
@@ -612,9 +643,27 @@ export class CaducidadesComponent implements OnInit {
   readonly columna = signal<Columna>('caduca');
   readonly ascendente = signal(true);
 
+  readonly filtros: ReadonlyArray<{ id: Filtro; label: TranslationKey }> = [
+    { id: 'caducados', label: 'caducidades.resumen_caducados' },
+    { id: 'semana', label: 'caducidades.resumen_semana' },
+    { id: 'estimadas', label: 'caducidades.resumen_estimadas' },
+    { id: 'sinFecha', label: 'caducidades.resumen_sin_fecha' }
+  ];
+  private readonly filtroElegido = signal<Filtro | null>(null);
+  /** A filter left without rows after a refresh stops applying instead of hiding everything. */
+  readonly filtro = computed(() => {
+    const elegido = this.filtroElegido();
+    return elegido && this.resumen()[elegido] > 0 ? elegido : null;
+  });
+  private readonly filtradas = computed(() => {
+    const filtro = this.filtro();
+    const filas = this.service.caducidades();
+    return filtro ? filas.filter(FILTROS[filtro]) : filas;
+  });
+
   /** La lista reordenada al pulsar las cabeceras; el server la manda ya por urgencia. */
   readonly filas = computed<CaducidadRow[]>(() => {
-    const filas = [...this.service.caducidades()];
+    const filas = [...this.filtradas()];
     const columna = this.columna();
     const signo = this.ascendente() ? 1 : -1;
     return filas.sort((a, b) => {
@@ -636,18 +685,14 @@ export class CaducidadesComponent implements OnInit {
   readonly resumen = computed(() => {
     const filas = this.service.caducidades();
     return {
-      caducados: filas.filter((fila) => fila.daysLeft !== null && fila.daysLeft < 0).length,
-      semana: filas.filter(
-        (fila) => fila.daysLeft !== null && fila.daysLeft >= 0 && fila.daysLeft <= 7
-      ).length,
-      estimadas: filas.filter(
-        (fila) => fila.shelfSource === 'ia' || fila.shelfSource === 'catalogo'
-      ).length,
-      sinFecha: filas.filter((fila) => fila.daysLeft === null).length
+      caducados: filas.filter(FILTROS.caducados).length,
+      semana: filas.filter(FILTROS.semana).length,
+      estimadas: filas.filter(FILTROS.estimadas).length,
+      sinFecha: filas.filter(FILTROS.sinFecha).length
     };
   });
 
-  readonly barras = computed(() => barrasDeCaducidad(this.service.caducidades()));
+  readonly barras = computed(() => barrasDeCaducidad(this.filtradas()));
 
   constructor() {
     onPageDataChange(() => this.service.loadCaducidades());
@@ -655,6 +700,10 @@ export class CaducidadesComponent implements OnInit {
 
   ngOnInit(): void {
     this.service.loadCaducidades();
+  }
+
+  filtrarPor(filtro: Filtro): void {
+    this.filtroElegido.set(this.filtro() === filtro ? null : filtro);
   }
 
   ordenarPor(columna: Columna): void {
