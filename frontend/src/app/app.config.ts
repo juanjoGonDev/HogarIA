@@ -8,6 +8,7 @@ import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
 import { aiProviderGateInterceptor } from './core/interceptors/ai-provider-gate.interceptor';
 import { aiActiveJobsInterceptor } from './core/interceptors/ai-active-jobs.interceptor';
+import { aiLongRequestInterceptor } from './core/interceptors/ai-long-request.interceptor';
 import { skipUnavailableViewTransition } from './core/router/view-transition-utils';
 
 export const appConfig: ApplicationConfig = {
@@ -25,7 +26,8 @@ export const appConfig: ApplicationConfig = {
         authInterceptor,
         aiProviderGateInterceptor,
         aiActiveJobsInterceptor,
-        errorInterceptor
+        errorInterceptor,
+        aiLongRequestInterceptor
       ])
     ),
     provideServiceWorker('ngsw-worker.js', {

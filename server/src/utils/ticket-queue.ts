@@ -420,6 +420,8 @@ const trabajosEnMemoria = new Map<string, AiRuntime<any>>();
 const BYTES_MAXIMOS_POR_USUARIO = 32 * 1024 * 1024;
 const TRABAJOS_MAXIMOS_POR_USUARIO = 100;
 const VENTANA_REINTENTO_MANUAL_MS = 5 * 60 * 1000;
+/** Only photo searches keep their own result; any other caller is waiting for the failure to act. */
+const SELF_STORED_KIND = 'product_image_search';
 
 /** Coalesces local queue changes without polling SQLite on every short interval. */
 function despertarWorker(): void {
@@ -823,9 +825,7 @@ export function barrerArranque(db: SqlDb = getDatabase()): number {
     )
     .run();
   const genericos = db
-    .prepare(
-      `SELECT id FROM ai_jobs WHERE kind != 'receipt' AND status IN ('queued', 'running', 'failed')`
-    )
+    .prepare(`SELECT id FROM ai_jobs WHERE kind != 'receipt' AND status IN ('queued', 'running')`)
     .all() as { id: string }[];
   let inputsPerdidos = 0;
   for (const { id } of genericos) {
@@ -834,7 +834,7 @@ export function barrerArranque(db: SqlDb = getDatabase()): number {
       .prepare(
         `UPDATE ai_jobs SET status = 'failed', error_code = 'INPUT_EXPIRED', error_detail = NULL,
            finished_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-         WHERE id = ? AND status IN ('queued', 'running', 'failed')`
+         WHERE id = ? AND status IN ('queued', 'running')`
       )
       .run(id);
     inputsPerdidos += fallo.changes;
@@ -1752,7 +1752,7 @@ async function correrTrabajoGenerico(
       resolver(runtime, result);
       liberarRuntime(jobId, true);
     } else if (
-      kind === 'connection_test' ||
+      kind !== SELF_STORED_KIND ||
       !esperarReintentoManual(db, jobId, runtime, null, result)
     ) {
       resolver(runtime, result);
@@ -1797,7 +1797,7 @@ async function correrTrabajoGenerico(
       error.code === 'PROVIDER' &&
       isPermanentProviderClientError(error.providerHttpStatus);
     if (
-      kind === 'connection_test' ||
+      kind !== SELF_STORED_KIND ||
       permanentProviderClientError ||
       !esperarReintentoManual(db, jobId, runtime, error)
     ) {

@@ -23,7 +23,7 @@ export function aiFunctionForRequest(method: string, rawUrl: string): AiFunction
     return 'assistant';
   }
   if (
-    /^\/api\/ai\/(?:generate-recipe|generate-multiple-recipes|improve-recipe|recommendations|replace-meal)$/.test(
+    /^\/api\/ai\/(?:generate-recipe|generate-multiple-recipes|improve-recipe|recommendations|replace-meal|calendar-meals\/[^/]+\/recipe)$/.test(
       path
     )
   ) {
@@ -31,6 +31,7 @@ export function aiFunctionForRequest(method: string, rawUrl: string): AiFunction
   }
   if (
     path === '/api/ai/plan-week' ||
+    path === '/api/ai/plan-week/preview' ||
     path === '/api/household/meal-planning/proposal' ||
     path === '/api/household/plan/proposal'
   ) {

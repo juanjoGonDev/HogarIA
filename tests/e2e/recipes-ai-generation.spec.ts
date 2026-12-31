@@ -368,6 +368,29 @@ async function advanceRecipeWizardToOptions(page: Parameters<typeof registerAndG
 }
 
 test.describe('Generación de recetas IA', () => {
+  test('recupera la receta aunque el proxy corte la espera', async ({
+    page,
+    syntheticProvider
+  }, testInfo) => {
+    const viewport = testInfo.project.name === 'chromium' ? VIEWPORTS[0] : VIEWPORTS[1];
+    syntheticProvider.enqueue({ content: singleRecipe });
+    await openGenerator(page, viewport, syntheticProvider.baseUrl);
+    await page.route('**/api/ai/generate-recipe', async (route) => {
+      await route.fetch();
+      await route.fulfill({ status: 504, contentType: 'text/html', body: 'Gateway Time-out' });
+    });
+    const collected = page.waitForResponse((response) =>
+      new URL(response.url()).pathname.startsWith('/api/ai/requests/')
+    );
+
+    await page.getByRole('button', { name: 'Generar 1 receta' }).click();
+
+    expect((await collected).status()).toBe(200);
+    await expect(page.getByRole('button', { name: 'Guardar receta' })).toBeVisible();
+    await expect(page.locator('.toast--error')).toHaveCount(0);
+    expect(syntheticProvider.requests).toHaveLength(1);
+  });
+
   test('los filtros rápidos muestran resultados reales y conservan la pestaña en URL e historial', async ({
     page,
     syntheticProvider
