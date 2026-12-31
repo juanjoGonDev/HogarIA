@@ -152,7 +152,7 @@ function photoTask<T>(db: SqlDb, payer: PhotoPayer, request: PhotoRequest<T>): P
     db,
     userId: payer.userId,
     householdId: payer.householdId,
-    config: { ...payer.config, retry_attempts: 0 },
+    config: payer.config,
     kind: 'photo_generation',
     run: (config, signal, jobId, claimGeneration) =>
       request(config!, signal, {

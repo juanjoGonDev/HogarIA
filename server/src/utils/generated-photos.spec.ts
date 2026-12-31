@@ -39,6 +39,7 @@ let modelNumber = 0;
 let reviews: Review[] = [];
 let imageResult: unknown = WEBP;
 let providerStatus = 200;
+let interruptions = 0;
 let stepAnswers: Record<string, string> = {};
 let imagePrompts: string[] = [];
 let textRequests: { name: string; body: any }[] = [];
@@ -50,6 +51,10 @@ const provider = vi.fn(async (input: string | URL | Request, init?: RequestInit)
     return Response.json({ data: [{ id: modelName, modalities: { output: outputs } }] });
   }
   const body = JSON.parse(String(init?.body));
+  if (interruptions > 0) {
+    interruptions -= 1;
+    return Response.json({ id: 'resp_failed', status: 'failed', error: { type: 'server_error' } });
+  }
   if (providerStatus !== 200) return Response.json({ error: {} }, { status: providerStatus });
   if (body.tools) {
     imagePrompts.push(body.input[0].content[0].text);
@@ -155,6 +160,7 @@ beforeEach(() => {
   reviews = [];
   imageResult = WEBP;
   providerStatus = 200;
+  interruptions = 0;
   stepAnswers = {};
   imagePrompts = [];
   textRequests = [];
@@ -315,6 +321,16 @@ describe('automatic photos', () => {
     expect(await illustrator.tick(start + 31 * 60_000)).toBe(true);
     expect(imageOf('beans')).not.toBeNull();
     warn.mockRestore();
+  });
+
+  it('asks again when the provider is interrupted before answering', async () => {
+    addProduct('rice', 'Arroz');
+    interruptions = 1;
+
+    expect(await illustration.createPhotoIllustrator(db).tick()).toBe(true);
+
+    expect(imageOf('rice')).toMatch(/recipe-images/);
+    expect(imagePrompts).toHaveLength(1);
   });
 
   it.each([
