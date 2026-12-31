@@ -180,7 +180,7 @@ export const routes: Routes = [
       {
         path: 'pending-actions',
         data: { title: 'nav.pending_actions' },
-        resolve: { translations: translationBundlesResolver('productCatalog') },
+        resolve: { translations: translationBundlesResolver('productCatalog', 'pantry') },
         loadComponent: () =>
           import('./features/pending-actions/pending-actions.component').then(
             (m) => m.PendingActionsComponent

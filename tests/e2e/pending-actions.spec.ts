@@ -125,6 +125,79 @@ test('suggested products are edited, accepted and compared by litre @pending', a
   await capture(page, testInfo, 'list');
 });
 
+test('expired food, unsorted items and missing sizes are resolved from the inbox @pending', async ({
+  page
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await registerAndGoto(page, '/dashboard', 'pending-kinds');
+  const headers = { authorization: `Bearer ${await readAccessToken(page)}` };
+  const add = async (data: Record<string, unknown>) =>
+    expect(
+      (
+        await page.request.post('/api/pantry/ingredients', {
+          headers,
+          data: { category: 'dairy', quantity: 2, unit: 'unit', location: 'pantry', ...data }
+        })
+      ).ok()
+    ).toBeTruthy();
+  await add({
+    name: 'Yogur griego con un nombre largo para el móvil',
+    expirationDate: '2026-01-15'
+  });
+  await add({ name: 'Baguette rústica', category: 'other' });
+  for (const [name, store] of [
+    ['AGUA MIN', 'Consum'],
+    ['AGUA FONT', 'Alcampo']
+  ]) {
+    await price(page, name, 60, store);
+    const linked = await page.request.put('/api/products/link', {
+      headers,
+      data: { name, store, product: PRODUCT }
+    });
+    expect(linked.ok()).toBeTruthy();
+  }
+
+  await page.goto('/pending-actions');
+  const rows = page.locator('[data-test="action-row"]');
+  await expect(rows).toHaveCount(4);
+  await capture(page, testInfo, 'kinds');
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 720 });
+  await capture(page, testInfo, 'kinds-320');
+  await page.setViewportSize(size);
+
+  await page.locator('[data-test="actions-kind-product_size"]').click();
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: 'AGUA MIN · Consum' }).getByRole('button').click();
+  const dialog = page.getByRole('dialog');
+  const accept = dialog.getByRole('button', { name: 'Aceptar', exact: true });
+  await expect(accept).toBeDisabled();
+  await dialog.locator('#link-content').fill('2');
+  await dialog.locator('[data-test="link-unit"]').getByRole('button').first().click();
+  await page.getByRole('option', { name: 'l', exact: true }).click();
+  await accept.click();
+  await expect(rows).toHaveCount(1);
+
+  await page.locator('[data-test="actions-kind-all"]').click();
+  await rows.filter({ hasText: 'Yogur griego' }).getByRole('button').click();
+  await capture(page, testInfo, 'expired');
+  await dialog.getByRole('button', { name: 'Retirar del inventario' }).click();
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('checkbox', { name: 'Seleccionar todo' }).click();
+  await page.locator('[data-test="actions-bulk"]').getByRole('button', { name: 'Aceptar' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('AGUA FONT');
+
+  const { data } = await (await page.request.get('/api/pantry/ingredients', { headers })).json();
+  const items = data.ingredients;
+  expect(items.find((item: { name: string }) => item.name.startsWith('Baguette')).category).toBe(
+    'bakery'
+  );
+  expect(items.find((item: { name: string }) => item.name.startsWith('Yogur'))?.quantity ?? 0).toBe(
+    0
+  );
+});
+
 test('an unread name can be classified by hand and the scan reports nothing new @pending', async ({
   page
 }) => {

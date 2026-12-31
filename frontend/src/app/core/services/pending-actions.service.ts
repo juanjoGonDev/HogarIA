@@ -14,6 +14,7 @@ interface ActionPage {
   actions: PendingAction[];
   total: number;
   pending: number;
+  kinds: Record<string, number>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -27,9 +28,11 @@ export class PendingActionsService {
     state: 'pending' | 'resolved',
     offset = 0,
     limit = ACTIONS_PAGE,
+    kind: string | null = null,
     context = new HttpContext()
   ) {
-    const params = new HttpParams().set('state', state).set('offset', offset).set('limit', limit);
+    let params = new HttpParams().set('state', state).set('offset', offset).set('limit', limit);
+    if (kind) params = params.set('kind', kind);
     const page = await this.first(
       this.http.get<{ data: ActionPage }>(this.apiUrl, { params, context })
     );
@@ -39,7 +42,7 @@ export class PendingActionsService {
 
   async refreshCount(): Promise<void> {
     // Runs on its own after signing in: someone without access must not be told off for it.
-    await this.list('pending', 0, 1, new HttpContext().set(SILENT_TOAST, true));
+    await this.list('pending', 0, 1, null, new HttpContext().set(SILENT_TOAST, true));
   }
 
   edit(id: string, payload: ProductLink): Promise<PendingAction | null> {

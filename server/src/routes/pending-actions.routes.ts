@@ -12,11 +12,13 @@ import { productScanAnswerSchema } from '../schemas/product-catalog.schema.js';
 import { AiCallError, callAI, extractJsonObject } from '../utils/ai-client.js';
 import {
   countPendingActions,
+  countPendingByKind,
   editAction,
   findAction,
   isActionKnown,
   listActions,
   proposeAction,
+  refreshDerivedActions,
   resolveActions
 } from '../utils/pending-actions.js';
 import { listProductNames, unclassifiedNames } from '../utils/product-catalog.js';
@@ -29,13 +31,15 @@ pendingActionsRoutes.use('*', authMiddleware);
 pendingActionsRoutes.use('*', requirePermission('pantry.view', 'pantry.edit'));
 
 pendingActionsRoutes.get('/', (c) => {
-  const { state, limit, offset } = pendingActionsQuerySchema.parse(c.req.query());
+  const { state, kind, limit, offset } = pendingActionsQuerySchema.parse(c.req.query());
   const db = getDatabase();
   const userId = c.get('userId');
+  refreshDerivedActions(db, userId);
   return c.json({
     success: true,
     data: {
-      ...listActions(db, userId, { resolved: state === 'resolved', limit, offset }),
+      ...listActions(db, userId, { resolved: state === 'resolved', kind, limit, offset }),
+      kinds: countPendingByKind(db, userId),
       pending: countPendingActions(db, userId)
     }
   });

@@ -3,11 +3,18 @@ import type { z } from 'zod';
 import type { getDatabase } from '../config/database.js';
 import { productLinkSchema, type ProductLink } from '../schemas/product-catalog.schema.js';
 import { ownerScope } from './household-scope.js';
-import { linkProductName } from './product-catalog.js';
+import { linkProductName, namesWithoutSize } from './product-catalog.js';
 import { productKeyOf } from './product-key.js';
+import {
+  discardExpiredItem,
+  expiredItemSchema,
+  itemCategorySchema,
+  moveItemToCategory,
+  stockProposals
+} from './stock-actions.js';
 
 /**
- * The inbox of changes the AI suggests. Nothing here has happened yet: a kind says what a proposal looks
+ * The inbox of suggested changes. Nothing here has happened yet: a kind says what a proposal looks
  * like, what makes two of them the same, and what accepting it does. A new kind of suggestion is one
  * more entry in this table.
  */
@@ -17,18 +24,47 @@ type Database = ReturnType<typeof getDatabase>;
 interface ActionKind<T> {
   schema: z.ZodType<T>;
   dedupeKey: (payload: any) => string;
-  apply: (db: Database, userId: string, payload: T) => void;
+  /** False when the reason is gone or an answer is missing: the action stays unresolved. */
+  apply: (db: Database, userId: string, payload: T) => boolean;
 }
+
+const nameAndStore = ({ name, store }: ProductLink): string =>
+  `${productKeyOf(name)}|${productKeyOf(store)}`;
 
 const kind = <T>(definition: ActionKind<T>): ActionKind<any> => definition;
 
 export const ACTION_KINDS: Record<string, ActionKind<any>> = {
   product_link: kind<ProductLink>({
     schema: productLinkSchema,
-    dedupeKey: ({ name, store }) => `${productKeyOf(name)}|${productKeyOf(store)}`,
-    apply: linkProductName
+    dedupeKey: nameAndStore,
+    apply: (db, userId, link) => {
+      linkProductName(db, userId, link);
+      return true;
+    }
+  }),
+  product_size: kind<ProductLink>({
+    schema: productLinkSchema,
+    dedupeKey: nameAndStore,
+    apply: (db, userId, link) => {
+      if (link.contentAmount == null) return false;
+      linkProductName(db, userId, link);
+      return true;
+    }
+  }),
+  expired_item: kind({
+    schema: expiredItemSchema,
+    dedupeKey: ({ ingredientId, expiredOn }) => `${ingredientId}|${expiredOn}`,
+    apply: discardExpiredItem
+  }),
+  item_category: kind({
+    schema: itemCategorySchema,
+    dedupeKey: ({ ingredientId, category }) => `${ingredientId}|${category}`,
+    apply: moveItemToCategory
   })
 };
+
+/** Worked out from what is stored, so they come and go with their reason. */
+const DERIVED_KINDS = ['product_size', 'expired_item', 'item_category'];
 
 export type ActionStatus = 'pending' | 'accepted' | 'reviewed';
 
@@ -73,7 +109,7 @@ export function isActionKnown(
 export function proposeAction(
   db: Database,
   userId: string,
-  input: { kind: string; payload: unknown; source: string }
+  input: { kind: string; payload: unknown; source: string; personal?: boolean }
 ): boolean {
   const definition = ACTION_KINDS[input.kind];
   const parsed = definition.schema.safeParse(input.payload);
@@ -85,14 +121,65 @@ export function proposeAction(
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(
     nanoid(),
-    scope.owner.householdId,
-    scope.owner.userId,
+    input.personal ? null : scope.owner.householdId,
+    input.personal ? userId : scope.owner.userId,
     input.kind,
     definition.dedupeKey(parsed.data),
     JSON.stringify(parsed.data),
     input.source
   );
   return true;
+}
+
+/** Brings the derived suggestions up to date: adds the new ones and drops those without a reason. */
+export function refreshDerivedActions(db: Database, userId: string): void {
+  const scope = ownerScope(db, userId);
+  db.transaction(() => {
+    const wanted = [
+      ...namesWithoutSize(db, userId).map(({ link, personal }) => ({
+        kind: 'product_size',
+        payload: link as unknown,
+        personal
+      })),
+      ...stockProposals(db, userId)
+    ];
+    const identity = (actionKind: string, dedupeKey: string, personal: boolean) =>
+      JSON.stringify([actionKind, dedupeKey, personal || scope.owner.householdId === null]);
+    const reasons = new Set(
+      wanted.map((item) =>
+        identity(item.kind, ACTION_KINDS[item.kind].dedupeKey(item.payload), item.personal)
+      )
+    );
+    const waiting = db
+      .prepare(
+        `SELECT id, kind, dedupe_key, household_id FROM pending_actions
+          WHERE status = 'pending' AND kind IN (SELECT value FROM json_each(?)) AND ${scope.clause}`
+      )
+      .all(JSON.stringify(DERIVED_KINDS), ...scope.params) as {
+      id: string;
+      kind: string;
+      dedupe_key: string;
+      household_id: string | null;
+    }[];
+    const drop = db.prepare('DELETE FROM pending_actions WHERE id = ?');
+    for (const row of waiting) {
+      if (!reasons.has(identity(row.kind, row.dedupe_key, row.household_id === null))) {
+        drop.run(row.id);
+      }
+    }
+    for (const item of wanted) proposeAction(db, userId, { ...item, source: 'stock' });
+  })();
+}
+
+export function countPendingByKind(db: Database, userId: string): Record<string, number> {
+  const scope = ownerScope(db, userId);
+  const rows = db
+    .prepare(
+      `SELECT kind, COUNT(*) AS n FROM pending_actions
+        WHERE status = 'pending' AND ${scope.clause} GROUP BY kind`
+    )
+    .all(...scope.params) as { kind: string; n: number }[];
+  return Object.fromEntries(rows.map((row) => [row.kind, row.n]));
 }
 
 export function countPendingActions(db: Database, userId: string): number {
@@ -109,19 +196,21 @@ export function countPendingActions(db: Database, userId: string): number {
 export function listActions(
   db: Database,
   userId: string,
-  options: { resolved: boolean; limit: number; offset: number }
+  options: { resolved: boolean; limit: number; offset: number; kind?: string }
 ): { actions: PendingAction[]; total: number } {
   const scope = ownerScope(db, userId);
-  const where = `status ${options.resolved ? '<>' : '='} 'pending' AND ${scope.clause}`;
+  const where = `status ${options.resolved ? '<>' : '='} 'pending' AND ${scope.clause}
+    AND (? IS NULL OR kind = ?)`;
+  const params = [...scope.params, options.kind ?? null, options.kind ?? null];
   const order = options.resolved
     ? 'resolved_at DESC'
-    : "created_at DESC, json_extract(payload, '$.product')";
+    : "created_at DESC, COALESCE(json_extract(payload, '$.product'), json_extract(payload, '$.name'))";
   const rows = db
     .prepare(`SELECT * FROM pending_actions WHERE ${where} ORDER BY ${order}, id LIMIT ? OFFSET ?`)
-    .all(...scope.params, options.limit, options.offset);
+    .all(...params, options.limit, options.offset);
   const { n } = db
     .prepare(`SELECT COUNT(*) AS n FROM pending_actions WHERE ${where}`)
-    .get(...scope.params) as { n: number };
+    .get(...params) as { n: number };
   return { actions: rows.map(toAction), total: n };
 }
 
@@ -170,8 +259,7 @@ export function resolveActions(
       if (action?.status !== expected) continue;
       if (decision === 'accept') {
         const definition = ACTION_KINDS[action.kind];
-        if (!definition) continue;
-        definition.apply(db, userId, action.payload);
+        if (!definition?.apply(db, userId, action.payload)) continue;
       }
       const status = { accept: 'accepted', review: 'reviewed', reopen: 'pending' }[decision];
       db.prepare(
