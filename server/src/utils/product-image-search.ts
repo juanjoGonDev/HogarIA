@@ -303,17 +303,23 @@ export function queueProductImageSearch(
   return readProductImageSearch(db, ingredientId, userId, ingredient.household_id);
 }
 
+const RESUMED_AT_ONCE = 10;
+
 /** Searches live in memory: a restart loses the pending ones, and a failed one deserves another try. */
-export function resumeProductImageSearches(db: SqlDb): number {
+export function resumeProductImageSearches(db: SqlDb, onlyWithoutRoom = false): number {
   const rows = db
     .prepare(
       `SELECT s.ingredient_id, s.user_id, s.household_id FROM product_image_searches s
          JOIN ingredients i ON i.id = s.ingredient_id
         WHERE s.status IN ('queued', 'running', 'failed') AND COALESCE(i.image, '') = ''
+          AND (? = 0 OR s.error_code = 'QUEUE_CAPACITY')
           AND i.household_id IS s.household_id
-        ORDER BY s.updated_at, s.ingredient_id`
+        ORDER BY s.updated_at, s.ingredient_id LIMIT ?`
     )
-    .all() as Pick<StoredSearch, 'ingredient_id' | 'user_id' | 'household_id'>[];
+    .all(onlyWithoutRoom ? 1 : 0, onlyWithoutRoom ? RESUMED_AT_ONCE : -1) as Pick<
+    StoredSearch,
+    'ingredient_id' | 'user_id' | 'household_id'
+  >[];
   for (const row of rows) {
     queueProductImageSearch(db, row.user_id, row.ingredient_id, {
       force: true,

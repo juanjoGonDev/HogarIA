@@ -9,6 +9,7 @@ import {
   signal
 } from '@angular/core';
 import { map, of, switchMap, Subscription } from 'rxjs';
+import { PhotoCreditComponent } from '../../shared/components/photo-credit.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { RecipeService } from '../../core/services/recipe.service';
 import { RecipeStepPhoto } from '../../shared/models/recipe-step-photo';
@@ -20,7 +21,7 @@ type PhotoState = 'loading' | 'photo' | 'empty' | 'error';
 @Component({
   selector: 'app-recipe-step-photo',
   standalone: true,
-  imports: [CommonModule, TranslatePipe],
+  imports: [PhotoCreditComponent, CommonModule, TranslatePipe],
   template: `
     <figure
       *ngIf="image && !ignoreSelectedImage"
@@ -35,13 +36,7 @@ type PhotoState = 'loading' | 'photo' | 'empty' | 'error';
         (error)="markSelectedImageUnavailable()"
       />
       <figcaption *ngIf="imageAttribution as credit">
-        <span>{{ 'recipes.step_photo_credit' | t: { author: credit.author } }}</span>
-        <a [href]="credit.licenseUrl" target="_blank" rel="noopener noreferrer">{{
-          credit.licenseName
-        }}</a>
-        <a [href]="credit.sourceUrl" target="_blank" rel="noopener noreferrer">{{
-          'recipes.step_photo_source' | t
-        }}</a>
+        <app-photo-credit [credit]="credit" />
       </figcaption>
     </figure>
 

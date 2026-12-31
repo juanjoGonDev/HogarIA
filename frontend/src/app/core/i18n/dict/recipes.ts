@@ -311,9 +311,6 @@ export const recipesEs = {
   'recipes.cooking.video_unavailable':
     'Este vídeo no se puede reproducir ahora. Puedes seguir con las instrucciones.',
   'recipes.cooking.video_credit': 'Vídeo: {author} · {license}',
-  'recipes.editor.generate_image': 'Generar foto con IA',
-  'recipes.editor.generate_image_unavailable':
-    'La configuración de IA activa no ofrece generación de imágenes. La búsqueda de fotos reales sigue disponible.',
   'recipes.editor.total_time': 'Tiempo total (min)',
   'recipes.editor.prep_time': 'Preparación (min)',
   'recipes.editor.cook_time': 'Cocción (min)',
@@ -727,9 +724,6 @@ export const recipesEn: Record<keyof typeof recipesEs, string> = {
   'recipes.cooking.video_unavailable':
     'This video cannot play right now. You can continue with the instructions.',
   'recipes.cooking.video_credit': 'Video: {author} · {license}',
-  'recipes.editor.generate_image': 'Generate photo with AI',
-  'recipes.editor.generate_image_unavailable':
-    'The active AI configuration does not provide image generation. Searching for real photos is still available.',
   'recipes.editor.total_time': 'Total time (min)',
   'recipes.editor.prep_time': 'Preparation (min)',
   'recipes.editor.cook_time': 'Cooking (min)',

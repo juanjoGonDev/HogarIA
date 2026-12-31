@@ -49,6 +49,7 @@ export type AiJobKind =
   | 'household_plan'
   | 'assistant'
   | 'product_image_search'
+  | 'photo_generation'
   | 'connection_test';
 
 export type AiProviderRequestOptions = {
@@ -458,6 +459,27 @@ function extractResponsesText(payload: any): string | undefined {
   return chunks.length ? chunks.join('') : undefined;
 }
 
+export interface AiImage {
+  bytes: Buffer;
+  mimeType: 'image/webp';
+}
+
+const MAX_AI_IMAGE_BYTES = 4 * 1024 * 1024;
+
+/** The provider's bytes are untrusted: only a WebP raster of a storable size counts as an image. */
+function extractResponsesImage(payload: any): AiImage | undefined {
+  if (!Array.isArray(payload?.output)) return undefined;
+  const result = payload.output.find((item: any) => item?.type === 'image_generation_call')?.result;
+  if (typeof result !== 'string' || result.length > MAX_AI_IMAGE_BYTES * 1.4) return undefined;
+  const bytes = Buffer.from(result, 'base64');
+  const isWebp =
+    bytes.length > 12 &&
+    bytes.length <= MAX_AI_IMAGE_BYTES &&
+    bytes.toString('latin1', 0, 4) === 'RIFF' &&
+    bytes.toString('latin1', 8, 12) === 'WEBP';
+  return isWebp ? { bytes, mimeType: 'image/webp' } : undefined;
+}
+
 async function responsePayload(response: Response): Promise<any> {
   try {
     return await response.json();
@@ -623,7 +645,8 @@ async function awaitBackgroundResponse(input: BackgroundRequest): Promise<Backgr
         : false;
       if (refusal) throw new AiCallError('BAD_JSON', 'AI provider refused the response', 'REFUSED');
       const text = extractResponsesText(candidate);
-      if (typeof text !== 'string') throw new AiCallError('BAD_JSON', 'Invalid AI response format');
+      if (typeof text !== 'string' && !extractResponsesImage(candidate))
+        throw new AiCallError('BAD_JSON', 'Invalid AI response format');
       report('completed');
       return { payload: candidate, responseId: responseId!, elapsedMs: Date.now() - startTime };
     }
@@ -795,6 +818,71 @@ export async function callAIWithConfig(
   requestOptions?: AiProviderRequestOptions
 ): Promise<string> {
   return requestResponsesText({ active, messages, responseFormat, signal, requestOptions });
+}
+
+/** One request, one picture. The provider must announce image output (`supportsImageOutput`). */
+export async function callAIForImage(
+  active: AiConfigRow,
+  prompt: string,
+  signal?: AbortSignal,
+  requestOptions?: AiProviderRequestOptions
+): Promise<AiImage> {
+  const response = await awaitBackgroundResponse({
+    baseUrl: active.base_url,
+    apiKey: resolveProviderApiKey(active.base_url, active.api_key),
+    body: {
+      model: active.model,
+      background: true,
+      store: true,
+      input: responsesInput([{ role: 'user', content: prompt }]),
+      tools: [{ type: 'image_generation', output_format: 'webp' }]
+    },
+    jobId: requestOptions?.jobId,
+    signal,
+    timeoutMs: aiOperationTimeoutMs(active.timeout),
+    requestTimeoutMs: effectiveAiTimeoutMs(active.timeout),
+    onDiagnostic: requestOptions?.onDiagnostic
+  });
+  const image = extractResponsesImage(response.payload);
+  if (!image) throw new AiCallError('BAD_JSON', 'Invalid AI response format', 'IMAGE_MISSING');
+  return image;
+}
+
+const IMAGE_SUPPORT_TTL_MS = 10 * 60 * 1000;
+const IMAGE_SUPPORT_TIMEOUT_MS = 5000;
+const imageSupport = new Map<string, { supported: boolean; expiresAt: number }>();
+
+/** Only a model that lists `image` among its outputs is ever asked for one. */
+export async function supportsImageOutput(
+  active: Pick<AiConfigRow, 'base_url' | 'api_key' | 'model'>
+): Promise<boolean> {
+  const url = endpoint(active.base_url).replace(/\/responses$/i, '/models');
+  const cacheKey = `${url} ${active.model}`;
+  const cached = imageSupport.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.supported;
+  let supported = false;
+  try {
+    const response = await fetch(url, {
+      redirect: 'error',
+      headers: {
+        Authorization: `Bearer ${resolveProviderApiKey(active.base_url, active.api_key)}`
+      },
+      signal: AbortSignal.timeout(IMAGE_SUPPORT_TIMEOUT_MS)
+    });
+    const models = response.ok ? (await responsePayload(response))?.data : undefined;
+    supported =
+      Array.isArray(models) &&
+      models.some(
+        (model: any) =>
+          model?.id === active.model &&
+          Array.isArray(model?.modalities?.output) &&
+          model.modalities.output.includes('image')
+      );
+  } catch {
+    supported = false;
+  }
+  imageSupport.set(cacheKey, { supported, expiresAt: Date.now() + IMAGE_SUPPORT_TTL_MS });
+  return supported;
 }
 
 /** Public queued wrapper retained for routes which use the generic AI dispatcher. */

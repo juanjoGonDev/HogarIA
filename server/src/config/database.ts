@@ -378,6 +378,24 @@ async function runMigrations(db: Database.Database): Promise<void> {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- One reusable AI photo per generic subject (product, dish or cooking step), for every home.
+    CREATE TABLE IF NOT EXISTS generated_photos (
+      key TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('product', 'dish', 'step')),
+      subject TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'ready', 'failed')),
+      photo_id TEXT REFERENCES recipe_image_assets(id),
+      retry_at INTEGER NOT NULL DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Which subject each instruction shows; NULL when a photo would not help.
+    CREATE TABLE IF NOT EXISTS generated_photo_steps (
+      instruction_hash TEXT PRIMARY KEY,
+      photo_key TEXT,
+      subject TEXT
+    );
+
     -- Selected Commons clips survive API cache eviction/restart. Recipe JSON stores only videoId;
     -- this table owns the validated source and attribution and is removed with its recipe.
     CREATE TABLE IF NOT EXISTS recipe_step_video_assets (

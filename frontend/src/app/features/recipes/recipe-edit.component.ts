@@ -30,6 +30,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { AiService } from '../../core/services/ai.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { RecipeService } from '../../core/services/recipe.service';
+import { PhotoCreditComponent } from '../../shared/components/photo-credit.component';
+import { AiPhotoButtonComponent } from '../../shared/components/ai-photo-button.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import type { TranslationKey } from '../../core/i18n';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
@@ -89,6 +91,8 @@ type RecipeEditorTab =
   selector: 'app-recipe-edit',
   standalone: true,
   imports: [
+    PhotoCreditComponent,
+    AiPhotoButtonComponent,
     CommonModule,
     FormsModule,
     TranslatePipe,
@@ -764,15 +768,7 @@ type RecipeEditorTab =
                           loading="lazy"
                         />
                         <figcaption *ngIf="step.imageAttribution as credit">
-                          <span>{{
-                            'recipes.step_photo_credit' | t: { author: credit.author }
-                          }}</span>
-                          <a [href]="credit.licenseUrl" target="_blank" rel="noopener noreferrer">{{
-                            credit.licenseName
-                          }}</a>
-                          <a [href]="credit.sourceUrl" target="_blank" rel="noopener noreferrer">{{
-                            'recipes.step_photo_source' | t
-                          }}</a>
+                          <app-photo-credit [credit]="credit" />
                         </figcaption>
                       </figure>
                       <button
@@ -1267,13 +1263,7 @@ type RecipeEditorTab =
                       loading="lazy"
                     />
                     <figcaption *ngIf="form.imageAttribution as credit">
-                      <span>{{ 'recipes.step_photo_credit' | t: { author: credit.author } }}</span>
-                      <a [href]="credit.licenseUrl" target="_blank" rel="noopener noreferrer">{{
-                        credit.licenseName
-                      }}</a>
-                      <a [href]="credit.sourceUrl" target="_blank" rel="noopener noreferrer">{{
-                        'recipes.step_photo_source' | t
-                      }}</a>
+                      <app-photo-credit [credit]="credit" />
                     </figcaption>
                   </figure>
                 </div>
@@ -1354,17 +1344,13 @@ type RecipeEditorTab =
                     </button>
                   </div>
                   <div class="editor-image-generation">
-                    <button
-                      type="button"
-                      class="editor-text-button"
-                      disabled
-                      aria-describedby="editor-image-generation-help"
-                    >
-                      {{ 'recipes.editor.generate_image' | t }}
-                    </button>
-                    <p id="editor-image-generation-help" class="editor-hint">
-                      {{ 'recipes.editor.generate_image_unavailable' | t }}
-                    </p>
+                    <app-ai-photo-button
+                      kind="dish"
+                      [showLabel]="false"
+                      [name]="form.name"
+                      [current]="form.image || null"
+                      (created)="useAiCover(form, $event)"
+                    />
                   </div>
                 </div>
               </div>
@@ -1953,9 +1939,6 @@ type RecipeEditorTab =
         color: var(--text-secondary);
         text-decoration: none;
         cursor: not-allowed;
-      }
-      .editor-image-generation .editor-hint {
-        flex: 1 1 240px;
       }
       .editor-choice-group {
         display: flex;
@@ -2572,6 +2555,18 @@ export class RecipeEditComponent implements OnInit, OnDestroy {
       licenseName: photo.licenseName,
       licenseUrl: photo.licenseUrl,
       sourceUrl: photo.sourceUrl
+    };
+  }
+
+  useAiCover(draft: RecipeEditDraft, photo: { photoId: string; image: string }): void {
+    draft.imagePhotoId = photo.photoId;
+    draft.image = photo.image;
+    draft.imageAttribution = {
+      altText: draft.name,
+      author: '',
+      licenseName: '',
+      licenseUrl: '',
+      sourceUrl: ''
     };
   }
 

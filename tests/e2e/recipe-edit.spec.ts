@@ -403,9 +403,8 @@ test('busca y selecciona fotos reales para portada y pasos, con vista previa y a
   try {
     await openEditor(page, recipe.id);
     await selectEditorTab(page, 'Multimedia');
-    await expect(page.getByRole('button', { name: 'Generar foto con IA' })).toBeDisabled();
-    await expect(page.locator('#editor-image-generation-help')).toContainText(
-      'La configuración de IA activa no ofrece generación de imágenes'
+    await expect(page.locator('[data-test="ai-photo-unavailable"]')).toHaveText(
+      'Tu IA configurada no puede crear fotos de esto.'
     );
     const coverQuery = page.locator('#editor-photo-search');
     await coverQuery.fill('guiso de prueba');

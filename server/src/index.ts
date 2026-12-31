@@ -9,6 +9,7 @@ import { memoryMonitor } from './utils/memory-monitor.js';
 import { installConsoleCapture } from './utils/log-store.js';
 import { uploadsRoot } from './utils/uploads.js';
 import { resumeProductImageSearches } from './utils/product-image-search.js';
+import { startPhotoIllustrator } from './utils/photo-illustrator.js';
 import { ensureWorker } from './utils/ticket-queue.js';
 import { startHouseholdPlanningAutomationScheduler } from './utils/household-planning-automation.scheduler.js';
 import { isolatedHouseholdPlanningSchedulerOptions } from './utils/household-planning-automation.scheduler.runtime.js';
@@ -45,6 +46,7 @@ async function startServer() {
 
     ensureWorker();
     resumeProductImageSearches(getDatabase());
+    startPhotoIllustrator(getDatabase());
     console.log('[SERVER] ✓ AI queue started');
 
     memoryMonitor.start();

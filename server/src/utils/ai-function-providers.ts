@@ -25,7 +25,8 @@ const JOB_FUNCTION: Readonly<Record<string, AiFunctionKey>> = {
   shopping_photo: 'shopping_pantry',
   expiry_estimate: 'shopping_pantry',
   product_scan: 'shopping_pantry',
-  product_image_search: 'shopping_pantry'
+  product_image_search: 'shopping_pantry',
+  photo_generation: 'recipes'
 };
 
 export function isAiFunctionKey(value: string): value is AiFunctionKey {

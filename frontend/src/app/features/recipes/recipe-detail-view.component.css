@@ -88,6 +88,7 @@
   max-width: 100%;
   min-width: 0;
   min-height: 220px;
+  aspect-ratio: auto;
   overflow: hidden;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
@@ -109,6 +110,7 @@
   width: 100%;
   max-width: 100%;
   height: auto;
+  aspect-ratio: 16 / 7;
   min-height: inherit;
   max-height: 360px;
   object-fit: cover;
@@ -915,7 +917,6 @@
   }
   .recipe-detail__cover {
     min-height: 180px;
-    max-height: 300px;
   }
   .recipe-detail__cover img {
     min-height: 180px;

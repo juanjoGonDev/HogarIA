@@ -38,9 +38,7 @@ describe('RecipeStepPhotoComponent', () => {
           useValue: {
             changeTick: () => 0,
             t: (key: string, params?: Record<string, string>) =>
-              key === 'recipes.step_photo_credit'
-                ? `Foto de ${params?.['author'] ?? ''}`
-                : key
+              key === 'recipes.step_photo_credit' ? `Foto de ${params?.['author'] ?? ''}` : key
           }
         }
       ]
@@ -58,12 +56,14 @@ describe('RecipeStepPhotoComponent', () => {
     expect(image.getAttribute('src')).toBe('blob:recipe-step-photo');
     expect(image.alt).toBe(photo.altText);
     expect(fixture.nativeElement.textContent).toContain(photo.author);
-    expect(fixture.nativeElement.querySelector('a[rel="noopener noreferrer"]')?.getAttribute('href')).toBe(
-      photo.licenseUrl
-    );
-    expect(fixture.nativeElement.querySelector('a[data-test="recipe-step-photo-source"]')?.getAttribute('href')).toBe(
-      photo.sourceUrl
-    );
+    expect(
+      fixture.nativeElement.querySelector('a[rel="noopener noreferrer"]')?.getAttribute('href')
+    ).toBe(photo.licenseUrl);
+    expect(
+      fixture.nativeElement
+        .querySelector('a[data-test="recipe-step-photo-source"]')
+        ?.getAttribute('href')
+    ).toBe(photo.sourceUrl);
     expect(fixture.nativeElement.querySelector('svg')).toBeNull();
   });
 
@@ -88,7 +88,9 @@ describe('RecipeStepPhotoComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('img')).toBeNull();
-    expect(fixture.nativeElement.querySelector('[data-test="recipe-step-photo-retry"]')).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-test="recipe-step-photo-retry"]')
+    ).not.toBeNull();
 
     service.loadStepPhotoImage.and.returnValue(of('blob:recipe-step-photo'));
     fixture.componentRef.setInput('instruction', 'Pica las verduras.');
@@ -97,7 +99,9 @@ describe('RecipeStepPhotoComponent', () => {
     image.dispatchEvent(new Event('error'));
     fixture.detectChanges();
     expect(service.forgetStepPhotoImage).toHaveBeenCalledWith(photo.id);
-    expect(fixture.nativeElement.querySelector('[data-test="recipe-step-photo-retry"]')).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-test="recipe-step-photo-retry"]')
+    ).not.toBeNull();
   });
 
   it('prefers a stored user-selected photo and renders only verified attribution', () => {
@@ -122,5 +126,20 @@ describe('RecipeStepPhotoComponent', () => {
     expect(fixture.nativeElement.querySelector('a')?.getAttribute('href')).toBe(credit.licenseUrl);
     expect(service.searchStepPhoto).not.toHaveBeenCalled();
     expect(service.loadStepPhotoImage).not.toHaveBeenCalled();
+  });
+
+  it('labels a photo made by the AI instead of crediting an author', () => {
+    fixture.componentRef.setInput('image', '/api/recipe-images/' + 'b'.repeat(24));
+    fixture.componentRef.setInput('imageAttribution', {
+      altText: 'batir huevos',
+      author: '',
+      licenseName: '',
+      licenseUrl: '',
+      sourceUrl: ''
+    });
+    fixture.detectChanges();
+    const caption = fixture.nativeElement.querySelector('figcaption') as HTMLElement;
+    expect(caption.textContent).toContain('ui.ai_photo_label');
+    expect(caption.querySelector('a')).toBeNull();
   });
 });

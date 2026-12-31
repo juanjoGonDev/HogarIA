@@ -5,6 +5,7 @@ import { selectProductImageSchema, uploadProductImageSchema } from '../schemas/p
 import type { AppEnv } from '../types/hono-env.js';
 import { hasHouseholdPermission } from '../utils/household-permissions.js';
 import { activeHouseholdId, needsActiveHouseholdSelection } from '../utils/household-context.js';
+import { generatedPhotoUrl, isGeneratedPhoto } from '../utils/generated-photos.js';
 import {
   cancelProductImageSearch,
   persistedProductImageCandidate,
@@ -198,6 +199,12 @@ export function createPantryProductImageRoutes(
     if (!ingredient) return c.json({ success: false, code: 'PRODUCT_NOT_FOUND' }, 404);
     const body = selectProductImageSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ success: false, code: 'INVALID_IMAGE_SELECTION' }, 400);
+    if (isGeneratedPhoto(db, body.data.photoId)) {
+      const image = generatedPhotoUrl(body.data.photoId);
+      updateImage(db, ingredient, image, userId);
+      removePreviousProductUpload(ingredient.image, ingredient.id);
+      return c.json({ success: true, data: { image } });
+    }
     const candidate = photoCandidateFor(
       db,
       ingredient.id,
