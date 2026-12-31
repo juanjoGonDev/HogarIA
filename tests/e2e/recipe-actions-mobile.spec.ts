@@ -205,7 +205,8 @@ test('el detalle a página completa conserva scroll y teclado; el formulario IA 
       } else {
         await expectActionsFit(page, '.recipe-detail-page__actions', [
           /Añadir a favoritos/,
-          /Editar receta/
+          /Editar receta/,
+          /Borrar receta/
         ]);
       }
 
