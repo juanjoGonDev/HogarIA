@@ -38,7 +38,9 @@ import { aiAssistantRoutes } from './routes/ai-assistant.routes.js';
 import { aiQueueRoutes } from './routes/ai-queue.routes.js';
 import { healthRoutes } from './routes/health.routes.js';
 import { logRoutes } from './routes/logs.routes.js';
-import { redactSecrets } from './utils/log-store.js';
+import { productsRoutes } from './routes/products.routes.js';
+import { pendingActionsRoutes } from './routes/pending-actions.routes.js';
+import { redactSecrets, runWithRequestLogs } from './utils/log-store.js';
 import type { AppEnv } from './types/hono-env.js';
 
 /**
@@ -280,6 +282,7 @@ export function createApp(options: AppOptions = {}): Hono {
   // Logger con el formato que se ve en la terminal del Pi. Pasa por `console`, que
   // `installConsoleCapture()` redirige al almacen de logs: por eso lo que se ve en
   // `/logs` y lo que se ve en `docker logs` es lo mismo, y por eso un 429 tambien.
+  app.use('*', (_c, next) => runWithRequestLogs(next));
   app.use('*', async (c, next) => {
     const start = Date.now();
     const { method } = c.req;
@@ -463,6 +466,8 @@ export function createApp(options: AppOptions = {}): Hono {
   app.route('/api/product-image-previews', createProductImagePreviewRoutes());
   app.route('/api/shopping', shoppingRoutes);
   app.route('/api/receipts', receiptsRoutes);
+  app.route('/api/products', productsRoutes);
+  app.route('/api/pending-actions', pendingActionsRoutes);
   app.route('/api/recipes/step-photos', recipeStepPhotoRoutes);
   app.route('/api/recipes', recipeStepVideoRoutes);
   app.route('/api/recipe-photo-previews', recipePhotoPreviewRoutes);

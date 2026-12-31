@@ -562,8 +562,8 @@ async function runMigrations(db: Database.Database): Promise<void> {
     -- ═══ Lista de la compra y precios (esqueleto de P2/P3, spec §9) ═══
     -- Dinero en centimos enteros con CHECK >= 0 y cantidades reales > 0: las dos
     -- restricciones que evitan las cestas imposibles. product_key es el nombre
-    -- normalizado (ver utils/product-key.ts): cuando llegue el catalogo canónico
-    -- se migra a product_aliases sin tocar ninguna observacion.
+    -- normalizado (ver utils/product-key.ts); a que producto y formato corresponde lo dice
+    -- product_names, sin tocar ninguna observacion.
     -- (Ojo: dentro de este template literal no se pueden usar backticks.)
     CREATE TABLE IF NOT EXISTS shopping_lists (
       id TEXT PRIMARY KEY,
@@ -635,6 +635,70 @@ async function runMigrations(db: Database.Database): Promise<void> {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE SET NULL
     );
+
+    -- Catalogo (COMMON-PRODUCTS-SPEC): producto > formato > nombre que imprime cada tienda.
+    -- Una fila es del hogar o de la persona sin hogar, nunca de los dos.
+    CREATE TABLE IF NOT EXISTS products (
+      id TEXT PRIMARY KEY,
+      household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CHECK ((household_id IS NULL) <> (user_id IS NULL))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_owner_name
+      ON products(COALESCE(household_id, user_id), name_key);
+
+    -- El contenido va en unidad base (g, ml, unit). Nulo: a granel o sin confirmar.
+    CREATE TABLE IF NOT EXISTS product_formats (
+      id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      brand TEXT NOT NULL DEFAULT '',
+      pack_count INTEGER NOT NULL DEFAULT 1 CHECK (pack_count >= 1),
+      content_amount REAL CHECK (content_amount > 0),
+      content_unit TEXT CHECK (content_unit IN ('g', 'ml', 'unit')),
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CHECK ((content_amount IS NULL) = (content_unit IS NULL))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_product_formats_identity
+      ON product_formats(product_id, brand COLLATE NOCASE, pack_count,
+                         COALESCE(content_amount, 0), COALESCE(content_unit, ''));
+
+    -- store_key vacia: el nombre vale para cualquier tienda.
+    CREATE TABLE IF NOT EXISTS product_names (
+      id TEXT PRIMARY KEY,
+      household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      format_id TEXT NOT NULL REFERENCES product_formats(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      name_key TEXT NOT NULL,
+      store_key TEXT NOT NULL DEFAULT '',
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CHECK ((household_id IS NULL) <> (user_id IS NULL))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_product_names_owner_name
+      ON product_names(COALESCE(household_id, user_id), name_key, store_key);
+    CREATE INDEX IF NOT EXISTS idx_product_names_format ON product_names(format_id);
+
+    -- Cambios que propone la IA y que nadie ha aplicado aun. kind decide que hay en payload.
+    CREATE TABLE IF NOT EXISTS pending_actions (
+      id TEXT PRIMARY KEY,
+      household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      dedupe_key TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'reviewed')),
+      payload TEXT NOT NULL,
+      source TEXT NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      resolved_at DATETIME,
+      resolved_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      CHECK ((household_id IS NULL) <> (user_id IS NULL))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_pending_actions_identity
+      ON pending_actions(COALESCE(household_id, user_id), kind, dedupe_key);
+    CREATE INDEX IF NOT EXISTS idx_pending_actions_status ON pending_actions(status, created_at);
 
     CREATE INDEX IF NOT EXISTS idx_shopping_lists_user ON shopping_lists(user_id);
     CREATE INDEX IF NOT EXISTS idx_shopping_lists_household ON shopping_lists(household_id);
@@ -1062,6 +1126,7 @@ async function runMigrations(db: Database.Database): Promise<void> {
   );
   addColumnIfMissing('receipts', 'purchase_date', 'TEXT');
   addColumnIfMissing('receipts', 'purchase_date_manual', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing('receipt_items', 'product_proposal', 'TEXT');
   addColumnIfMissing('receipts', 'extra_files', "TEXT NOT NULL DEFAULT '[]'");
   addColumnIfMissing('price_observations', 'unit', 'TEXT');
   db.exec(`

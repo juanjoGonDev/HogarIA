@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { registerAndGoto, registerWithHousehold } from './helpers/auth';
+import { readAccessToken, registerAndGoto, registerWithHousehold } from './helpers/auth';
 
 /**
  * Las confirmaciones de la app se hacen con `app-confirm-dialog`
@@ -130,9 +130,10 @@ test.describe('Confirmaciones sin diálogos nativos', () => {
     await registerAndGoto(page, '/logs');
     await expect(page.locator('.terminal__body')).toBeVisible();
 
-    // Linea propia: POST /api/logs es publico y el terminal la lee del historial
+    // Linea propia: se envia con la sesion para que quede en los logs de esta casa
     const tag = `e2e-confirm-${Date.now()}`;
     await page.request.post('/api/logs', {
+      headers: { authorization: `Bearer ${await readAccessToken(page)}` },
       data: { level: 'warn', message: `${tag} persiste`, url: 'e2e' }
     });
     await page.reload();

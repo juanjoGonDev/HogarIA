@@ -1,3 +1,4 @@
+import { PendingActionsService } from '../../core/services/pending-actions.service';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -1519,6 +1520,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly pendingActions = inject(PendingActionsService);
   private readonly confirm = inject(ConfirmService);
   private readonly i18n = inject(I18nService);
   private readonly clipboard = inject(ClipboardService);
@@ -2224,6 +2226,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
     this.confirmando.set(false);
     if (resultado) {
       this.resultado.set(resultado);
+      void this.pendingActions.refreshCount();
       this.service.loadReceipt(this.id);
       this.toast.success(
         this.i18n.t('receipts.confirmado'),

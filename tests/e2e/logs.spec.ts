@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test, expect } from './fixtures';
-import { registerAndGoto } from './helpers/auth';
+import { readAccessToken, registerAndGoto } from './helpers/auth';
 
 const SCREENSHOT_DIR = resolve(process.env.E2E_SCREENSHOT_DIR ?? '.e2e-screenshots/logs-runtime');
 
@@ -115,6 +115,7 @@ test.describe('Logs page', () => {
   async function pushLogs(page: import('@playwright/test').Page, tag: string): Promise<void> {
     for (const suffix of ['alpha', 'beta', 'gamma']) {
       const res = await page.request.post('/api/logs', {
+        headers: { authorization: `Bearer ${await readAccessToken(page)}` },
         data: { level: 'warn', message: `${tag} ${suffix}`, url: 'e2e' }
       });
       expect(res.ok()).toBeTruthy();

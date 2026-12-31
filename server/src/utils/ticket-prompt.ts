@@ -10,6 +10,7 @@
  */
 
 import { aiLocalizedFieldsInstruction, type AiOutputLanguage } from './ai-output-language.js';
+import { productRules } from './product-prompt.js';
 
 export const TICKET_SHAPE = `{
   "store": "Mercadona",
@@ -26,7 +27,14 @@ export const TICKET_SHAPE = `{
       "offer": null,
       "discount": { "kind": "percent", "percentBps": 1000, "units": 1 },
       "confidence": 0.95,
-      "note": ""
+      "note": "",
+      "product": {
+        "product": "Leche semidesnatada",
+        "brand": null,
+        "packCount": 1,
+        "contentAmount": 1.5,
+        "contentUnit": "l"
+      }
     }
   ],
   "currency": "EUR",
@@ -39,6 +47,7 @@ export interface InventarioParaPrompt {
   tiendas: string[];
   categorias: { clave: string; nombre: string; padre: string | null }[];
   productos: { categoria: string; nombre: string; unidad: string }[];
+  productosGenericos?: string[];
 }
 
 export function buildInventarioJson(inventario: InventarioParaPrompt): string {
@@ -90,6 +99,9 @@ export function buildTicketPrompt(input: {
       : input.esPdf
         ? 'El ticket llega como PDF: lee sus lineas directamente del documento.'
         : 'El ticket llega como imagen: lee sus lineas directamente de la foto.',
+    '',
+    'El objeto `product` de cada linea dice que producto y formato es, o null si no se puede saber. Los conocidos estan en `productosGenericos` del inventario.',
+    ...productRules(input.language ?? 'es').map((rule) => `- ${rule}`),
     '',
     'Contesta con este objeto exacto, con tantas lineas `lines` como productos compre la persona:',
     TICKET_SHAPE

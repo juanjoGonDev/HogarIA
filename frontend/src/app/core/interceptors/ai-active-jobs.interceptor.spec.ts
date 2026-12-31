@@ -16,6 +16,7 @@ describe('isAiExecutionRequest', () => {
       '/api/ai/test-connection',
       '/api/household/planning-automation/retry',
       '/api/pantry/expiry/estimate',
+      '/api/pending-actions/scan-products',
       '/api/shopping/lists/synthetic-list/photo/analyze',
       '/api/receipts'
     ];

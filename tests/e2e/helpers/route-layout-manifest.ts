@@ -22,6 +22,7 @@ export const ROOT_DISPLAY_EXPECTATIONS: Readonly<Record<string, RootDisplay>> = 
   'app-pantry-item > .item': 'flex',
   'app-pantry-item-edit > .editar': 'flex',
   'app-pantry-products > .gestor': 'flex',
+  'app-pending-actions > .actions': 'grid',
   'app-preferences > .preferences-page': 'flex',
   'app-receipt-detail > .ficha': 'grid',
   'app-receipts > .tickets': 'grid',
@@ -333,6 +334,13 @@ export const AUTHENTICATED_ROUTES: RouteCase[] = [
     access: 'authenticated',
     shell: 'private',
     pageRoot: 'app-ai-config > .ai-config'
+  },
+  {
+    path: '/pending-actions',
+    component: 'app-pending-actions',
+    access: 'authenticated',
+    shell: 'private',
+    pageRoot: 'app-pending-actions > .actions'
   },
   {
     path: '/logs',

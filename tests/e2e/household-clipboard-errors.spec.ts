@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from './fixtures';
-import { registerAndGoto } from './helpers/auth';
+import { readAccessToken, registerAndGoto } from './helpers/auth';
 
 const VIEWPORTS = [
   { width: 320, height: 568 },
@@ -99,6 +99,7 @@ test('clipboard failures show localized errors in Household and Logs without unh
 
   const seed = `clipboard-${Date.now()}`;
   const logResponse = await page.request.post('/api/logs', {
+    headers: { authorization: `Bearer ${await readAccessToken(page)}` },
     data: { level: 'warn', message: `${seed} synthetic entry`, url: 'e2e' }
   });
   expect(logResponse.ok()).toBeTruthy();

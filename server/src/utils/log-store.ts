@@ -4,6 +4,8 @@
  * browser logs.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'log';
 export type LogSource = 'server' | 'browser';
 
@@ -15,6 +17,43 @@ export interface LogEntry {
   stack?: string;
   url?: string;
   meta?: string;
+}
+
+/**
+ * Whose activity is being logged. A request starts before its session is known, so its first lines
+ * wait here until authentication names the household; lines nobody claims are never shown in the app.
+ */
+interface LogContext {
+  householdId: string | null;
+  waiting: LogEntry[] | null;
+}
+
+const logContext = new AsyncLocalStorage<LogContext>();
+const households = new WeakMap<LogEntry, string>();
+
+export function runWithRequestLogs<T>(run: () => T): T {
+  return logContext.run({ householdId: null, waiting: [] }, run);
+}
+
+/** Background work must state its household: it would otherwise inherit the request that woke it. */
+export function runWithHouseholdLogs<T>(householdId: string | null, run: () => T): T {
+  return logContext.run({ householdId, waiting: null }, run);
+}
+
+export function claimRequestLogs(householdId: string | null): void {
+  const context = logContext.getStore();
+  if (!context?.waiting) return;
+  const waiting = context.waiting;
+  context.householdId = householdId;
+  context.waiting = null;
+  for (const entry of waiting) {
+    if (householdId) households.set(entry, householdId);
+    notify(entry);
+  }
+}
+
+export function householdOfLog(entry: LogEntry): string | null {
+  return households.get(entry) ?? null;
 }
 
 const MAX_LOGS = 1500;
@@ -53,6 +92,16 @@ export function addLog(raw: LogEntry): void {
   if (recentLogs.length > MAX_LOGS) {
     recentLogs.splice(0, recentLogs.length - MAX_LOGS);
   }
+  const context = logContext.getStore();
+  if (context?.waiting) {
+    context.waiting.push(entry);
+    return;
+  }
+  if (context?.householdId) households.set(entry, context.householdId);
+  notify(entry);
+}
+
+function notify(entry: LogEntry): void {
   // Copia del Set: un listener que se desuscribe a si mismo (el ultimo cliente del
   // stream yéndose mientras se escribe) no tiene por que romper el bucle.
   for (const listener of [...listeners]) {
@@ -70,11 +119,15 @@ export function getLogs(
     level?: string;
     source?: string;
     since?: string;
+    householdId?: string;
   } = {}
 ): LogEntry[] {
   const limit = options.limit ?? 500;
   let filtered = recentLogs.slice();
 
+  if (options.householdId) {
+    filtered = filtered.filter((l) => householdOfLog(l) === options.householdId);
+  }
   if (options.level) {
     filtered = filtered.filter((l) => l.level === options.level);
   }
@@ -93,12 +146,19 @@ export function getLogs(
   return filtered.slice(0, limit);
 }
 
-export function totalLogs(): number {
-  return recentLogs.length;
+export function totalLogs(householdId?: string): number {
+  return householdId
+    ? recentLogs.filter((entry) => householdOfLog(entry) === householdId).length
+    : recentLogs.length;
 }
 
-export function clearLogs(): void {
-  recentLogs.length = 0;
+export function clearLogs(householdId?: string): void {
+  if (!householdId) {
+    recentLogs.length = 0;
+    return;
+  }
+  const kept = recentLogs.filter((entry) => householdOfLog(entry) !== householdId);
+  recentLogs.splice(0, recentLogs.length, ...kept);
 }
 
 // ANSI escape stripper so stored messages are clean plain text

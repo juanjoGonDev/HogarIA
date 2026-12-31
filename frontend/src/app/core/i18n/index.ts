@@ -66,6 +66,7 @@ export type TranslationBundleName =
   | 'aiParticipants'
   | 'household'
   | 'recipes'
+  | 'productCatalog'
   | 'aiActionAssistant';
 
 /** Claves estáticas y de los diccionarios de dominio cargados bajo demanda. */
@@ -93,6 +94,7 @@ export type TranslationKey =
   | keyof typeof import('./dict/ai_participants').aiParticipantsEs
   | keyof typeof import('./dict/household').householdEs
   | keyof typeof import('./dict/recipes').recipesEs
+  | keyof typeof import('./dict/product_catalog').productCatalogEs
   | keyof typeof import('./dict/ai_action_assistant').aiActionAssistantEs;
 
 /** Lo que hay que traducir, por si manana el diccionario viene de un JSON y no de un literal. */

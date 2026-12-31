@@ -12,6 +12,7 @@ import type { TranslationKey } from '../../core/i18n';
 import { LIST_EVENT_LABEL_KEYS } from '../../core/i18n/labels';
 
 import { dateLocale } from '../../core/time';
+import type { ProductOffer } from './product-catalog.model';
 
 export type ShoppingListStatus = 'active' | 'archived' | 'done';
 
@@ -259,6 +260,8 @@ export interface EstimateLine {
   otherStore?: boolean;
   /** Unidades pagadas de la oferta (3x2: llevas 3, pagas 2). */
   offer?: { buy: number; take: number } | null;
+  /** The best price per litre, kilo or unit the home knows for this product, in any store. */
+  cheapest?: ProductOffer | null;
 }
 
 export interface ListEstimate {

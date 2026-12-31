@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { registerAndGoto } from './helpers/auth';
+import { readAccessToken, registerAndGoto } from './helpers/auth';
 
 test.describe('reconexión SSE del visor de Logs', () => {
   test('recupera una conexión caída sin recargar ni entrar en bucle', async ({ page, request }) => {
@@ -27,7 +27,9 @@ test.describe('reconexión SSE del visor de Logs', () => {
     await expect(status).toContainText('En vivo', { timeout: 15000 });
 
     const marker = `e2e-sse-reconnect-${Date.now()}`;
-    await request.get(`/api/${marker}`);
+    await request.get(`/api/household/${marker}`, {
+      headers: { authorization: `Bearer ${await readAccessToken(page)}` }
+    });
     const markerLines = page.locator('[data-test="logs-line"]').filter({ hasText: marker });
     await expect(markerLines.first()).toBeVisible({ timeout: 10000 });
 

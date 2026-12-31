@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { AuthLayoutComponent } from './layouts/auth-layout/auth-layout.component';
 import { aiHouseholdSettingsGuard } from './core/guards/ai-household-settings.guard';
+import { householdAdminGuard } from './core/guards/household-admin.guard';
 import { householdRequiredGuard } from './core/guards/household-required.guard';
 import { translationBundlesResolver } from './core/i18n/translation-bundles.resolver';
 import { routeFeatureStylesResolver } from './core/services/route-feature-styles.resolver';
@@ -78,6 +79,7 @@ export const routes: Routes = [
             'auth',
             'onboarding',
             'caducidades',
+            'productCatalog',
             'shoppingListDetail',
             'shoppingLists',
             'shoppingSuggested'
@@ -110,6 +112,7 @@ export const routes: Routes = [
             'shoppingLists',
             'shoppingListDetail',
             'shoppingSuggested',
+            'productCatalog',
             'account',
             'auth',
             'calendar',
@@ -175,7 +178,17 @@ export const routes: Routes = [
           import('./features/ai-config/ai-config.routes').then((m) => m.AI_CONFIG_ROUTES)
       },
       {
+        path: 'pending-actions',
+        data: { title: 'nav.pending_actions' },
+        resolve: { translations: translationBundlesResolver('productCatalog') },
+        loadComponent: () =>
+          import('./features/pending-actions/pending-actions.component').then(
+            (m) => m.PendingActionsComponent
+          )
+      },
+      {
         path: 'logs',
+        canActivate: [householdAdminGuard],
         resolve: { translations: translationBundlesResolver('logs', 'calendar', 'household') },
         loadChildren: () => import('./features/logs/logs.routes').then((m) => m.LOGS_ROUTES)
       },

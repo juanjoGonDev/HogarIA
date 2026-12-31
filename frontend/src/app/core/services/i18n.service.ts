@@ -170,6 +170,11 @@ export class I18nService {
         return import('../i18n/dict/account').then((d) => ({ es: d.accountEs, en: d.accountEn }));
       case 'auth':
         return import('../i18n/dict/auth').then((d) => ({ es: d.authEs, en: d.authEn }));
+      case 'productCatalog':
+        return import('../i18n/dict/product_catalog').then((d) => ({
+          es: d.productCatalogEs,
+          en: d.productCatalogEn
+        }));
       case 'caducidades':
         return import('../i18n/dict/caducidades').then((d) => ({
           es: d.caducidadesEs,

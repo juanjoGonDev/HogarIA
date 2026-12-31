@@ -38,6 +38,7 @@ export function aiFunctionForRequest(method: string, rawUrl: string): AiFunction
   }
   if (
     path === '/api/pantry/expiry/estimate' ||
+    path === '/api/pending-actions/scan-products' ||
     /^\/api\/shopping\/lists\/[^/]+\/photo\/analyze$/.test(path) ||
     path === '/api/receipts' ||
     /^\/api\/receipts\/[^/]+\/retry$/.test(path)
