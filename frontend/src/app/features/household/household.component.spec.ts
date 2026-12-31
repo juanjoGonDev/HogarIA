@@ -891,12 +891,12 @@ describe('HouseholdComponent', () => {
     fixture.detectChanges();
 
     component.selectPermissionMember(target.id);
-    expect(component.permissionDraft().pantry).toEqual({ view: false, edit: true, manage: false });
+    expect(component.permissionDraft().pantry).toEqual({ view: false, edit: true });
     expect(component.permissionDraft().recipes).toEqual({
       view: true,
       create: true,
-      edit: false,
-      delete: false,
+      edit: true,
+      delete: true,
       generateAI: true
     });
     expect(component.permissionDraft().settings).toBeTrue();

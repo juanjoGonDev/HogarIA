@@ -366,10 +366,10 @@ describe('CalendarComponent meal deletion feedback', () => {
 
   it('opens the consumption flow instead of the editor for an assigned active calendar participant', () => {
     const permissions = {
-      pantry: { view: true, edit: true, manage: false },
+      pantry: { view: true, edit: true },
       recipes: { view: true, create: true, edit: true, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     };
     const household = makeHousehold('home-1', ['member-1']);
@@ -400,10 +400,10 @@ describe('CalendarComponent meal deletion feedback', () => {
 
   it("keeps another member's shared meal visible but marks its consumption action unavailable", () => {
     const permissions = {
-      pantry: { view: true, edit: false, manage: false },
+      pantry: { view: true, edit: false },
       recipes: { view: true, create: false, edit: false, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     };
     const household = makeHousehold('home-1', ['member-1']);
@@ -443,10 +443,10 @@ describe('CalendarComponent meal deletion feedback', () => {
 
   it('does not offer shared-meal consumption unless the current user is active, assigned and can view the calendar', () => {
     const permissions = {
-      pantry: { view: true, edit: false, manage: false },
+      pantry: { view: true, edit: false },
       recipes: { view: true, create: false, edit: false, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     };
     const household = makeHousehold('home-1', ['member-1']);
@@ -483,10 +483,10 @@ describe('CalendarComponent meal deletion feedback', () => {
 
   it('closes an open shared-meal form as soon as the active household changes', () => {
     const permissions = {
-      pantry: { view: true, edit: true, manage: false },
+      pantry: { view: true, edit: true },
       recipes: { view: true, create: true, edit: true, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     };
     const household = makeHousehold('home-1', ['member-1']);
@@ -1121,10 +1121,10 @@ describe('CalendarComponent meal deletion feedback', () => {
 
   it('keeps shared recipe meals in the consumption flow', () => {
     const permissions = {
-      pantry: { view: true, edit: true, manage: true },
+      pantry: { view: true, edit: true },
       recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
       calendar: { view: true, edit: true },
-      members: { invite: true, kick: true, manageRoles: true },
+      members: { invite: true, kick: true },
       settings: true
     };
     const household = householdState()!;

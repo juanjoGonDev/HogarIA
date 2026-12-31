@@ -31,10 +31,10 @@ function member(id: string, userId: string, name: string): HouseholdMember {
     isActive: true,
     joinedAt: new Date('2026-01-01T00:00:00.000Z'),
     permissions: {
-      pantry: { view: true, edit: false, manage: false },
+      pantry: { view: true, edit: false },
       recipes: { view: true, create: false, edit: false, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     }
   };

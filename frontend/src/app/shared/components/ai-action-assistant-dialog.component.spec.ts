@@ -399,10 +399,10 @@ describe('AiActionAssistantDialogComponent', () => {
           isActive: true,
           joinedAt: new Date(0),
           permissions: {
-            pantry: { view: true, edit: true, manage: false },
+            pantry: { view: true, edit: true },
             recipes: { view: true, create: true, edit: true, delete: false, generateAI: true },
             calendar: { view: true, edit: true },
-            members: { invite: false, kick: false, manageRoles: false },
+            members: { invite: false, kick: false },
             settings: false
           }
         }
@@ -2671,10 +2671,10 @@ function syntheticMealHousehold(): Household {
         isActive: true,
         joinedAt: new Date(0),
         permissions: {
-          pantry: { view: true, edit: true, manage: false },
+          pantry: { view: true, edit: true },
           recipes: { view: true, create: true, edit: true, delete: false, generateAI: true },
           calendar: { view: true, edit: true },
-          members: { invite: false, kick: false, manageRoles: false },
+          members: { invite: false, kick: false },
           settings: false
         }
       }

@@ -271,6 +271,88 @@ describe('recipe permissions', () => {
   });
 });
 
+describe('own recipes', () => {
+  const stored = (userId: string) =>
+    JSON.parse(
+      (
+        db.prepare('SELECT permissions FROM household_members WHERE user_id = ?').get(userId) as {
+          permissions: string;
+        }
+      ).permissions
+    );
+
+  beforeEach(() => {
+    db.exec(`INSERT INTO recipes (id, name, difficulty, servings, author, author_id)
+             VALUES ('stew', 'Stew', 'easy', 2, 'user', 'leo')`);
+  });
+
+  it('can be edited and deleted by a member unless the household says otherwise', async () => {
+    expect((await call('leo', 'PATCH', '/recipes/stew', { name: 'Rice' })).status).toBe(200);
+    permit('leo', { recipes: { edit: false, delete: false } });
+    expect((await call('leo', 'PATCH', '/recipes/stew', { name: 'Soup' })).body.code).toBe(
+      'PERMISSION_DENIED'
+    );
+    expect((await call('leo', 'DELETE', '/recipes/stew')).body.code).toBe('PERMISSION_DENIED');
+    expect((await call('leo', 'PATCH', '/recipes/stew', { isFavorite: true })).status).toBe(200);
+    permit('leo', { recipes: { edit: false, delete: true } });
+    expect((await call('leo', 'DELETE', '/recipes/stew')).status).toBe(200);
+  });
+
+  it('cannot be edited through the assistant either', async () => {
+    permit('leo', { recipes: { edit: false } });
+    const before = {
+      name: 'Stew',
+      servings: 2,
+      ingredients: [{ name: 'Leek', quantity: 1, unit: 'g' }],
+      steps: [{ stepNumber: 1, instruction: 'Boil' }]
+    };
+    const response = await app.request('/api/recipes/stew/assistant-update', {
+      method: 'PATCH',
+      headers: {
+        authorization: `Bearer ${tokenFor('leo')}`,
+        'content-type': 'application/json',
+        'x-assistant-household-id': 'casa',
+        'x-assistant-action-id': '0f8fad5b-d9cb-469f-a165-70867728950e'
+      },
+      body: JSON.stringify({
+        assistantAction: { operation: 'update_recipe_content', targetId: 'stew', before },
+        changes: { servings: 4, ingredients: [], instructions: [] }
+      })
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it('keeps working for current members after the update, and only then', async () => {
+    const { enableOwnRecipePermissions } = await import('../utils/household-permissions.js');
+    const old = {
+      pantry: { view: true, edit: false, manage: false },
+      recipes: { view: true, create: true, edit: false, delete: false, generateAI: true },
+      members: { invite: false, kick: true, manageRoles: false }
+    };
+    permit('leo', old);
+    permit('kid', old);
+    enableOwnRecipePermissions(db);
+    expect(stored('leo')).toEqual({
+      pantry: { view: true, edit: false },
+      recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
+      members: { invite: false, kick: true }
+    });
+    expect(stored('kid').recipes).toMatchObject({ edit: false, delete: false });
+
+    const change = { memberId: 'm-leo', memberPermissions: old };
+    expect((await call('ana', 'PATCH', '/household', change)).status).toBe(200);
+    enableOwnRecipePermissions(db);
+    expect(stored('leo').recipes).toMatchObject({ edit: false, delete: false });
+    expect(stored('leo').pantry).not.toHaveProperty('manage');
+  });
+
+  it('ignores permissions that cannot be read', async () => {
+    const { enableOwnRecipePermissions } = await import('../utils/household-permissions.js');
+    db.exec("UPDATE household_members SET permissions = 'broken' WHERE user_id = 'leo'");
+    expect(() => enableOwnRecipePermissions(db)).not.toThrow();
+  });
+});
+
 describe('household administration', () => {
   it('keeps the invite code for those who may invite', async () => {
     expect((await call('leo', 'POST', '/household/regenerate-invite', {})).status).toBe(403);

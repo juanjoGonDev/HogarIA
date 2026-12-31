@@ -8,6 +8,8 @@ export type HouseholdPermission =
   | 'pantry.edit'
   | 'recipes.view'
   | 'recipes.create'
+  | 'recipes.edit'
+  | 'recipes.delete'
   | 'recipes.generateAI'
   | 'calendar.view'
   | 'calendar.edit'
@@ -18,28 +20,28 @@ export function defaultPermissions(role: string) {
   // Default permissions by role. Granular flags allow fine-tuning later.
   if (role === 'admin') {
     return {
-      pantry: { view: true, edit: true, manage: true },
+      pantry: { view: true, edit: true },
       recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
       calendar: { view: true, edit: true },
-      members: { invite: true, kick: true, manageRoles: true },
+      members: { invite: true, kick: true },
       settings: true
     };
   }
   if (role === 'child') {
     return {
-      pantry: { view: true, edit: false, manage: false },
+      pantry: { view: true, edit: false },
       recipes: { view: true, create: false, edit: false, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     };
   }
   // member
   return {
-    pantry: { view: true, edit: true, manage: false },
-    recipes: { view: true, create: true, edit: false, delete: false, generateAI: true },
+    pantry: { view: true, edit: true },
+    recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
     calendar: { view: true, edit: true },
-    members: { invite: false, kick: false, manageRoles: false },
+    members: { invite: false, kick: false },
     settings: false
   };
 }
@@ -77,4 +79,29 @@ export function hasHouseholdPermission(
     )
     .get(householdId, userId) as { role: string; permissions: string | null } | undefined;
   return membership !== undefined && membershipAllows(membership, permission);
+}
+
+/** Drops the switches that no longer exist, which a client still open from before may send. */
+export function withoutRetiredPermissions(permissions: Record<string, any>) {
+  const current = structuredClone(permissions);
+  delete current.pantry?.manage;
+  delete current.members?.manageRoles;
+  return current;
+}
+
+/**
+ * Members were stored with `recipes.edit` and `recipes.delete` off while both did nothing. Rows from
+ * that time still carry `pantry.manage`; dropping it is what keeps this from running twice on a row.
+ */
+export function enableOwnRecipePermissions(db: Database): void {
+  db.exec(`
+    UPDATE household_members
+       SET permissions = json_remove(
+             CASE WHEN role = 'member'
+               THEN json_set(permissions, '$.recipes.edit', json('true'), '$.recipes.delete', json('true'))
+               ELSE permissions END,
+             '$.pantry.manage', '$.members.manageRoles')
+     WHERE CASE WHEN json_valid(permissions)
+             THEN json_type(permissions, '$.pantry.manage') END IS NOT NULL
+  `);
 }

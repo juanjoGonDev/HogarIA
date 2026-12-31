@@ -15,10 +15,10 @@ export interface Household {
 }
 
 export interface MemberPermissions {
-  pantry: { view: boolean; edit: boolean; manage: boolean };
+  pantry: { view: boolean; edit: boolean };
   recipes: { view: boolean; create: boolean; edit: boolean; delete: boolean; generateAI: boolean };
   calendar: { view: boolean; edit: boolean };
-  members: { invite: boolean; kick: boolean; manageRoles: boolean };
+  members: { invite: boolean; kick: boolean };
   settings: boolean;
 }
 

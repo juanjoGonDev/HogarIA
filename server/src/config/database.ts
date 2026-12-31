@@ -14,6 +14,7 @@ import {
 import { ensureRecipeBookCatalog } from '../utils/recipe-book-seed.js';
 import { backfillHouseholdAiConfigs } from '../utils/household-ai-config.js';
 import { backfillAiFunctionProviders } from '../utils/ai-function-providers.js';
+import { enableOwnRecipePermissions } from '../utils/household-permissions.js';
 
 let db: Database.Database;
 let drizzleDb: ReturnType<typeof drizzle>;
@@ -1160,6 +1161,7 @@ async function runMigrations(db: Database.Database): Promise<void> {
     WHERE unit IS NULL AND receipt_id IS NOT NULL
   `);
   addColumnIfMissing('household_members', 'permissions', "TEXT DEFAULT '{}'");
+  enableOwnRecipePermissions(db);
   // Recurrencia de las sueltas (HOGARIA-SPEC 12t-R). En una base con filas no se puede anadir el CHECK
   // —ALTER TABLE no puede restringir lo que ya existe—, asi que en las viejas la cadencia la sujeta
   // el schema de entrada, y la expansion ignora un valor desconocido en vez de romper la lectura.

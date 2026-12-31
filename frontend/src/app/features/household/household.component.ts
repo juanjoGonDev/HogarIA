@@ -74,27 +74,27 @@ function isCanonicalHouseholdPlanningQuery(value: string | null): boolean {
 function defaultMemberPermissions(role: MemberRole): MemberPermissions {
   if (role === 'admin') {
     return {
-      pantry: { view: true, edit: true, manage: true },
+      pantry: { view: true, edit: true },
       recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
       calendar: { view: true, edit: true },
-      members: { invite: true, kick: true, manageRoles: true },
+      members: { invite: true, kick: true },
       settings: true
     };
   }
   if (role === 'child') {
     return {
-      pantry: { view: true, edit: false, manage: false },
+      pantry: { view: true, edit: false },
       recipes: { view: true, create: false, edit: false, delete: false, generateAI: false },
       calendar: { view: true, edit: false },
-      members: { invite: false, kick: false, manageRoles: false },
+      members: { invite: false, kick: false },
       settings: false
     };
   }
   return {
-    pantry: { view: true, edit: true, manage: false },
-    recipes: { view: true, create: true, edit: false, delete: false, generateAI: true },
+    pantry: { view: true, edit: true },
+    recipes: { view: true, create: true, edit: true, delete: true, generateAI: true },
     calendar: { view: true, edit: true },
-    members: { invite: false, kick: false, manageRoles: false },
+    members: { invite: false, kick: false },
     settings: false
   };
 }
@@ -1384,7 +1384,6 @@ export class HouseholdComponent implements OnInit, OnDestroy {
   readonly permissionFields: PermissionField[] = [
     { group: 'pantry', key: 'view', label: 'household.permission_pantry_view' },
     { group: 'pantry', key: 'edit', label: 'household.permission_pantry_edit' },
-    { group: 'pantry', key: 'manage', label: 'household.permission_pantry_manage' },
     { group: 'recipes', key: 'view', label: 'household.permission_recipes_view' },
     { group: 'recipes', key: 'create', label: 'household.permission_recipes_create' },
     { group: 'recipes', key: 'edit', label: 'household.permission_recipes_edit' },
@@ -1394,7 +1393,6 @@ export class HouseholdComponent implements OnInit, OnDestroy {
     { group: 'calendar', key: 'edit', label: 'household.permission_calendar_edit' },
     { group: 'members', key: 'invite', label: 'household.permission_members_invite' },
     { group: 'members', key: 'kick', label: 'household.permission_members_kick' },
-    { group: 'members', key: 'manageRoles', label: 'household.permission_members_manageRoles' },
     { group: 'settings', key: 'settings', label: 'household.permission_settings' }
   ];
 

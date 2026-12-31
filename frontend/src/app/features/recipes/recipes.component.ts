@@ -1721,6 +1721,7 @@ export class RecipesComponent implements OnInit {
   canEditRecipe(recipe: Recipe): boolean {
     return (
       recipe.author !== 'catalog' &&
+      this.householdService.household()?.myPermissions?.recipes?.edit !== false &&
       Boolean(this.authService.userId()) &&
       recipe.authorId === this.authService.userId()
     );
