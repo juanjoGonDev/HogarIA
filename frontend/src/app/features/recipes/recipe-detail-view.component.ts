@@ -108,6 +108,20 @@ export type RecipeDetailSection = 'preparation' | 'ingredients' | 'guidance' | '
             <app-icon name="edit" [size]="16" [label]="null" />
             <span class="recipe-detail-page__edit-label">{{ 'recipes.edit_recipe' | t }}</span>
           </app-button>
+          <app-button
+            *ngIf="canDelete"
+            class="recipe-detail-page__delete"
+            variant="ghost"
+            size="icon"
+            [touchTarget]="true"
+            [loading]="deleting"
+            [disabled]="deleting"
+            data-test="recipe-delete-action"
+            (onClick)="deleteRequested.emit()"
+          >
+            <app-icon name="delete" [size]="18" [label]="null" />
+            <span class="visually-hidden">{{ 'recipes.delete_recipe' | t }}</span>
+          </app-button>
         </div>
       </header>
       <h2
@@ -1107,6 +1121,8 @@ export class RecipeDetailViewComponent {
   @Input() detailLevel: DetailLevel = 'intermediate';
   @Input() cookingRecipeId: string | null = null;
   @Input() canEdit = false;
+  @Input() canDelete = false;
+  @Input() deleting = false;
   @Input() embedded = false;
   @Input() showEmbeddedTitle = true;
   @Input() showServingsControl = true;
@@ -1139,6 +1155,7 @@ export class RecipeDetailViewComponent {
 
   @Output() closeRequested = new EventEmitter<void>();
   @Output() editRequested = new EventEmitter<void>();
+  @Output() deleteRequested = new EventEmitter<void>();
   @Output() servingsChanged = new EventEmitter<number | string>();
   @Output() detailSectionChanged = new EventEmitter<RecipeDetailSection>();
   @Output() detailLevelChanged = new EventEmitter<DetailLevel>();

@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import jwt from 'jsonwebtoken';
 import { createHash } from 'node:crypto';
@@ -1391,5 +1391,58 @@ describe('catálogo editorial y datos personales', () => {
     );
     expect((await call('DELETE', `/${id}`)).status).toBe(409);
     expect((await call('GET', `/${id}`)).status).toBe(200);
+  });
+
+  describe('deleting a planned recipe', () => {
+    const plan = (owner: string, recipeId: string, customMeal: string | null, shared = false) => {
+      const id = `meal-${Math.random().toString(36).slice(2)}`;
+      db.prepare(
+        `INSERT INTO weekly_calendars (id, user_id, week_start, week_end)
+         VALUES (?, ?, '2030-01-07', '2030-01-13')`
+      ).run(id, owner);
+      db.prepare(
+        `INSERT INTO meals (id, calendar_id, date, meal_type, recipe_id, custom_meal, source_proposal_id)
+         VALUES (?, ?, '2030-01-08', 'lunch', ?, ?, ?)`
+      ).run(id, id, recipeId, customMeal, shared ? id : null);
+      return () =>
+        db.prepare('SELECT date, recipe_id, custom_meal FROM meals WHERE id = ?').get(id);
+    };
+    const create = async () =>
+      (
+        await call('POST', '', {
+          name: 'Guiso planificado',
+          isPublic: true,
+          ingredients: [{ name: 'Ingrediente sintético', quantity: 1, unit: 'unit' }],
+          steps: [{ stepNumber: 1, instruction: 'Preparar.' }]
+        })
+      ).payload.data.id as string;
+
+    afterEach(() => {
+      db.exec("DELETE FROM meals WHERE date = '2030-01-08'");
+      db.exec("DELETE FROM weekly_calendars WHERE week_start = '2030-01-07'");
+    });
+
+    it('keeps the meals under the name of the recipe', async () => {
+      const id = await create();
+      const unnamed = plan(userId, id, null);
+      const named = plan(userId, id, 'Comida del domingo');
+      const shared = plan(otherUserId, id, null, true);
+
+      expect((await call('DELETE', `/${id}`)).status).toBe(200);
+      const kept = { date: '2030-01-08', recipe_id: null };
+      expect(unnamed()).toEqual({ ...kept, custom_meal: 'Guiso planificado' });
+      expect(named()).toEqual({ ...kept, custom_meal: 'Comida del domingo' });
+      expect(shared()).toEqual({ ...kept, custom_meal: 'Guiso planificado' });
+    });
+
+    it('is refused while another person has it in their own calendar', async () => {
+      const id = await create();
+      const mine = plan(userId, id, null);
+      plan(otherUserId, id, null);
+
+      expect((await call('DELETE', `/${id}`)).status).toBe(409);
+      expect((await call('GET', `/${id}`)).status).toBe(200);
+      expect(mine()).toMatchObject({ recipe_id: id });
+    });
   });
 });

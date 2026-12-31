@@ -367,14 +367,17 @@ export class RecipeService {
     return this.http.post<any>(`${this.apiUrl}/${id}/adjust-servings`, { servings });
   }
 
-  deleteRecipe(id: string): Observable<boolean> {
-    return this.http.delete<unknown>(`${this.apiUrl}/${id}`).pipe(
-      map(() => true),
-      tap(() => {
-        this.recipesSignal.update((list) => list.filter((r) => r.id !== id));
-      }),
-      catchError(() => of(false))
-    );
+  deleteRecipe(id: string): Observable<unknown> {
+    return this.http
+      .delete<unknown>(`${this.apiUrl}/${id}`, {
+        context: new HttpContext().set(SILENT_TOAST, true)
+      })
+      .pipe(
+        tap(() => {
+          this.recipesSignal.update((list) => list.filter((r) => r.id !== id));
+          this.totalSignal.update((total) => Math.max(0, total - 1));
+        })
+      );
   }
 
   updateRecipeWithAssistant(

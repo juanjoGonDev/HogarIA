@@ -14,7 +14,7 @@ import {
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { combineLatest, of } from 'rxjs';
+import { combineLatest, firstValueFrom, of } from 'rxjs';
 import { distinctUntilChanged, finalize, map, switchMap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RecipeService } from '../../core/services/recipe.service';
@@ -23,6 +23,7 @@ import { HouseholdService } from '../../core/services/household.service';
 import { TasteProfileService } from '../../core/services/taste-profile.service';
 import { AiService } from '../../core/services/ai.service';
 import { PantryService } from '../../core/services/pantry.service';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { BadgeComponent } from '../../shared/components/ui/badge/badge.component';
@@ -994,6 +995,8 @@ function isRecipeDetailLevel(value: string | null): value is DetailLevel {
         [detailLevel]="selectedRecipeDetailLevel()"
         [cookingRecipeId]="cookingRecipeId()"
         [canEdit]="canEditRecipe(recipe)"
+        [canDelete]="canDeleteRecipe(recipe)"
+        [deleting]="deletingRecipe()"
         [imageUrl]="recipeImageUrl(recipe)"
         [difficultyLabel]="getDifficultyLabel(recipe.difficulty)"
         [difficultyVariant]="getDifficultyVariant(recipe.difficulty)"
@@ -1002,6 +1005,7 @@ function isRecipeDetailLevel(value: string | null): value is DetailLevel {
         [steps]="getRecipeSteps(recipe, selectedRecipeDetailLevel())"
         (closeRequested)="isCookingMode() ? exitCookingMode() : closeRecipeDetail()"
         (editRequested)="editRecipe(recipe)"
+        (deleteRequested)="deleteRecipe(recipe)"
         (servingsChanged)="setRecipeServings($event)"
         (detailSectionChanged)="setRecipeDetailSection($event)"
         (detailLevelChanged)="setSelectedRecipeDetailLevel($event)"
@@ -1050,6 +1054,8 @@ export class RecipesComponent implements OnInit {
   aiService = inject(AiService);
   pantryService = inject(PantryService);
   private toastService = inject(ToastService);
+  private readonly confirmService = inject(ConfirmService);
+  readonly deletingRecipe = signal(false);
 
   readonly recipeAiSteps: readonly { id: number; label: TranslationKey }[] = [
     { id: 1, label: 'recipes.ai_step_ingredients' },
@@ -1719,9 +1725,17 @@ export class RecipesComponent implements OnInit {
   }
 
   canEditRecipe(recipe: Recipe): boolean {
+    return this.canChangeRecipe(recipe, 'edit');
+  }
+
+  canDeleteRecipe(recipe: Recipe): boolean {
+    return this.canChangeRecipe(recipe, 'delete');
+  }
+
+  private canChangeRecipe(recipe: Recipe, action: 'edit' | 'delete'): boolean {
     return (
       recipe.author !== 'catalog' &&
-      this.householdService.household()?.myPermissions?.recipes?.edit !== false &&
+      this.householdService.household()?.myPermissions?.recipes?.[action] !== false &&
       Boolean(this.authService.userId()) &&
       recipe.authorId === this.authService.userId()
     );
@@ -1730,6 +1744,37 @@ export class RecipesComponent implements OnInit {
   editRecipe(recipe: Recipe): void {
     if (!this.canEditRecipe(recipe)) return;
     void this.router.navigate(['/recipes', recipe.id, 'edit']);
+  }
+
+  async deleteRecipe(recipe: Recipe): Promise<void> {
+    if (!this.canDeleteRecipe(recipe) || this.deletingRecipe()) return;
+    const accepted = await this.confirmService.confirm({
+      title: this.i18n.t('recipes.delete_title', { name: recipe.name }),
+      message: this.i18n.t('recipes.delete_message'),
+      confirmText: this.i18n.t('recipes.delete_recipe'),
+      variant: 'danger'
+    });
+    if (!accepted) return;
+    this.deletingRecipe.set(true);
+    try {
+      await firstValueFrom(this.recipeService.deleteRecipe(recipe.id));
+      if (this.selectedRecipe()?.id === recipe.id) this.closeRecipeDetail();
+      this.toastService.success(this.i18n.t('recipes.deleted'), recipe.name);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      this.toastService.error(
+        this.i18n.t('ui.error'),
+        this.i18n.t(
+          status === 409
+            ? 'recipes.delete_in_use'
+            : status === 403
+              ? 'ui.no_tienes_permiso'
+              : 'recipes.delete_failed'
+        )
+      );
+    } finally {
+      this.deletingRecipe.set(false);
+    }
   }
 
   private showRecipe(recipe: Recipe): void {

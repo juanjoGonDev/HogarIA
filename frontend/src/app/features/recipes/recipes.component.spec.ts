@@ -9,6 +9,7 @@ import { HouseholdService } from '../../core/services/household.service';
 import { TasteProfileService } from '../../core/services/taste-profile.service';
 import { AiService } from '../../core/services/ai.service';
 import { PantryService } from '../../core/services/pantry.service';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { ToastService } from '../../core/services/toast.service';
 import { I18nService } from '../../core/services/i18n.service';
 import type { Recipe } from '../../shared/models/recipe.model';
@@ -154,6 +155,7 @@ describe('RecipesComponent', () => {
       getRecipe: jasmine.createSpy('getRecipe').and.returnValue(of(null)),
       createRecipe: jasmine.createSpy('createRecipe').and.returnValue(of(RECIPE)),
       toggleFavorite: jasmine.createSpy('toggleFavorite'),
+      deleteRecipe: jasmine.createSpy('deleteRecipe'),
       recordCooking: jasmine.createSpy('recordCooking').and.returnValue(of(true))
     };
   }
@@ -630,6 +632,47 @@ describe('RecipesComponent', () => {
       [],
       jasmine.objectContaining({ queryParams: { recipe: null, mode: null } })
     );
+  });
+
+  it('deletes an owned recipe only after confirming and explains why it could not', async () => {
+    const owned = { ...RECIPE, author: 'user' as const, authorId: 'synthetic-user' };
+    const confirm = spyOn(TestBed.inject(ConfirmService), 'confirm').and.resolveTo(false);
+    const toast = TestBed.inject(ToastService);
+    const failed = toast.error as jasmine.Spy;
+    const succeeded = toast.success as jasmine.Spy;
+    component.selectedRecipe.set(owned);
+
+    expect(component.canDeleteRecipe(owned)).toBeTrue();
+    expect(component.canDeleteRecipe(RECIPE)).toBeFalse();
+    await component.deleteRecipe(RECIPE);
+    household.household.set({ myPermissions: { recipes: { delete: false } } });
+    expect(component.canDeleteRecipe(owned)).toBeFalse();
+    await component.deleteRecipe(owned);
+    expect(confirm).not.toHaveBeenCalled();
+    household.household.set(null);
+
+    await component.deleteRecipe(owned);
+    expect(confirm).toHaveBeenCalledWith(jasmine.objectContaining({ variant: 'danger' }));
+    expect(recipes.deleteRecipe).not.toHaveBeenCalled();
+
+    confirm.and.resolveTo(true);
+    const i18n = TestBed.inject(I18nService);
+    for (const [status, key] of [
+      [409, 'recipes.delete_in_use'],
+      [403, 'ui.no_tienes_permiso'],
+      [500, 'recipes.delete_failed']
+    ] as const) {
+      recipes.deleteRecipe.and.returnValue(throwError(() => ({ status })));
+      await component.deleteRecipe(owned);
+      expect(failed.calls.mostRecent().args[1]).toBe(i18n.t(key));
+      expect(component.selectedRecipe()).toEqual(owned);
+    }
+
+    recipes.deleteRecipe.and.returnValue(of(undefined));
+    await component.deleteRecipe(owned);
+    expect(recipes.deleteRecipe).toHaveBeenCalledWith(owned.id);
+    expect(succeeded).toHaveBeenCalled();
+    expect(component.selectedRecipe()).toBeNull();
   });
 
   it('defaults each recipe to the current profile level and remembers explicit per-recipe choices', () => {

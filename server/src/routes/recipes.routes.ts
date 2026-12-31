@@ -1052,7 +1052,18 @@ recipeRoutes.delete('/:id', async (c) => {
     const otherUsersHaveState = db
       .prepare('SELECT 1 FROM user_recipes WHERE recipe_id = ? AND user_id <> ? LIMIT 1')
       .get(id, userId);
-    if (otherUsersHaveState) return false;
+    const otherUsersPlannedIt = db
+      .prepare(
+        `SELECT 1 FROM meals m JOIN weekly_calendars wc ON wc.id = m.calendar_id
+          WHERE m.recipe_id = ? AND wc.user_id <> ? AND m.source_proposal_id IS NULL LIMIT 1`
+      )
+      .get(id, userId);
+    if (otherUsersHaveState || otherUsersPlannedIt) return false;
+    // Planned meals outlive the recipe under its name; shared ones also carry their own copy.
+    db.prepare(
+      `UPDATE meals SET custom_meal = COALESCE(NULLIF(custom_meal, ''), ?), recipe_id = NULL
+        WHERE recipe_id = ?`
+    ).run(existing.name, id);
     db.prepare('DELETE FROM user_recipes WHERE recipe_id = ? AND user_id = ?').run(id, userId);
     return (
       db

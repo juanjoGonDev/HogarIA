@@ -45,7 +45,8 @@
   margin-inline-start: auto;
 }
 
-.recipe-detail-page__favorite {
+.recipe-detail-page__favorite,
+.recipe-detail-page__delete {
   flex: 0 0 44px;
   width: 44px;
 }

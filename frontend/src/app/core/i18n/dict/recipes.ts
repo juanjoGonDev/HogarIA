@@ -163,6 +163,14 @@ export const recipesEs = {
   'recipes.step_photo_failed': 'No se pudo cargar la foto.',
   'recipes.step_photo_retry': 'Buscar de nuevo',
   'recipes.edit_recipe': 'Editar receta',
+  'recipes.delete_recipe': 'Borrar receta',
+  'recipes.delete_title': '¿Borrar «{name}»?',
+  'recipes.delete_message':
+    'No se puede deshacer. Las comidas planificadas con ella seguirán en el calendario, pero solo con su nombre.',
+  'recipes.deleted': 'Receta borrada',
+  'recipes.delete_in_use':
+    'Otra persona la tiene guardada o en su calendario, así que no se puede borrar.',
+  'recipes.delete_failed': 'No se pudo borrar la receta. Inténtalo de nuevo.',
   'recipes.create_manual': 'Nueva receta',
   'recipes.editor.title': 'Editar receta',
   'recipes.editor.create_title': 'Nueva receta',
@@ -572,6 +580,14 @@ export const recipesEn: Record<keyof typeof recipesEs, string> = {
   'recipes.step_photo_failed': 'The photo could not be loaded.',
   'recipes.step_photo_retry': 'Search again',
   'recipes.edit_recipe': 'Edit recipe',
+  'recipes.delete_recipe': 'Delete recipe',
+  'recipes.delete_title': 'Delete “{name}”?',
+  'recipes.delete_message':
+    'This cannot be undone. Meals planned with it stay in the calendar, but only by name.',
+  'recipes.deleted': 'Recipe deleted',
+  'recipes.delete_in_use':
+    'Someone else has it saved or in their calendar, so it cannot be deleted.',
+  'recipes.delete_failed': 'The recipe could not be deleted. Try again.',
   'recipes.create_manual': 'New recipe',
   'recipes.editor.title': 'Edit recipe',
   'recipes.editor.create_title': 'New recipe',

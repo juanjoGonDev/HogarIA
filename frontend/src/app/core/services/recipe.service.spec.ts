@@ -558,18 +558,20 @@ describe('RecipeService', () => {
     service.loadRecipes();
     http.expectOne('/api/recipes').flush({ data: { recipes: [first, second], total: 2 } });
 
-    let result: boolean | undefined;
-    service.deleteRecipe(first.id).subscribe((value) => (result = value));
+    const total = service.total();
+    let deleted = false;
+    service.deleteRecipe(first.id).subscribe(() => (deleted = true));
     http.expectOne({ method: 'DELETE', url: `/api/recipes/${first.id}` }).flush({ success: true });
-    expect(result).toBeTrue();
+    expect(deleted).toBeTrue();
     expect(service.recipes()).toEqual([second]);
+    expect(service.total()).toBe(Math.max(0, total - 1));
 
-    let failed: boolean | undefined;
-    service.deleteRecipe(second.id).subscribe((value) => (failed = value));
-    http
-      .expectOne({ method: 'DELETE', url: `/api/recipes/${second.id}` })
-      .flush({}, { status: 500, statusText: 'Server Error' });
-    expect(failed).toBeFalse();
+    let status = 0;
+    service.deleteRecipe(second.id).subscribe({ error: (error) => (status = error.status) });
+    const refused = http.expectOne({ method: 'DELETE', url: `/api/recipes/${second.id}` });
+    expect(refused.request.context.get(SILENT_TOAST)).toBeTrue();
+    refused.flush({}, { status: 409, statusText: 'Conflict' });
+    expect(status).toBe(409);
     expect(service.recipes()).toEqual([second]);
   });
 });
