@@ -37,6 +37,7 @@ export default defineConfig({
   // receipt queue actions, whose browser requests are flaky through the Angular dev proxy.
   // Running all 178 desktop/mobile cases here exceeded the CI job's 30-minute limit.
   testMatch: [
+    '**/ai-action-assistant.spec.ts',
     '**/ai-provider-settings.spec.ts',
     '**/ai-background-request.spec.ts',
     '**/register-contract.spec.ts',

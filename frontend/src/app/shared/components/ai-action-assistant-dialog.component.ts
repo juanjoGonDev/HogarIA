@@ -181,6 +181,7 @@ type AssistantFieldKey =
   | 'startTime'
   | 'endTime'
   | 'allDay'
+  | 'recurrence'
   | 'sharedWithHousehold'
   | 'description'
   | 'difficulty'
@@ -220,6 +221,7 @@ const FIELD_LABELS: Record<AssistantFieldKey, TranslationKey> = {
   startTime: 'ai_assistant.field.startTime',
   endTime: 'ai_assistant.field.endTime',
   allDay: 'ai_assistant.field.allDay',
+  recurrence: 'ai_assistant.field.recurrence',
   sharedWithHousehold: 'ai_assistant.field.sharedWithHousehold',
   description: 'ai_assistant.field.description',
   difficulty: 'ai_assistant.field.difficulty',
@@ -267,6 +269,13 @@ const EVENT_KINDS: Array<{ value: string; labelKey: TranslationKey }> = [
   { value: 'shopping', labelKey: 'ai_assistant.event_kind.shopping' },
   { value: 'personal', labelKey: 'ai_assistant.event_kind.personal' },
   { value: 'other', labelKey: 'ai_assistant.event_kind.other' }
+];
+const EVENT_RECURRENCES: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'none', labelKey: 'ai_assistant.recurrence.none' },
+  { value: 'daily', labelKey: 'ai_assistant.recurrence.daily' },
+  { value: 'weekly', labelKey: 'ai_assistant.recurrence.weekly' },
+  { value: 'monthly', labelKey: 'ai_assistant.recurrence.monthly' },
+  { value: 'yearly', labelKey: 'ai_assistant.recurrence.yearly' }
 ];
 const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
   { value: 'easy', labelKey: 'ai_assistant.difficulty.easy' },
@@ -3786,7 +3795,14 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
             true,
             PANTRY_UNITS.map((value) => ({ value, label: value }))
           ),
-          this.field('category', ['category'], action.payload.category, 'text', true),
+          this.field(
+            'category',
+            ['category'],
+            action.payload.category,
+            'select',
+            true,
+            this.pantryCategoryChoices(action.payload.category)
+          ),
           this.field('expirationDate', ['expirationDate'], action.payload.expirationDate, 'date'),
           this.field('location', ['location'], action.payload.location, 'select', true, [
             { value: 'pantry', label: this.i18n.t('ai_assistant.location.pantry') },
@@ -4005,6 +4021,17 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
           this.field('startTime', ['startTime'], action.payload.startTime, 'time'),
           this.field('endTime', ['endTime'], action.payload.endTime, 'time'),
           this.field('allDay', ['allDay'], action.payload.allDay, 'checkbox'),
+          this.field(
+            'recurrence',
+            ['recurrence'],
+            action.payload.recurrence ?? 'none',
+            'select',
+            true,
+            EVENT_RECURRENCES.map(({ value, labelKey }) => ({
+              value,
+              label: this.i18n.t(labelKey)
+            }))
+          ),
           this.field(
             'sharedWithHousehold',
             ['sharedWithHousehold'],
@@ -4650,7 +4677,7 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
       return (
         target.kind === 'calendar-event' &&
         Boolean(target.id) &&
-        target.householdId === this.proposalHouseholdId &&
+        (target.householdId === null || target.householdId === this.proposalHouseholdId) &&
         snapshot.source === 'user' &&
         snapshot.recurrence === 'none' &&
         this.comparableName(action.payload.targetTitle) === this.comparableName(snapshot.title) &&
@@ -5539,6 +5566,10 @@ export class AiActionAssistantDialogComponent implements OnDestroy {
       this.closeConfirmationPending.set(false);
     }
     if (discard) {
+      const waiting = [this.requestSubscription, ...this.mealRequestSubscriptions].some(
+        (subscription) => subscription && !subscription.closed
+      );
+      if (waiting) this.assistant.cancel().subscribe({ error: () => undefined });
       this.requestSubscription?.unsubscribe();
       this.mealRequestSubscriptions.forEach((subscription) => subscription.unsubscribe());
       this.dismiss.emit();

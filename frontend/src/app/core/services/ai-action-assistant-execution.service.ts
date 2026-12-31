@@ -196,7 +196,8 @@ export class AiActionAssistantExecutionService {
         await this.updateHouseholdTask(action, expectedHouseholdId);
         return;
 
-      case 'calendar.create_event':
+      case 'calendar.create_event': {
+        const { recurrence } = action.payload;
         await this.post(
           '/calendar/events',
           {
@@ -206,6 +207,10 @@ export class AiActionAssistantExecutionService {
             startTime: action.payload.startTime,
             endTime: action.payload.endTime,
             allDay: action.payload.allDay,
+            recurrenceRule:
+              recurrence && recurrence !== 'none'
+                ? { frequency: recurrence, interval: 1, end: { type: 'never' } }
+                : null,
             sharedWithHousehold: action.payload.sharedWithHousehold,
             location: action.payload.location,
             notes: action.payload.notes
@@ -214,6 +219,7 @@ export class AiActionAssistantExecutionService {
           action.id
         );
         return;
+      }
 
       case 'calendar.update_event':
         await this.updateCalendarEvent(action, expectedHouseholdId);
@@ -593,7 +599,7 @@ export class AiActionAssistantExecutionService {
       !target ||
       target.kind !== 'calendar-event' ||
       !target.id ||
-      target.householdId !== householdId ||
+      (target.householdId !== null && target.householdId !== householdId) ||
       target.snapshot.source !== 'user' ||
       target.snapshot.recurrence !== 'none' ||
       this.comparable(target.snapshot.title) !== this.comparable(action.payload.targetTitle) ||
@@ -653,7 +659,7 @@ export class AiActionAssistantExecutionService {
           assistantAction: {
             operation: 'update_event',
             targetId: target.id,
-            householdId: target.householdId,
+            householdId,
             before
           }
         },

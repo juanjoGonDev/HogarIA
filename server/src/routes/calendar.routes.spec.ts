@@ -794,150 +794,158 @@ describe('calendario de la casa (§8f)', () => {
     expect(updated.title).toBe(event.title);
   });
 
-  it('aplica una actualización del asistente con preimagen y replay idempotente', async () => {
-    const alice = await makeUser('calendar-assistant-alice', householdId, 'Alice');
-    db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(householdId, alice.id);
-    db.prepare(
-      `INSERT INTO household_members (id, household_id, user_id, role, is_active)
+  it.each([
+    ['compartido', householdId],
+    ['privado', null]
+  ])(
+    'aplica una actualización del asistente a un evento %s con preimagen y replay idempotente',
+    async (_scope, eventHouseholdId) => {
+      const alice = await makeUser('calendar-assistant-alice', householdId, 'Alice');
+      db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(householdId, alice.id);
+      db.prepare(
+        `INSERT INTO household_members (id, household_id, user_id, role, is_active)
        VALUES (?, ?, ?, 'admin', 1)`
-    ).run('calendar-assistant-membership', householdId, alice.id);
-    const targetId = 'calendar-assistant-target';
-    db.prepare(
-      `INSERT INTO calendar_events
+      ).run('calendar-assistant-membership', householdId, alice.id);
+      const targetId = 'calendar-assistant-target';
+      db.prepare(
+        `INSERT INTO calendar_events
         (id, household_id, user_id, title, kind, date, start_time, end_time, all_day, notes, location, source)
        VALUES (?, ?, ?, ?, 'appointment', '2026-10-20', '09:00', '11:00', 0, 'Revisar frenos', 'Taller', 'user')`
-    ).run(targetId, householdId, alice.id, 'Revisión del coche');
-    const raw = db
-      .prepare(
-        `SELECT household_id AS householdId, title, kind, date, start_time AS startTime,
-                end_time AS endTime, all_day AS allDay, color, notes, location, recurrence,
-                recurrence_rule AS recurrenceRule, exceptions, source, updated_at AS updatedAt
-           FROM calendar_events WHERE id = ?`
-      )
-      .get(targetId) as any;
-    const before = { ...raw, allDay: Boolean(raw.allDay) };
-    const body = {
-      changes: { startTime: '10:30' },
-      assistantAction: {
-        operation: 'update_event',
-        targetId,
-        householdId,
-        before
-      }
-    };
-    const actionId = 'a10d7286-73d1-4da1-8d3c-8e855a66b0a1';
-
-    const updated = await assistantCall(
-      alice,
-      'PATCH',
-      `/events/${targetId}/assistant-update`,
-      body,
-      householdId,
-      actionId
-    );
-    const updatedBody = await updated.json();
-    expect(updated.status, JSON.stringify(updatedBody)).toBe(200);
-    expect(updatedBody).toMatchObject({
-      success: true,
-      data: { id: targetId, title: 'Revisión del coche', startTime: '10:30' }
-    });
-
-    const replay = await assistantCall(
-      alice,
-      'PATCH',
-      `/events/${targetId}/assistant-update`,
-      body,
-      householdId,
-      actionId
-    );
-    expect(replay.status).toBe(200);
-    expect(await replay.json()).toMatchObject({ success: true, idempotent: true });
-    expect(
-      db.prepare('SELECT start_time AS startTime FROM calendar_events WHERE id = ?').get(targetId)
-    ).toEqual({ startTime: '10:30' });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM assistant_action_results').get()).toEqual({
-      count: 1
-    });
-
-    const conflictingReplay = await assistantCall(
-      alice,
-      'PATCH',
-      `/events/${targetId}/assistant-update`,
-      { ...body, changes: { title: 'Cita falsa' } },
-      householdId,
-      actionId
-    );
-    expect(conflictingReplay.status).toBe(409);
-    expect(await conflictingReplay.json()).toMatchObject({ code: 'ASSISTANT_ACTION_ID_CONFLICT' });
-
-    const currentRaw = db
-      .prepare(
-        `SELECT household_id AS householdId, title, kind, date, start_time AS startTime,
-                end_time AS endTime, all_day AS allDay, color, notes, location, recurrence,
-                recurrence_rule AS recurrenceRule, exceptions, source, updated_at AS updatedAt
-           FROM calendar_events WHERE id = ?`
-      )
-      .get(targetId) as any;
-    const invalidRange = await assistantCall(
-      alice,
-      'PATCH',
-      `/events/${targetId}/assistant-update`,
-      {
-        changes: { endTime: '10:00' },
-        assistantAction: {
-          ...body.assistantAction,
-          before: { ...currentRaw, allDay: Boolean(currentRaw.allDay) }
-        }
-      },
-      householdId,
-      'b20d7286-73d1-4da1-8d3c-8e855a66b0a2'
-    );
-    expect(invalidRange.status).toBe(400);
-    expect(await invalidRange.json()).toMatchObject({ code: 'INVALID_EVENT_TIME_RANGE' });
-
-    const stale = await assistantCall(
-      alice,
-      'PATCH',
-      `/events/${targetId}/assistant-update`,
-      body,
-      householdId,
-      'c30d7286-73d1-4da1-8d3c-8e855a66b0a3'
-    );
-    expect(stale.status).toBe(409);
-    expect(await stale.json()).toMatchObject({ code: 'ASSISTANT_EVENT_STALE' });
-    expect(
-      db
+      ).run(targetId, eventHouseholdId, alice.id, 'Revisión del coche');
+      const raw = db
         .prepare(
-          'SELECT start_time AS startTime, end_time AS endTime FROM calendar_events WHERE id = ?'
+          `SELECT household_id AS householdId, title, kind, date, start_time AS startTime,
+                end_time AS endTime, all_day AS allDay, color, notes, location, recurrence,
+                recurrence_rule AS recurrenceRule, exceptions, source, updated_at AS updatedAt
+           FROM calendar_events WHERE id = ?`
         )
-        .get(targetId)
-    ).toEqual({ startTime: '10:30', endTime: '11:00' });
+        .get(targetId) as any;
+      const before = { ...raw, allDay: Boolean(raw.allDay) };
+      const body = {
+        changes: { startTime: '10:30' },
+        assistantAction: {
+          operation: 'update_event',
+          targetId,
+          householdId,
+          before
+        }
+      };
+      const actionId = 'a10d7286-73d1-4da1-8d3c-8e855a66b0a1';
 
-    db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
-      'calendar-other-house',
-      'Otra casa',
-      'CALOTHER'
-    );
-    db.prepare(
-      "INSERT INTO household_members (id, household_id, user_id, role, is_active) VALUES (?, ?, ?, 'admin', 1)"
-    ).run('calendar-other-membership', 'calendar-other-house', alice.id);
-    db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(
-      'calendar-other-house',
-      alice.id
-    );
-    const changedHousehold = await assistantCall(
-      alice,
-      'PATCH',
-      `/events/${targetId}/assistant-update`,
-      body,
-      householdId,
-      'd40d7286-73d1-4da1-8d3c-8e855a66b0a4'
-    );
-    expect(changedHousehold.status).toBe(409);
-    expect(await changedHousehold.json()).toMatchObject({
-      code: 'ASSISTANT_HOUSEHOLD_CONTEXT_CHANGED'
-    });
-  });
+      const updated = await assistantCall(
+        alice,
+        'PATCH',
+        `/events/${targetId}/assistant-update`,
+        body,
+        householdId,
+        actionId
+      );
+      const updatedBody = await updated.json();
+      expect(updated.status, JSON.stringify(updatedBody)).toBe(200);
+      expect(updatedBody).toMatchObject({
+        success: true,
+        data: { id: targetId, title: 'Revisión del coche', startTime: '10:30' }
+      });
+
+      const replay = await assistantCall(
+        alice,
+        'PATCH',
+        `/events/${targetId}/assistant-update`,
+        body,
+        householdId,
+        actionId
+      );
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toMatchObject({ success: true, idempotent: true });
+      expect(
+        db.prepare('SELECT start_time AS startTime FROM calendar_events WHERE id = ?').get(targetId)
+      ).toEqual({ startTime: '10:30' });
+      expect(db.prepare('SELECT COUNT(*) AS count FROM assistant_action_results').get()).toEqual({
+        count: 1
+      });
+
+      const conflictingReplay = await assistantCall(
+        alice,
+        'PATCH',
+        `/events/${targetId}/assistant-update`,
+        { ...body, changes: { title: 'Cita falsa' } },
+        householdId,
+        actionId
+      );
+      expect(conflictingReplay.status).toBe(409);
+      expect(await conflictingReplay.json()).toMatchObject({
+        code: 'ASSISTANT_ACTION_ID_CONFLICT'
+      });
+
+      const currentRaw = db
+        .prepare(
+          `SELECT household_id AS householdId, title, kind, date, start_time AS startTime,
+                end_time AS endTime, all_day AS allDay, color, notes, location, recurrence,
+                recurrence_rule AS recurrenceRule, exceptions, source, updated_at AS updatedAt
+           FROM calendar_events WHERE id = ?`
+        )
+        .get(targetId) as any;
+      const invalidRange = await assistantCall(
+        alice,
+        'PATCH',
+        `/events/${targetId}/assistant-update`,
+        {
+          changes: { endTime: '10:00' },
+          assistantAction: {
+            ...body.assistantAction,
+            before: { ...currentRaw, allDay: Boolean(currentRaw.allDay) }
+          }
+        },
+        householdId,
+        'b20d7286-73d1-4da1-8d3c-8e855a66b0a2'
+      );
+      expect(invalidRange.status).toBe(400);
+      expect(await invalidRange.json()).toMatchObject({ code: 'INVALID_EVENT_TIME_RANGE' });
+
+      const stale = await assistantCall(
+        alice,
+        'PATCH',
+        `/events/${targetId}/assistant-update`,
+        body,
+        householdId,
+        'c30d7286-73d1-4da1-8d3c-8e855a66b0a3'
+      );
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({ code: 'ASSISTANT_EVENT_STALE' });
+      expect(
+        db
+          .prepare(
+            'SELECT start_time AS startTime, end_time AS endTime FROM calendar_events WHERE id = ?'
+          )
+          .get(targetId)
+      ).toEqual({ startTime: '10:30', endTime: '11:00' });
+
+      db.prepare('INSERT INTO households (id, name, invite_code) VALUES (?, ?, ?)').run(
+        'calendar-other-house',
+        'Otra casa',
+        'CALOTHER'
+      );
+      db.prepare(
+        "INSERT INTO household_members (id, household_id, user_id, role, is_active) VALUES (?, ?, ?, 'admin', 1)"
+      ).run('calendar-other-membership', 'calendar-other-house', alice.id);
+      db.prepare('UPDATE users SET household_id = ? WHERE id = ?').run(
+        'calendar-other-house',
+        alice.id
+      );
+      const changedHousehold = await assistantCall(
+        alice,
+        'PATCH',
+        `/events/${targetId}/assistant-update`,
+        body,
+        householdId,
+        'd40d7286-73d1-4da1-8d3c-8e855a66b0a4'
+      );
+      expect(changedHousehold.status).toBe(409);
+      expect(await changedHousehold.json()).toMatchObject({
+        code: 'ASSISTANT_HOUSEHOLD_CONTEXT_CHANGED'
+      });
+    }
+  );
 
   it('acepta preimagen con updatedAt normalizado por la API sin perder CAS', async () => {
     const alice = await makeUser('calendar-assistant-timestamp-alice', householdId, 'Alice');

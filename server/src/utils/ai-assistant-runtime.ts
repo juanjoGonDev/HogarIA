@@ -3,7 +3,8 @@ import type { AiConfigRow, AiMessage } from './ai-client.js';
 import type { AiResponseFormat } from '../schemas/ai-response-format.js';
 import { getDatabase } from '../config/database.js';
 
-const activeUsers = new Set<string>();
+/** The job each person is waiting for; null until the queue has accepted it. */
+const activeUsers = new Map<string, string | null>();
 const activeConfigs = new Set<string>();
 
 function simplifyOllamaSchema(schema: unknown): unknown {
@@ -60,7 +61,7 @@ export async function callAssistantAITransient(input: {
     );
   }
 
-  activeUsers.add(input.userId);
+  activeUsers.set(input.userId, null);
   activeConfigs.add(configId);
   try {
     const localOllama = isLocalOllamaConfig(input.config.base_url);
@@ -80,7 +81,7 @@ export async function callAssistantAITransient(input: {
       await import('./ticket-queue.js');
     const db = getDatabase();
     const requestOptions = localOllama ? { reasoning_effort: 'none' as const } : {};
-    return await submitAiTask({
+    const job = submitAiTask({
       db,
       userId: input.userId,
       householdId: input.config.household_id ?? null,
@@ -97,9 +98,19 @@ export async function callAssistantAITransient(input: {
           onDiagnostic: (diagnostic) =>
             persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
         })
-    }).result;
+    });
+    activeUsers.set(input.userId, job.id);
+    return await job.result;
   } finally {
     activeUsers.delete(input.userId);
     activeConfigs.delete(configId);
   }
+}
+
+/** Discarding a draft is explicit, unlike a lost connection: it frees the assistant right away. */
+export async function cancelAssistantAI(userId: string): Promise<boolean> {
+  const jobId = activeUsers.get(userId);
+  if (!jobId) return false;
+  const { pararTrabajo } = await import('./ticket-queue.js');
+  return pararTrabajo(jobId);
 }

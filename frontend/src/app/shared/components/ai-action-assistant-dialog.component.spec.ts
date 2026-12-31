@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { EMPTY, NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { AiActionAssistantService } from '../../core/services/ai-action-assistant.service';
 import { AiActionAssistantExecutionService } from '../../core/services/ai-action-assistant-execution.service';
 import { HouseholdService } from '../../core/services/household.service';
@@ -56,8 +57,10 @@ describe('AiActionAssistantDialogComponent', () => {
     assistant = jasmine.createSpyObj<AiActionAssistantService>('AiActionAssistantService', [
       'propose',
       'refine',
-      'refineBatch'
+      'refineBatch',
+      'cancel'
     ]);
+    assistant.cancel.and.returnValue(of(null));
     execution = jasmine.createSpyObj<AiActionAssistantExecutionService>(
       'AiActionAssistantExecutionService',
       ['execute']
@@ -276,6 +279,22 @@ describe('AiActionAssistantDialogComponent', () => {
     const error = fixture.nativeElement.querySelector('#ai-assistant-prompt-error') as HTMLElement;
     expect(error.getAttribute('role')).toBe('alert');
     expect(error.textContent).toContain('Escribe una petición');
+  });
+
+  it('stops the assistant only when a draft still in progress is discarded', async () => {
+    const confirm = spyOn(TestBed.inject(ConfirmService), 'confirm');
+    assistant.propose.and.returnValue(NEVER);
+    component.prompt.set('Añade lentejas');
+    component.propose();
+    expect(assistant.propose).toHaveBeenCalledTimes(1);
+
+    confirm.and.resolveTo(false);
+    await component.requestClose();
+    expect(assistant.cancel).not.toHaveBeenCalled();
+
+    confirm.and.resolveTo(true);
+    await component.requestClose();
+    expect(assistant.cancel).toHaveBeenCalledTimes(1);
   });
 
   it('keeps interpretation and review read-only until the final explicit confirmation', async () => {

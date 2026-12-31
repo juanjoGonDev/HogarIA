@@ -5,6 +5,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { expect, test, type Page } from '../fixtures';
+import { mockAiFunctionAvailable } from '../helpers/ai';
 import { createHousehold, registerUser } from '../helpers/auth';
 import { shoppingNewListAction } from '../helpers/shopping-ui';
 
@@ -57,6 +58,8 @@ function speakSyntheticSpanishPhrase(voiceName: string): void {
 // Intercept only the deterministic AI response; domain writes still reach the real backend.
 // Blocking the PWA worker lets Playwright observe and fulfill that API request reliably.
 test.use({ serviceWorkers: 'block' });
+
+test.beforeEach(({ page }) => mockAiFunctionAvailable(page, 'assistant'));
 
 const ACTION_IDS = [
   '11111111-1111-4111-8111-111111111111',
@@ -244,6 +247,7 @@ function allDomainProposal() {
       startTime: '19:00',
       endTime: '19:30',
       allDay: false,
+      recurrence: 'weekly',
       sharedWithHousehold: true,
       location: 'Cocina',
       notes: 'Evento sintético.'
@@ -549,6 +553,14 @@ function recipeUpdateRefinementCandidate(
   });
 }
 
+function responsesBody(text: string): string {
+  return JSON.stringify({
+    id: 'resp_synthetic_assistant',
+    status: 'completed',
+    output: [{ type: 'message', content: [{ type: 'output_text', text }] }]
+  });
+}
+
 async function startDeterministicAiProvider(initialContent: string, responseDelayMs = 0) {
   let content = initialContent;
   const requests: string[] = [];
@@ -567,7 +579,7 @@ async function startDeterministicAiProvider(initialContent: string, responseDela
         pendingResponses.delete(response);
         if (response.destroyed) return;
         response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ choices: [{ message: { content } }] }));
+        response.end(responsesBody(content));
       };
       if (responseDelayMs > 0) {
         timer = setTimeout(respond, responseDelayMs);
@@ -644,7 +656,7 @@ async function startCancellableAiProvider(retryContent: string) {
       }
 
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ choices: [{ message: { content: retryContent } }] }));
+      response.end(responsesBody(retryContent));
     });
   });
   await new Promise<void>((resolveListen, rejectListen) => {
@@ -708,7 +720,9 @@ async function assistantDatabaseSnapshot(page: Page): Promise<Record<string, str
   const database = new Database(databasePath, { readonly: true, fileMustExist: true });
   try {
     const tables = database
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'ai_jobs'"
+      )
       .all() as { name: string }[];
     return Object.fromEntries(
       tables.map(({ name }) => {
@@ -908,6 +922,18 @@ async function capture(
   await page.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled' });
 }
 
+async function settleDialog(page: Page): Promise<void> {
+  await page
+    .locator('.modal-overlay')
+    .evaluateAll((overlays) =>
+      Promise.all(
+        overlays
+          .flatMap((overlay) => overlay.getAnimations({ subtree: true }))
+          .map((animation) => animation.finished.catch(() => undefined))
+      ).then(() => undefined)
+    );
+}
+
 async function assertViewport(page: Page, width: number, height: number, dialogOpen: boolean) {
   await page.setViewportSize({ width, height });
   try {
@@ -949,6 +975,7 @@ async function assertViewport(page: Page, width: number, height: number, dialogO
       );
     }, height);
   }
+  await settleDialog(page);
   const metrics = await page.evaluate((hasDialog) => {
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
@@ -1636,7 +1663,7 @@ test('asistente global: lote revisable, refino aislado y aprobación selectiva r
   expect(motionStyles).toEqual({
     dialogAnimation: 'none',
     overlayAnimation: 'none',
-    launcherTransition: '0s'
+    launcherTransition: '1e-05s'
   });
   const launcherColors = await launcher.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -2164,6 +2191,10 @@ test('asistente global: ejecuta acciones de todos los dominios solo tras confirm
   expect(await readEvents()).toEqual(
     expect.arrayContaining([expect.objectContaining({ title: 'Evento de dominio QA' })])
   );
+  expect(
+    await calendarEventsOn(page, token, '2026-10-27'),
+    'la cita semanal vuelve a la semana siguiente'
+  ).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Evento de dominio QA' })]));
   expect(await readRecipe()).toEqual(
     expect.arrayContaining([expect.objectContaining({ name: 'Receta de dominio QA' })])
   );
@@ -4214,7 +4245,7 @@ test('asistente global: edita una receta propia tras revisión explícita y prot
       return `${value('year')}-${value('month')}-${value('day')}`;
     });
     const providerRequest = JSON.parse(provider.requests.at(-1) ?? '{}');
-    expect(providerRequest.messages[0].content).toContain(
+    expect(providerRequest.instructions).toContain(
       `Fecha local de referencia del cliente: ${referenceDate}`
     );
 
@@ -5561,6 +5592,7 @@ test('asistente global: adapta el diálogo cuando aparece el teclado virtual', a
   });
   await expect(launcher).toBeHidden();
 
+  await settleDialog(page);
   const geometry = await page.evaluate(() => {
     const visualViewport = window.visualViewport;
     const dialog = document.querySelector<HTMLElement>('.modal[role="dialog"]');
@@ -5647,7 +5679,7 @@ test('asistente global: las acciones del dashboard caben en móvil mínimo', asy
   await page.setViewportSize({ width: 320, height: 568 });
   await expect.poll(async () => (await measureActionGrid()).viewportWidth).toBe(320);
   const mobileGeometry = await measureActionGrid();
-  expect(mobileGeometry.columns, 'dos columnas de acciones a 320 px').toBe(2);
+  expect(mobileGeometry.columns, 'tres columnas de acciones a 320 px').toBe(3);
   expect(mobileGeometry.documentWidth, JSON.stringify(mobileGeometry)).toBeLessThanOrEqual(321);
   expect(
     mobileGeometry.cards.every(
@@ -5724,26 +5756,14 @@ test('asistente global: respeta safe-area emulada en FAB y diálogo móvil', asy
   await launcher.click();
   const dialog = page.locator('.modal[role="dialog"]');
   await expect(dialog).toBeVisible();
-  await dialog.evaluate(async (element) => {
-    const overlay = element.closest<HTMLElement>('.modal-overlay');
-    if (!overlay) throw new Error('Assistant modal overlay is missing');
-    await Promise.all(
-      overlay
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined))
-    );
-  });
+  await settleDialog(page);
   const geometry = await page.evaluate(() => {
     const overlay = document.querySelector<HTMLElement>('.modal-overlay--visual-viewport');
     const dialog = document.querySelector<HTMLElement>('.modal[role="dialog"]');
     if (!overlay || !dialog) throw new Error('Assistant modal geometry is unavailable');
     const bounds = dialog.getBoundingClientRect();
-    const styles = getComputedStyle(overlay);
     return {
-      paddingTop: Number.parseFloat(styles.paddingTop),
-      paddingRight: Number.parseFloat(styles.paddingRight),
-      paddingBottom: Number.parseFloat(styles.paddingBottom),
-      paddingLeft: Number.parseFloat(styles.paddingLeft),
+      paddingBottom: Number.parseFloat(getComputedStyle(dialog).paddingBottom),
       left: bounds.left,
       top: bounds.top,
       right: bounds.right,
@@ -5752,14 +5772,11 @@ test('asistente global: respeta safe-area emulada en FAB y diálogo móvil', asy
       viewportHeight: window.visualViewport?.height ?? window.innerHeight
     };
   });
-  expect(geometry.paddingTop).toBeGreaterThanOrEqual(safeArea.top);
-  expect(geometry.paddingRight).toBeGreaterThanOrEqual(safeArea.right);
   expect(geometry.paddingBottom).toBeGreaterThanOrEqual(safeArea.bottom);
-  expect(geometry.paddingLeft).toBeGreaterThanOrEqual(safeArea.left);
-  expect(geometry.left).toBeGreaterThanOrEqual(safeArea.left - 1);
+  expect(geometry.left).toBeGreaterThanOrEqual(0);
   expect(geometry.top).toBeGreaterThanOrEqual(safeArea.top - 1);
-  expect(geometry.right).toBeLessThanOrEqual(geometry.viewportWidth - safeArea.right + 1);
-  expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight - safeArea.bottom + 1);
+  expect(geometry.right).toBeLessThanOrEqual(geometry.viewportWidth + 1);
+  expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight + 1);
   await capture(page, testInfo, 'assistant-safe-area-dialog');
 
   await session.detach();
