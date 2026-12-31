@@ -24,7 +24,7 @@ export const productCatalogEs = {
   'product_catalog.uds': 'uds',
 
   'pending_actions.titulo': 'Acciones pendientes',
-  'pending_actions.subtitulo': 'Cambios que propone la IA. No se aplica nada hasta que lo aceptas.',
+  'pending_actions.subtitulo': 'Cambios propuestos. No se aplica nada hasta que lo aceptas.',
   'pending_actions.buscar': 'Buscar con IA',
   'pending_actions.buscando': 'Buscando…',
   'pending_actions.pestanas': 'Estado de las acciones',
@@ -32,7 +32,7 @@ export const productCatalogEs = {
   'pending_actions.resueltas': 'Historial',
   'pending_actions.vacio': 'No hay nada pendiente',
   'pending_actions.vacio_texto':
-    'Al confirmar un ticket aparecerán aquí las propuestas. También puedes buscar entre lo que ya tienes guardado.',
+    'Aquí verás lo que caduca, lo que falta por clasificar y lo que propongan los tickets.',
   'pending_actions.historial_vacio': 'Todavía no has resuelto ninguna acción',
   'pending_actions.seleccionar': 'Seleccionar {name}',
   'pending_actions.seleccionar_todo': 'Seleccionar todo',
@@ -58,7 +58,23 @@ export const productCatalogEs = {
   'pending_actions.guardada_ok': 'Propuesta guardada',
   'pending_actions.propuestas_ok': 'Propuestas nuevas: {n}',
   'pending_actions.propuestas_ninguna': 'No hay nada nuevo que proponer',
-  'pending_actions.ya_resuelta': 'Otra persona ya la había resuelto'
+  'pending_actions.ya_resuelta':
+    'No ha cambiado nada: ya estaba resuelta o el motivo ha desaparecido',
+  'pending_actions.tipos': 'Filtrar por tipo',
+  'pending_actions.todas': 'Todas ({n})',
+  'pending_actions.filtro_product_link': 'Unir productos ({n})',
+  'pending_actions.filtro_product_size': 'Falta el tamaño ({n})',
+  'pending_actions.filtro_expired_item': 'Caducados ({n})',
+  'pending_actions.filtro_item_category': 'Sin clasificar ({n})',
+  'pending_actions.filtro_otro': 'Otros ({n})',
+  'pending_actions.tipo_tamano': 'Añadir el tamaño',
+  'pending_actions.tamano_texto': 'Sin él no se compara «{product}» entre tiendas',
+  'pending_actions.tipo_caducado': 'Retirar del inventario',
+  'pending_actions.caducado_texto': 'Caducó el {date}',
+  'pending_actions.caducado_detalle':
+    'Se quedará sin existencias y sin fecha. El producto no se borra.',
+  'pending_actions.tipo_categoria': 'Cambiar la categoría',
+  'pending_actions.categoria_texto': 'De Otros a {category}'
 } as const;
 
 export const productCatalogEn: Record<keyof typeof productCatalogEs, string> = {
@@ -87,7 +103,7 @@ export const productCatalogEn: Record<keyof typeof productCatalogEs, string> = {
   'product_catalog.uds': 'units',
 
   'pending_actions.titulo': 'Pending actions',
-  'pending_actions.subtitulo': 'Changes suggested by AI. Nothing is applied until you accept it.',
+  'pending_actions.subtitulo': 'Suggested changes. Nothing is applied until you accept it.',
   'pending_actions.buscar': 'Search with AI',
   'pending_actions.buscando': 'Searching…',
   'pending_actions.pestanas': 'Action status',
@@ -95,7 +111,7 @@ export const productCatalogEn: Record<keyof typeof productCatalogEs, string> = {
   'pending_actions.resueltas': 'History',
   'pending_actions.vacio': 'Nothing is pending',
   'pending_actions.vacio_texto':
-    'Suggestions appear here when you confirm a receipt. You can also search what you have already saved.',
+    'Expired food, items to sort and suggestions from receipts will show up here.',
   'pending_actions.historial_vacio': 'You have not resolved any action yet',
   'pending_actions.seleccionar': 'Select {name}',
   'pending_actions.seleccionar_todo': 'Select all',
@@ -121,5 +137,20 @@ export const productCatalogEn: Record<keyof typeof productCatalogEs, string> = {
   'pending_actions.guardada_ok': 'Suggestion saved',
   'pending_actions.propuestas_ok': 'New suggestions: {n}',
   'pending_actions.propuestas_ninguna': 'There is nothing new to suggest',
-  'pending_actions.ya_resuelta': 'Someone else had already resolved it'
+  'pending_actions.ya_resuelta': 'Nothing changed: it was already resolved or the reason is gone',
+  'pending_actions.tipos': 'Filter by type',
+  'pending_actions.todas': 'All ({n})',
+  'pending_actions.filtro_product_link': 'Join products ({n})',
+  'pending_actions.filtro_product_size': 'Missing size ({n})',
+  'pending_actions.filtro_expired_item': 'Expired ({n})',
+  'pending_actions.filtro_item_category': 'Uncategorised ({n})',
+  'pending_actions.filtro_otro': 'Other ({n})',
+  'pending_actions.tipo_tamano': 'Add the size',
+  'pending_actions.tamano_texto': 'Without it “{product}” is not compared between stores',
+  'pending_actions.tipo_caducado': 'Take out of the inventory',
+  'pending_actions.caducado_texto': 'Expired on {date}',
+  'pending_actions.caducado_detalle':
+    'It will have no stock and no date. The product is not deleted.',
+  'pending_actions.tipo_categoria': 'Change the category',
+  'pending_actions.categoria_texto': 'From Other to {category}'
 };

@@ -1,8 +1,10 @@
 import { Component, computed, inject, signal, untracked, effect } from '@angular/core';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
+import type { TranslationKey } from '../../core/i18n';
+import { pantryCategoryLabel } from '../../core/i18n/labels';
 import { I18nService } from '../../core/services/i18n.service';
 import { ACTIONS_PAGE, PendingActionsService } from '../../core/services/pending-actions.service';
-import { formatDateTime } from '../../core/time';
+import { formatDateTime, formatDay } from '../../core/time';
 import { onPageDataChange } from '../../core/utils/household-context';
 import { syncTabWithUrl } from '../../core/utils/tab-url';
 import { ProductLinkFormComponent } from '../../shared/components/product-link-form.component';
@@ -23,8 +25,15 @@ import { ProductSizePipe } from '../../shared/pipes/product-size.pipe';
 
 type ActionsTab = 'pending' | 'resolved';
 
+const KIND_FILTERS = {
+  expired_item: 'pending_actions.filtro_expired_item',
+  item_category: 'pending_actions.filtro_item_category',
+  product_size: 'pending_actions.filtro_product_size',
+  product_link: 'pending_actions.filtro_product_link'
+} as const;
+
 /**
- * The changes the AI suggests, waiting for a person. Each kind of action brings its own summary and
+ * The suggested changes, waiting for a person. Each kind of action brings its own summary and
  * editor; a kind this version does not know is still listed and can be marked as reviewed.
  */
 @Component({
@@ -80,6 +89,31 @@ type ActionsTab = 'pending' | 'resolved';
         }
       </div>
 
+      @if (tab() === 'pending' && filters().length > 1) {
+        <div class="actions__buttons" role="group" [attr.aria-label]="'pending_actions.tipos' | t">
+          <button
+            type="button"
+            class="actions__chip"
+            [attr.aria-pressed]="kind() === null"
+            data-test="actions-kind-all"
+            (click)="kind.set(null)"
+          >
+            {{ 'pending_actions.todas' | t: { n: service.pending() } }}
+          </button>
+          @for (filter of filters(); track filter.id) {
+            <button
+              type="button"
+              class="actions__chip"
+              [attr.aria-pressed]="kind() === filter.id"
+              [attr.data-test]="'actions-kind-' + filter.id"
+              (click)="kind.set(filter.id)"
+            >
+              {{ filter.label | t: { n: filter.count } }}
+            </button>
+          }
+        </div>
+      }
+
       @if (failed()) {
         <app-load-error [message]="'pending_actions.error_carga' | t" (retry)="load()" />
       } @else if (loading() && actions().length === 0) {
@@ -119,8 +153,9 @@ type ActionsTab = 'pending' | 'resolved';
                   variant="primary"
                   type="button"
                   [touchTarget]="true"
+                  [disabled]="acceptableIds().length === 0"
                   [loading]="busy()"
-                  (onClick)="resolve(selectedIds(), 'accept')"
+                  (onClick)="resolve(acceptableIds(), 'accept')"
                   >{{ 'pending_actions.aceptar' | t }}</app-button
                 >
               </div>
@@ -140,17 +175,23 @@ type ActionsTab = 'pending' | 'resolved';
                 />
               }
               <button type="button" class="actions__open" (click)="open(action)">
-                @if (linkOf(action); as link) {
-                  <span class="actions__text">{{
-                    'pending_actions.es_producto'
-                      | t: { name: link.name + (link.store ? ' · ' + link.store : '') }
-                  }}</span>
-                  <span class="actions__name">{{ link.product }}</span>
-                  @if (link | packsize; as size) {
-                    <span class="actions__text">{{ size }}</span>
-                  }
+                @if (summaryOf(action); as summary) {
+                  <span class="actions__text">{{ summary.what }}</span>
+                  <span class="actions__name">{{ summary.name }}</span>
+                  <span class="actions__text">{{ summary.why }}</span>
                 } @else {
-                  <span class="actions__name">{{ titleOf(action) }}</span>
+                  @if (linkOf(action); as link) {
+                    <span class="actions__text">{{
+                      'pending_actions.es_producto'
+                        | t: { name: link.name + (link.store ? ' · ' + link.store : '') }
+                    }}</span>
+                    <span class="actions__name">{{ link.product }}</span>
+                    @if (link | packsize; as size) {
+                      <span class="actions__text">{{ size }}</span>
+                    }
+                  } @else {
+                    <span class="actions__name">{{ titleOf(action) }}</span>
+                  }
                 }
                 <span class="actions__date">
                   {{ whenOf(action) }}
@@ -191,6 +232,12 @@ type ActionsTab = 'pending' | 'resolved';
               · {{ statusOf(action) }}
             }
           </p>
+          @if (summaryOf(action); as summary) {
+            <p class="actions__text">{{ summary.why }}</p>
+            @if (action.kind === 'expired_item' && action.status === 'pending') {
+              <p class="actions__text">{{ 'pending_actions.caducado_detalle' | t }}</p>
+            }
+          }
           @if (draft(); as link) {
             <p class="actions__text">
               {{
@@ -204,7 +251,7 @@ type ActionsTab = 'pending' | 'resolved';
               <p class="actions__name">{{ link.product }}</p>
               <p class="actions__text">{{ link | packsize }}</p>
             }
-          } @else {
+          } @else if (!summaryOf(action)) {
             <p class="actions__text">{{ 'pending_actions.tipo_otro_texto' | t }}</p>
           }
 
@@ -233,11 +280,22 @@ type ActionsTab = 'pending' | 'resolved';
                   variant="primary"
                   type="button"
                   [touchTarget]="true"
-                  [disabled]="!complete(link)"
+                  [disabled]="!complete(link) || lacksSize(action.kind, link)"
                   [loading]="busy()"
                   (onClick)="acceptCurrent()"
                   >{{ 'pending_actions.aceptar' | t }}</app-button
                 >
+              } @else {
+                @if (summaryOf(action); as summary) {
+                  <app-button
+                    variant="primary"
+                    type="button"
+                    [touchTarget]="true"
+                    [loading]="busy()"
+                    (onClick)="acceptCurrent()"
+                    >{{ summary.what }}</app-button
+                  >
+                }
               }
             } @else if (action.status === 'reviewed') {
               <app-button
@@ -320,6 +378,29 @@ type ActionsTab = 'pending' | 'resolved';
         color: var(--primary-dark);
         border-bottom-color: var(--primary);
       }
+      .actions__chip {
+        min-height: 44px;
+        padding: 4px var(--space-3);
+        border: 1px solid transparent;
+        border-radius: var(--radius-full);
+        background: var(--bg-tertiary);
+        color: var(--text-secondary);
+        font-size: var(--text-xs);
+        font-weight: var(--font-medium);
+        cursor: pointer;
+      }
+      .actions__chip[aria-pressed='true'] {
+        border-color: currentColor;
+        color: var(--primary-dark);
+        font-weight: var(--font-semibold);
+      }
+      .actions__chip:hover {
+        border-color: var(--border-strong);
+      }
+      .actions__chip:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
       .actions__tab:focus-visible,
       .actions__open:focus-visible {
         outline: 2px solid var(--primary);
@@ -400,6 +481,8 @@ export class PendingActionsComponent {
   ] as const;
 
   readonly tab = signal<ActionsTab>('pending');
+  readonly kind = signal<string | null>(null);
+  readonly filters = signal<{ id: string; label: TranslationKey; count: number }[]>([]);
   readonly actions = signal<PendingAction[]>([]);
   readonly total = signal(0);
   readonly loading = signal(false);
@@ -408,6 +491,12 @@ export class PendingActionsComponent {
   readonly busy = signal(false);
   readonly selected = signal<ReadonlySet<string>>(new Set());
   readonly selectedIds = computed(() => [...this.selected()]);
+  readonly acceptableIds = computed(() =>
+    this.actions()
+      .filter((action) => this.selected().has(action.id))
+      .filter((action) => !this.lacksSize(action.kind, this.linkOf(action)))
+      .map(({ id }) => id)
+  );
   readonly current = signal<PendingAction | null>(null);
   readonly draft = signal<ProductLink | null>(null);
   readonly edited = computed(() => {
@@ -428,6 +517,7 @@ export class PendingActionsComponent {
     });
     effect(() => {
       this.tab();
+      this.kind();
       untracked(() => {
         this.actions.set([]);
         void this.load();
@@ -444,18 +534,30 @@ export class PendingActionsComponent {
     const request = ++this.request;
     this.loading.set(true);
     const offset = more ? this.actions().length : 0;
-    const page = await this.service.list(this.tab(), offset, ACTIONS_PAGE);
+    const kind = this.tab() === 'pending' ? this.kind() : null;
+    const page = await this.service.list(this.tab(), offset, ACTIONS_PAGE, kind);
     if (request !== this.request) return;
     this.loading.set(false);
     this.failed.set(page === null && !more);
     if (!page) return;
+    this.filters.set(
+      Object.entries(page.kinds).map(([id, count]) => ({
+        id,
+        count,
+        label: KIND_FILTERS[id as keyof typeof KIND_FILTERS] ?? 'pending_actions.filtro_otro'
+      }))
+    );
+    if (kind && !page.kinds[kind]) {
+      this.kind.set(null);
+      return;
+    }
     this.actions.update((shown) => (more ? [...shown, ...page.actions] : page.actions));
     this.total.set(page.total);
     if (!more) this.selected.set(new Set());
   }
 
   linkOf(action: PendingAction): ProductLink | null {
-    if (action.kind !== 'product_link') return null;
+    if (action.kind !== 'product_link' && action.kind !== 'product_size') return null;
     const link = action.payload as Partial<ProductLink>;
     return {
       name: link.name ?? '',
@@ -468,7 +570,49 @@ export class PendingActionsComponent {
     };
   }
 
+  /** What accepting does, to which item and why. Joining products has its own layout. */
+  summaryOf(action: PendingAction): { what: string; name: string; why: string } | null {
+    const t = this.i18n.t.bind(this.i18n);
+    const { name, store, product, expiredOn, category, categoryName } = action.payload as Record<
+      string,
+      string | null
+    >;
+    const summary = (what: TranslationKey, why: string, title = name ?? '') => ({
+      what: t(what),
+      name: title,
+      why
+    });
+    switch (action.kind) {
+      case 'expired_item':
+        return summary(
+          'pending_actions.tipo_caducado',
+          t('pending_actions.caducado_texto', { date: formatDay((expiredOn ?? '').slice(0, 10)) })
+        );
+      case 'item_category':
+        return summary(
+          'pending_actions.tipo_categoria',
+          t('pending_actions.categoria_texto', {
+            category: pantryCategoryLabel({ key: category, name: categoryName }, (key) => t(key))
+          })
+        );
+      case 'product_size':
+        return summary(
+          'pending_actions.tipo_tamano',
+          t('pending_actions.tamano_texto', { product: product ?? '' }),
+          [name, store].filter(Boolean).join(' · ')
+        );
+      default:
+        return null;
+    }
+  }
+
+  lacksSize(kind: string, link: ProductLink | null): boolean {
+    return kind === 'product_size' && link?.contentAmount == null;
+  }
+
   titleOf(action: PendingAction): string {
+    const summary = this.summaryOf(action);
+    if (summary) return `${summary.what}: ${summary.name}`;
     if (action.kind !== 'product_link') return this.i18n.t('pending_actions.tipo_otro');
     return `${this.i18n.t('pending_actions.tipo_producto')}: ${this.linkOf(action)?.name}`;
   }

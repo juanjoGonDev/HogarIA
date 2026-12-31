@@ -24,6 +24,7 @@ export interface ProductFormat {
 }
 
 interface CatalogName {
+  personal: boolean;
   nameKey: string;
   storeKey: string;
   productId: string;
@@ -151,7 +152,7 @@ function readNames(db: Database, userId: string, householdId?: string | null): C
   const scope = ownerScope(db, userId, householdId);
   const rows = db
     .prepare(
-      `SELECT n.name_key, n.store_key, p.id AS product_id, p.name AS product_name,
+      `SELECT n.name_key, n.store_key, n.user_id, p.id AS product_id, p.name AS product_name,
               p.name_key AS product_key, f.id AS format_id, f.brand, f.pack_count,
               f.content_amount, f.content_unit
          FROM product_names n
@@ -162,6 +163,7 @@ function readNames(db: Database, userId: string, householdId?: string | null): C
     )
     .all(...scope.params) as any[];
   return rows.map((row) => ({
+    personal: row.user_id !== null,
     nameKey: row.name_key,
     storeKey: row.store_key,
     productId: row.product_id,
@@ -377,6 +379,39 @@ export function priceComparer(
       cheapest
     };
   };
+}
+
+/** Names whose price cannot be compared with the product's other names until their size is known. */
+export function namesWithoutSize(
+  db: Database,
+  userId: string
+): { link: ProductLink; personal: boolean }[] {
+  const names = readNames(db, userId);
+  const namesPerProduct = new Map<string, number>();
+  for (const { productId } of names) {
+    namesPerProduct.set(productId, (namesPerProduct.get(productId) ?? 0) + 1);
+  }
+  const pricesOf = productPrices(db, userId);
+  const missing = new Map<string, { link: ProductLink; personal: boolean }>();
+  for (const entry of names) {
+    if (entry.format.contentAmount !== null || namesPerProduct.get(entry.productId)! < 2) continue;
+    for (const { row, format } of pricesOf(entry.productName).prices) {
+      const key = `${row.product_key}|${storeKeyOf(row.store_name)}`;
+      if (format?.id !== entry.format.id || missing.has(key)) continue;
+      if (comparablePrice(row, format, false)) continue;
+      const link = {
+        name: row.product_name,
+        store: row.store_name?.trim() || null,
+        product: entry.productName,
+        brand: entry.format.brand || null,
+        packCount: entry.format.packCount,
+        contentAmount: null,
+        contentUnit: null
+      };
+      missing.set(key, { link, personal: entry.personal });
+    }
+  }
+  return [...missing.values()];
 }
 
 /** Printed names that have a price and that nobody has classified yet, one per store. */

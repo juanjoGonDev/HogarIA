@@ -36,6 +36,7 @@ beforeEach(() => {
   db.exec(`
     DELETE FROM price_observations; DELETE FROM products; DELETE FROM pending_actions;
     DELETE FROM receipts; DELETE FROM shopping_lists; DELETE FROM ai_configs;
+    DELETE FROM ingredients;
   `);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -313,7 +314,7 @@ describe('the inbox of suggested changes', () => {
     (await call(user, 'GET', `/pending-actions?state=${state}`)).body.data;
 
   it('collects what a receipt proposes without applying it, and only once', async () => {
-    expect(await receipt([{ name: 'AGUA MIN', proposal: size }, { name: 'PAN' }])).toBe(200);
+    expect(await receipt([{ name: 'AGUA MIN', proposal: size }, { name: 'COSA RARA' }])).toBe(200);
     expect(await receipt([{ name: 'AGUA MIN', proposal: size }])).toBe(200);
     const { actions, pending } = await inbox('leo');
     expect(pending).toBe(1);
@@ -377,6 +378,105 @@ describe('the inbox of suggested changes', () => {
     expect((await resolve('accept')).body.data.resolved).toBe(0);
     expect((await call('ana', 'PATCH', '/pending-actions/future', {})).status).toBe(422);
     expect((await resolve('review')).body.data.resolved).toBe(1);
+  });
+
+  describe('what the pantry already knows', () => {
+    const stock = (id: string, name: string, extra: Record<string, unknown> = {}) =>
+      db
+        .prepare(
+          `INSERT INTO ingredients (id, user_id, household_id, name, category, quantity, unit, expiration_date)
+           VALUES (@id, @user, 'casa', @name, @category, @quantity, 'unit', @date)`
+        )
+        .run({ id, name, user: 'ana', category: 'dairy', quantity: 2, date: null, ...extra });
+    const accept = async (id: string, user = 'ana') =>
+      (await call(user, 'POST', '/pending-actions/resolve', { ids: [id], decision: 'accept' })).body
+        .data.resolved;
+    const item = (id: string) =>
+      db
+        .prepare('SELECT quantity, category, expiration_date FROM ingredients WHERE id = ?')
+        .get(id);
+    afterEach(() => db.exec("UPDATE households SET shared_pantry = 1 WHERE id = 'casa'"));
+
+    it('offers to take out what has expired, by its recorded date only', async () => {
+      stock('old', 'Yogur', { date: '2020-01-01' });
+      stock('gone', 'Nata', { date: '2020-01-01', quantity: 0 });
+      stock('fresh', 'Kefir', { date: '2999-01-01' });
+      const { actions, kinds } = await inbox('leo');
+      expect(actions).toHaveLength(1);
+      expect(kinds).toEqual({ expired_item: 1 });
+      expect(actions[0]).toMatchObject({
+        kind: 'expired_item',
+        payload: { ingredientId: 'old', name: 'Yogur', expiredOn: '2020-01-01' }
+      });
+      expect(await accept(actions[0].id, 'bea')).toBe(0);
+      expect(await accept(actions[0].id, 'leo')).toBe(1);
+      expect(item('old')).toMatchObject({ quantity: 0, expiration_date: null });
+      expect((await inbox()).pending).toBe(0);
+    });
+
+    it('drops a suggestion whose reason is gone and asks again for a new date', async () => {
+      stock('old', 'Yogur', { date: '2020-01-01' });
+      const [first] = (await inbox()).actions;
+      db.exec("UPDATE ingredients SET expiration_date = '2999-01-01'");
+      expect(await accept(first.id)).toBe(0);
+      expect(item('old')).toMatchObject({ quantity: 2 });
+      expect((await inbox()).pending).toBe(0);
+
+      db.exec("UPDATE ingredients SET expiration_date = '2020-02-01'");
+      const [second] = (await inbox()).actions;
+      await call('ana', 'POST', '/pending-actions/resolve', {
+        ids: [second.id],
+        decision: 'review'
+      });
+      expect((await inbox()).pending).toBe(0);
+      db.exec("UPDATE ingredients SET expiration_date = '2020-03-01'");
+      expect((await inbox()).pending).toBe(1);
+    });
+
+    it('sorts what the catalogue knows and leaves the rest alone', async () => {
+      stock('bread', 'Pan', { category: 'other' });
+      stock('odd', 'Cosa rara', { category: 'other' });
+      const { actions } = await inbox();
+      expect(actions.map((action: any) => action.payload.category)).toEqual(['bakery']);
+      expect(await accept(actions[0].id)).toBe(1);
+      expect(item('bread')).toMatchObject({ category: 'bakery' });
+      expect((await inbox()).pending).toBe(0);
+    });
+
+    it('keeps a pantry that is not shared private', async () => {
+      stock('old', 'Yogur', { date: '2020-01-01' });
+      expect((await inbox('leo')).pending).toBe(1);
+      db.exec("UPDATE households SET shared_pantry = 0 WHERE id = 'casa'");
+      expect((await inbox('leo')).pending).toBe(0);
+      const { actions } = await inbox('ana');
+      expect(actions).toHaveLength(1);
+      expect((await inbox('leo')).pending).toBe(0);
+      expect(await accept(actions[0].id, 'leo')).toBe(0);
+      expect(await accept(actions[0].id)).toBe(1);
+    });
+
+    it('asks for the size that a comparison is missing and needs it to accept', async () => {
+      await water();
+      await paid('AGUA SUELTA', 'Lidl', 40);
+      await link('AGUA SUELTA', 'Lidl');
+      stock('old', 'Yogur', { date: '2020-01-01' });
+      expect((await inbox()).kinds).toEqual({ expired_item: 1, product_size: 1 });
+      const { actions, total } = (
+        await call('ana', 'GET', '/pending-actions?state=pending&kind=product_size')
+      ).body.data;
+      expect(total).toBe(1);
+      expect(actions[0].payload).toMatchObject({ name: 'AGUA SUELTA', store: 'Lidl' });
+      expect(await accept(actions[0].id)).toBe(0);
+      await call('ana', 'PATCH', `/pending-actions/${actions[0].id}`, {
+        ...actions[0].payload,
+        contentAmount: 2,
+        contentUnit: 'l'
+      });
+      expect((await inbox()).kinds.product_size).toBe(1);
+      expect(await accept(actions[0].id)).toBe(1);
+      expect((await compare('AGUA SUELTA')).cheapest.store).toBe('Lidl');
+      expect((await inbox()).kinds).toEqual({ expired_item: 1 });
+    });
   });
 
   describe('reviewing what is already stored', () => {

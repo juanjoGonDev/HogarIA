@@ -50,12 +50,16 @@ export function findPantryProduct(
   return rows.find((row) => Number(row.quantity) > 0) ?? rows[0] ?? null;
 }
 
-function resolveCategory(db: Database.Database, scope: Scope, entry: PantryStockEntry): string {
-  const key = productKeyOf(entry.name);
-  const wanted =
-    entry.category ??
+export function catalogCategoryOf(name: string): string | null {
+  const key = productKeyOf(name);
+  return (
     CATALOGO_PRODUCTOS.find((product) => productKeyOf(product.name) === key)?.category ??
-    (isBakeryProduct(entry.name) ? 'bakery' : null);
+    (isBakeryProduct(name) ? 'bakery' : null)
+  );
+}
+
+function resolveCategory(db: Database.Database, scope: Scope, entry: PantryStockEntry): string {
+  const wanted = entry.category ?? catalogCategoryOf(entry.name);
   return wanted && findCategoryByKey(db, scope, wanted) ? wanted : PROTECTED_PANTRY_KEY;
 }
 

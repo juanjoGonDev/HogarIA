@@ -38,9 +38,12 @@ describe('PendingActionsComponent', () => {
   beforeEach(async () => {
     service = {
       pending: signal(2),
-      list: jasmine
-        .createSpy()
-        .and.resolveTo({ actions: [action('a'), action('b')], total: 2, pending: 2 }),
+      list: jasmine.createSpy().and.resolveTo({
+        actions: [action('a'), action('b')],
+        total: 2,
+        pending: 2,
+        kinds: { product_link: 2 }
+      }),
       edit: jasmine
         .createSpy()
         .and.callFake(async (id: string, payload: any) => action(id, { payload })),
@@ -62,7 +65,7 @@ describe('PendingActionsComponent', () => {
         }
       ]
     }).compileComponents();
-    await TestBed.inject(I18nService).loadTranslations('productCatalog');
+    await TestBed.inject(I18nService).loadTranslations('productCatalog', 'pantry');
     fixture = TestBed.createComponent(PendingActionsComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -124,7 +127,12 @@ describe('PendingActionsComponent', () => {
   });
 
   it('loads the next page, the history and the result of a scan', async () => {
-    service.list.and.resolveTo({ actions: [action('c')], total: 3, pending: 3 });
+    service.list.and.resolveTo({
+      actions: [action('c')],
+      total: 3,
+      pending: 3,
+      kinds: { product_link: 3 }
+    });
     await component.load(true);
     expect(component.actions().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
     await component.scan();
@@ -133,6 +141,46 @@ describe('PendingActionsComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(service.list.calls.mostRecent().args[0]).toBe('resolved');
+  });
+
+  it('explains what the pantry suggests, filters by type and never accepts an empty size', async () => {
+    const expired = action('old', {
+      kind: 'expired_item',
+      payload: { ingredientId: 'i1', name: 'Yogur', expiredOn: '2026-10-03' }
+    });
+    const unsorted = action('sort', {
+      kind: 'item_category',
+      payload: { ingredientId: 'i2', name: 'Pan', category: 'bakery', categoryName: null }
+    });
+    const size = action('size', { kind: 'product_size' });
+    size.payload = { ...size.payload, contentAmount: null, contentUnit: null };
+    const kinds = { expired_item: 1, item_category: 1, product_size: 1 };
+    service.list.and.resolveTo({
+      actions: [expired, unsorted, size],
+      total: 3,
+      pending: 3,
+      kinds
+    });
+    await component.load();
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Caducó el 3');
+    expect(text).toContain('De Otros a Panadería');
+    expect(text).toContain('Sin él no se compara «Agua mineral»');
+
+    component.selectAll(true);
+    expect(component.acceptableIds()).toEqual(['old', 'sort']);
+    component.open(size);
+    expect(component.lacksSize(size.kind, component.draft())).toBeTrue();
+
+    fixture.nativeElement.querySelector('[data-test="actions-kind-expired_item"]').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(service.list.calls.mostRecent().args[3]).toBe('expired_item');
+
+    service.list.and.resolveTo({ actions: [], total: 0, pending: 2, kinds: { item_category: 2 } });
+    await component.load();
+    expect(component.kind()).toBeNull();
   });
 
   it('offers to retry when the list cannot be loaded', async () => {
