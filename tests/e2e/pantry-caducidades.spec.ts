@@ -244,6 +244,18 @@ test.describe('las caducidades de la despensa (## 12ak)', () => {
     await expect(resumen).toContainText('2 esta semana');
     await expect(resumen).toContainText('1 sin fecha');
 
+    const expired = page.locator('[data-test="cad-filtro-caducados"]');
+    await expired.focus();
+    await page.keyboard.press('Enter');
+    await expect(expired).toHaveAttribute('aria-pressed', 'true');
+    await expect(filaDe(page)).toHaveCount(1);
+    await expect(filaDe(page)).toContainText('Yogur natural');
+    await page.screenshot({
+      path: `.e2e-screenshots/expiry-filter-${test.info().project.name}.png`,
+      animations: 'disabled'
+    });
+    await expired.click();
+
     // La prisa manda: caducado, 2 dias, catalogo (~dias) y lo sin fecha cierra la marcha.
     await expect(filaDe(page)).toHaveCount(4);
     await expect(filaDe(page).nth(0)).toContainText('Yogur natural');

@@ -1244,3 +1244,14 @@ app-main-layout .main [data-form-bar] {
     scroll-behavior: auto !important;
   }
 }
+
+/* The version notice starts where the fixed bar and sidebar of the main layout end. */
+app-root:has(app-main-layout) > app-update-notice:not(:empty) {
+  position: relative;
+  z-index: 1;
+  margin: 56px 0 -56px;
+
+  @media (min-width: 1024px) {
+    margin: 0 0 0 280px;
+  }
+}
