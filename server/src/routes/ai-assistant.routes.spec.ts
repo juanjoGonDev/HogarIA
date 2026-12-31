@@ -2439,6 +2439,57 @@ describe('POST /api/ai/assistant/meal-proposals', () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['an administrator without custom permissions', 'admin', null, 503],
+    ['a member without custom permissions', 'member', null, 403],
+    ['a permission list with the wrong shape', 'admin', '[]', 403],
+    ['permissions that never mention the calendar', 'admin', '{}', 403]
+  ])('decides who can plan meals: %s', async (_label, role, permissions, status) => {
+    prepareMealHousehold();
+    db.prepare('DELETE FROM ai_configs WHERE user_id = ?').run(alice.id);
+    db.prepare('UPDATE household_members SET role = ?, permissions = ? WHERE id = ?').run(
+      role,
+      permissions,
+      'assistant-membership'
+    );
+    const response = await call('POST', '/meal-proposals', mealRequest, alice.token, {
+      'x-assistant-household-id': 'assistant-home'
+    });
+    expect(response.status).toBe(status);
+  });
+
+  it('reports a discarded meal plan and an unknown participant', async () => {
+    prepareMealHousehold();
+    const headers = { 'x-assistant-household-id': 'assistant-home' };
+    let enterFetch!: () => void;
+    const fetchEntered = new Promise<void>((resolve) => (enterFetch = resolve));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        enterFetch();
+        await new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        );
+      })
+    );
+    const discarded = call('POST', '/meal-proposals', mealRequest, alice.token, headers);
+    await fetchEntered;
+    const busy = await call('POST', '/meal-proposals', mealRequest, alice.token, headers);
+    expect(await busy.json()).toMatchObject({ code: 'ASSISTANT_BUSY' });
+    await call('DELETE', '/active', undefined, alice.token, headers);
+    expect(await (await discarded).json()).toMatchObject({ code: 'AI_CANCELLED' });
+
+    const unknown = await call(
+      'POST',
+      '/meal-proposals',
+      { ...mealRequest, householdMemberIds: ['someone-else'] },
+      alice.token,
+      headers
+    );
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ code: 'HOUSEHOLD_MEMBER_NOT_FOUND' });
+  });
+
   it('requires calendar view for every explicitly selected member', async () => {
     prepareMealHousehold();
     const headers = { 'x-assistant-household-id': 'assistant-home' };
