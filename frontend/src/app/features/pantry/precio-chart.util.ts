@@ -31,20 +31,15 @@ export interface SerieTienda {
   observaciones: number;
 }
 
-/**
- * La paleta de la grafica: colores de la familia de los que ya usa la casa (los pasillos del
- * catalogo), elegidos para que dos tiendas vecinas no se confundan ni en blanco ni en oscuro.
- * Ocho basta: mas tiendas que colores es una grafica que nadie lee.
- */
-export const PALETA_GRAFICA: readonly string[] = [
-  '#4CAF50',
-  '#5C6BC0',
-  '#EF6C00',
-  '#C2185B',
-  '#00897B',
-  '#8E5AC8',
-  '#B26A00',
-  '#546E7A'
+const COLORES = [
+  'var(--serie-1)',
+  'var(--serie-2)',
+  'var(--serie-3)',
+  'var(--serie-4)',
+  'var(--serie-5)',
+  'var(--serie-6)',
+  'var(--serie-7)',
+  'var(--serie-8)'
 ];
 
 /**
@@ -73,8 +68,11 @@ export function seriesPorTienda(observaciones: PriceObservation[]): SerieTienda[
     if (b.tienda === null) return -1;
     return a.tienda.localeCompare(b.tienda, 'es', { sensitivity: 'base' });
   });
+  // El color es de la tienda, no de la linea: el mismo por kilo que por unidad. A partir de la
+  // novena todas comparten el gris, porque inventar mas tonos los haria indistinguibles.
+  const nombres = [...new Set(tiendas.map(({ tienda }) => tienda))];
   return tiendas
-    .map(({ tienda, unidad, filas }, indice) => {
+    .map(({ tienda, unidad, filas }) => {
       const puntos = filas
         .map((fila, orden) => ({
           ms: parseInstant(fila.observed_at)?.getTime() ?? NaN,
@@ -90,7 +88,7 @@ export function seriesPorTienda(observaciones: PriceObservation[]): SerieTienda[
       return {
         tienda,
         unidad,
-        color: PALETA_GRAFICA[indice % PALETA_GRAFICA.length],
+        color: COLORES[nombres.indexOf(tienda)] ?? 'var(--text-tertiary)',
         puntos,
         ultimo: puntos.length ? puntos[puntos.length - 1].minor : 0,
         media: puntos.length
@@ -135,7 +133,12 @@ export interface Geometria {
  *  - un solo precio no colapsa el eje Y: ±10 centimos de aire;
  *  - `null` cuando no hay nada que dibujar —la pantalla pone su vacio, no la geometria.
  */
-export function geometria(series: SerieTienda[], ancho = 720, alto = 280): Geometria | null {
+export function geometria(
+  series: SerieTienda[],
+  ancho = 720,
+  alto = 280,
+  der = 14
+): Geometria | null {
   const puntos = series.flatMap((serie) => serie.puntos);
   if (puntos.length === 0) return null;
 
@@ -163,21 +166,16 @@ export function geometria(series: SerieTienda[], ancho = 720, alto = 280): Geome
   }
 
   const izq = 56;
-  const der = 14;
   const arriba = 14;
   const abajo = 30;
   const x = (ms: number): number => izq + ((ms - msMin) / (msMax - msMin)) * (ancho - izq - der);
   const y = (minor: number): number =>
     arriba + (1 - (minor - minorMin) / (minorMax - minorMin)) * (alto - arriba - abajo);
 
-  // Cuatro lineas horizontales, del piso al techo: ni una por euro (ruido) ni dos (pobreza).
-  const marcasY: MarcaEje[] = [0, 1, 2, 3].map((paso) => {
-    const valor = Math.round(minorMin + ((minorMax - minorMin) * paso) / 3);
-    return { valor, pos: y(valor) };
-  });
-  // Hasta cuatro fechas repartidas por el recorrido; el componente deduplica etiquetas.
-  const marcasX: MarcaEje[] = [0, 1, 2, 3].map((paso) => {
-    const valor = Math.round(msMin + ((msMax - msMin) * paso) / 3);
+  const marcasY = marcasRedondas(minorMin, minorMax).map((valor) => ({ valor, pos: y(valor) }));
+  const tramos = ancho < 480 ? 2 : 4;
+  const marcasX: MarcaEje[] = Array.from({ length: tramos + 1 }, (_, paso) => {
+    const valor = Math.round(msMin + ((msMax - msMin) * paso) / tramos);
     return { valor, pos: x(valor) };
   });
 
@@ -199,12 +197,49 @@ export function geometria(series: SerieTienda[], ancho = 720, alto = 280): Geome
   };
 }
 
-/** El `d` del path de una serie: `M` en el primer punto y `L` en el resto. */
+/** Precios redondos dentro del eje: 1,20 €, 1,40 €… y no 1,37 €. */
+function marcasRedondas(min: number, max: number): number[] {
+  const bruto = Math.max(1, (max - min) / 5);
+  const base = 10 ** Math.floor(Math.log10(bruto));
+  const paso = Math.max(
+    1,
+    [1, 2, 5, 10].map((n) => n * base).find((n) => n >= bruto)!
+  );
+  const marcas: number[] = [];
+  for (let valor = Math.ceil(min / paso) * paso; valor <= max; valor += paso) marcas.push(valor);
+  return marcas;
+}
+
+/** El `d` de una serie: escalones, porque un precio vale hasta la compra siguiente. */
 export function caminoDe(serie: SerieTienda, g: Geometria): string {
   return serie.puntos
     .map((punto, indice) => {
-      const comando = indice === 0 ? 'M' : 'L';
-      return `${comando}${g.x(punto.ms).toFixed(1)},${g.y(punto.minor).toFixed(1)}`;
+      const x = g.x(punto.ms).toFixed(1);
+      const y = g.y(punto.minor).toFixed(1);
+      return indice === 0 ? `M${x},${y}` : `H${x} V${y}`;
     })
     .join(' ');
+}
+
+/** Los instantes en los que alguna tienda apunto un precio, sin repetir y en orden. */
+export function fechasDe(series: SerieTienda[]): number[] {
+  return [...new Set(series.flatMap((serie) => serie.puntos.map(({ ms }) => ms)))].sort(
+    (a, b) => a - b
+  );
+}
+
+/** Lo que costaba en esa tienda en un momento dado: su ultima compra hasta entonces. */
+export function precioEn(serie: SerieTienda, ms: number): number | null {
+  return serie.puntos.filter((punto) => punto.ms <= ms).at(-1)?.minor ?? null;
+}
+
+/** Separa los nombres del final de linea para que dos precios parecidos no se pisen. */
+export function etiquetasFinales(
+  etiquetas: { texto: string; y: number }[]
+): { texto: string; y: number }[] {
+  const ordenadas = [...etiquetas].sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ordenadas.length; i++) {
+    ordenadas[i] = { ...ordenadas[i], y: Math.max(ordenadas[i].y, ordenadas[i - 1].y + 15) };
+  }
+  return ordenadas;
 }

@@ -212,11 +212,9 @@ test.describe('la ficha del articulo de inventario', () => {
     const lidl = precios.locator('[data-test="item-tienda"]', { hasText: 'Lidl' });
     await expect(lidl).toContainText('1,60');
 
-    // La grafica: dos series (dos colores en la leyenda), tres puntos, y la linea del que
-    // tiene historia (Mercadona con dos observaciones).
+    // Dos tiendas, tres puntos, y la linea de la que tiene historia.
     const grafica = page.locator('[data-test="precios-grafica"]');
     await expect(grafica.locator('svg')).toBeVisible();
-    await expect(grafica.locator('.grafica__clave')).toHaveCount(2);
     await expect(grafica.locator('svg circle')).toHaveCount(3);
     await expect(grafica.locator('svg path.grafica__linea')).toHaveCount(1);
 
@@ -256,7 +254,7 @@ test.describe('la ficha del articulo de inventario', () => {
     await expect(page.locator('[data-test="item-tienda"]')).toContainText(/8,92\s€\s*\/ kg/);
     await expect(page.locator('[data-test^="item-precio-"]')).toContainText(/0,24 kg/);
 
-    const punto = page.locator('[data-test="precio-punto"]');
+    const punto = page.locator('[data-test="precio-cursor"]');
     const globo = page.locator('[data-test="precio-globo"]');
     await expect(globo).toHaveCount(0);
     if (testInfo.project.name === 'mobile-chrome') await punto.click();
@@ -277,6 +275,100 @@ test.describe('la ficha del articulo de inventario', () => {
     }
     await page.keyboard.press('Escape');
     await expect(globo).toHaveCount(0);
+  });
+
+  test('la grafica junta todas las tiendas del producto aunque cada una lo llame distinto', async ({
+    page
+  }, testInfo) => {
+    await registerAndGoto(page, '/pantry', 'precios-tiendas');
+    const token = await tokenOf(page);
+    const id = await sembrarArticulo(page, token, 'Leche entera');
+    const compras: [string, string, number, number][] = [
+      ['LECHE ENT 1L', 'Mercado Azul', 95, 300],
+      ['LECHE ENT 1L', 'Mercado Azul', 104, 160],
+      ['LECHE ENT 1L', 'Mercado Azul', 99, 20],
+      ['Leche ent. 6x1', 'Tienda Verde', 552, 240],
+      ['Leche ent. 6x1', 'Tienda Verde', 588, 45],
+      ['LECH ENTERA', 'Super Rojo', 118, 200],
+      ['LECH ENTERA', 'Super Rojo', 109, 10],
+      ['ACEITE', 'Super Rojo', 900, 10]
+    ];
+    for (const [nombre, tienda, minor] of compras) {
+      await sembrarPrecio(page, token, nombre, minor, tienda);
+    }
+    for (const [name, store, packCount] of [
+      ['LECHE ENT 1L', 'Mercado Azul', 1],
+      ['Leche ent. 6x1', 'Tienda Verde', 6],
+      ['LECH ENTERA', 'Super Rojo', 1]
+    ]) {
+      const enlazado = await page.request.put('/api/products/link', {
+        headers: { authorization: `Bearer ${token}` },
+        data: {
+          product: 'Leche entera',
+          name,
+          store,
+          packCount,
+          contentAmount: 1,
+          contentUnit: 'l'
+        }
+      });
+      expect(enlazado.ok(), await enlazado.text()).toBeTruthy();
+    }
+    const database = new Database(process.env.DATABASE_PATH!);
+    try {
+      for (const [nombre, , minor, dias] of compras) {
+        database
+          .prepare(
+            `UPDATE price_observations SET observed_at = datetime('now', ?)
+             WHERE product_name = ? AND price_minor = ?
+               AND user_id = (SELECT user_id FROM ingredients WHERE id = ?)`
+          )
+          .run(`-${dias} days`, nombre, minor, id);
+      }
+    } finally {
+      database.close();
+    }
+
+    await page.goto(`/pantry/inventario/${id}?tab=precios`);
+    const grafica = page.locator('[data-test="precios-grafica"]');
+    const tiendas = grafica.locator('[data-test="item-tienda"]');
+    await expect(tiendas).toHaveCount(3);
+    await expect(grafica.locator('path.grafica__linea')).toHaveCount(3);
+    await expect(tiendas.filter({ hasText: 'Tienda Verde' })).toContainText(/0,98\s€\s*\/ l/);
+    await expect(page.locator('[data-test="item-precios"]')).not.toContainText('ACEITE');
+
+    const cursor = page.locator('[data-test="precio-cursor"]');
+    const globo = page.locator('[data-test="precio-globo"]');
+    await grafica.scrollIntoViewIfNeeded();
+    await cursor.focus();
+    await expect(globo.locator('.grafica__globo-fila')).toHaveCount(3);
+    await expect(cursor).toHaveAttribute('aria-valuetext', /Mercado Azul 0,99.*Super Rojo 1,09/);
+    await grafica.screenshot({
+      path: resolve('.e2e-screenshots', `precio-tiendas-${testInfo.project.name}.png`)
+    });
+    await page.keyboard.press('Home');
+    await expect(globo.locator('.grafica__globo-fila')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(globo).toHaveCount(0);
+
+    await grafica.getByRole('button', { name: '3 meses' }).click();
+    await expect(grafica.locator('svg circle')).toHaveCount(3);
+    await grafica.getByRole('button', { name: 'Todo' }).click();
+    await tiendas.filter({ hasText: 'Super Rojo' }).click();
+    await expect(grafica.locator('path.grafica__linea')).toHaveCount(2);
+
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await page.setViewportSize({ width: 320, height: 800 });
+    await comprobarSinDesbordamientoHorizontal(page);
+    await cursor.focus();
+    await expect(globo).toBeVisible();
+    const marco = (await grafica.boundingBox())!;
+    const caja = (await globo.boundingBox())!;
+    expect(caja.x).toBeGreaterThanOrEqual(marco.x - 1);
+    expect(caja.x + caja.width).toBeLessThanOrEqual(marco.x + marco.width + 1);
+    await grafica.screenshot({
+      path: resolve('.e2e-screenshots', `precio-tiendas-320-${testInfo.project.name}.png`)
+    });
   });
 
   test('un articulo admite varias categorias y momentos, y el inventario filtra por ellos', async ({

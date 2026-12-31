@@ -23,11 +23,7 @@ import { TooltipComponent } from '../../shared/components/ui/tooltip/tooltip.com
 import { CatalogLabelPipe } from '../../shared/pipes/catalog-label.pipe';
 import { syncTabWithUrl } from '../../core/utils/tab-url';
 import { dateLocale, daysUntil, formatDateTime, formatDay, toDayKey } from '../../core/time';
-import {
-  productKeyOf,
-  formatMoney,
-  type PriceObservation
-} from '../../shared/models/shopping.model';
+import { formatMoney, type PriceObservation } from '../../shared/models/shopping.model';
 import type { PantryProduct } from '../../shared/models/pantry.model';
 import { colorDeCategoria } from './pantry-gestor.util';
 import { seriesPorTienda, type SerieTienda } from './precio-chart.util';
@@ -268,25 +264,6 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
                 </div>
               }
             } @else {
-              <ul class="item__tiendas">
-                @for (serie of series(); track $index) {
-                  <li class="item__tienda" data-test="item-tienda">
-                    <span class="item__tienda-muestra" [style.background]="serie.color"></span>
-                    <div class="item__tienda-cuerpo">
-                      <p class="item__tienda-nombre">{{ nombreTienda(serie.tienda) }}</p>
-                      <p class="item__tienda-cifras">
-                        <span class="item__tienda-precio">{{ dinero(serie.ultimo) }}</span>
-                        <span class="item__tienda-por">{{ porCada(serie.unidad) }}</span>
-                      </p>
-                      <p class="item__tienda-meta">
-                        {{ 'pantry.item_media' | t }} {{ dinero(serie.media) }} ·
-                        {{ serie.observaciones }} {{ 'pantry.item_observaciones' | t }}
-                      </p>
-                    </div>
-                  </li>
-                }
-              </ul>
-
               <div class="item__grafica">
                 <h2 class="item__grafica-titulo">{{ 'pantry.item_grafica' | t }}</h2>
                 <app-price-chart [series]="series()" />
@@ -304,9 +281,12 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
                   @for (obs of precios(); track obs.id) {
                     <li class="item__fila" [attr.data-test]="'item-precio-' + obs.id">
                       <span class="item__fila-fecha">{{ cuando(obs.observed_at) }}</span>
-                      <span class="item__fila-tienda">{{
-                        nombreTienda(obs.store_name?.trim() || null)
-                      }}</span>
+                      <span class="item__fila-tienda"
+                        >{{ nombreTienda(obs.store_name?.trim() || null) }}
+                        @if (obs.product_name !== art.name) {
+                          <span class="item__fila-pack">{{ obs.product_name }}</span>
+                        }
+                      </span>
                       <span class="item__fila--fin item__fila-pago">
                         {{ dinero(obs.price_minor) }}
                         @if (obs.unit_price_minor !== obs.price_minor) {
@@ -659,59 +639,6 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
         max-width: 46ch;
         line-height: 1.5;
       }
-      .item__tiendas {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: var(--space-3);
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
-      .item__tienda {
-        display: flex;
-        gap: var(--space-3);
-        background: var(--bg-secondary);
-        border: 1px solid var(--border-default);
-        border-radius: var(--radius-lg);
-        padding: var(--space-4);
-      }
-      .item__tienda-muestra {
-        width: 4px;
-        border-radius: var(--radius-full);
-        flex: none;
-      }
-      .item__tienda-cuerpo {
-        min-width: 0;
-      }
-      .item__tienda-nombre {
-        margin: 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-        overflow-wrap: anywhere;
-      }
-      .item__tienda-cifras {
-        margin: var(--space-1) 0 0;
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-1);
-      }
-      .item__tienda-precio {
-        font-family: var(--font-display);
-        font-size: var(--text-xl);
-        font-weight: var(--font-bold);
-        color: var(--text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-      .item__tienda-por {
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-      }
-      .item__tienda-meta {
-        margin: var(--space-1) 0 0;
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-      }
       .item__grafica,
       .item__historial {
         background: var(--bg-secondary);
@@ -920,7 +847,7 @@ export class PantryItemComponent implements OnInit {
     const articulo = this.item();
     if (!articulo) return;
     this.preciosCargando.set(true);
-    const filas = await this.shopping.preciosDeProducto(productKeyOf(articulo.name));
+    const filas = await this.shopping.preciosDeProducto(articulo.name);
     this.precios.set(filas);
     this.preciosCargando.set(false);
   }
