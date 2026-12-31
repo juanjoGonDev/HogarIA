@@ -140,6 +140,73 @@ describe('comparing one product across stores and sizes', () => {
     expect(await history('Desconocido')).toEqual([]);
   });
 
+  it('adds up spending from confirmed receipts of this home, once per product', async () => {
+    const { spendingStatistics } = await import('../utils/pantry-statistics.js');
+    const receipt = (
+      id: string,
+      date: string | null,
+      total: number | null,
+      extra: { store?: string; status?: string; household?: string; currency?: string } = {}
+    ) =>
+      db
+        .prepare(
+          `INSERT INTO receipts (id, user_id, household_id, status, store, purchase_date, currency,
+                                 total_minor, file_url, file_kind, confirmed_at)
+           VALUES (?, 'ana', ?, ?, ?, ?, ?, ?, 'x', 'png', '2026-10-05 10:00:00')`
+        )
+        .run(
+          id,
+          extra.household ?? 'casa',
+          extra.status ?? 'confirmed',
+          extra.store ?? 'Consum',
+          date,
+          extra.currency ?? null,
+          total
+        );
+    let line = 0;
+    const item = (receiptId: string, name: string, category: string, price: number | null) =>
+      db
+        .prepare(
+          `INSERT INTO receipt_items (id, receipt_id, name, category, price_minor, discount_kind, discount_value_minor)
+           VALUES (?, ?, ?, ?, ?, 'amount', 10)`
+        )
+        .run(`i${(line += 1)}`, receiptId, name, category, price);
+    await water();
+    receipt('r1', '2026-09-30', 500);
+    item('r1', 'AGUA MIN 1,5', 'drinks', 60);
+    item('r1', 'Pan', 'cereals', 100);
+    receipt('r2', null, null, { store: 'Alcampo' });
+    item('r2', 'Font 6x1.5', 'drinks', 270);
+    item('r2', 'Bolsa', 'other', null);
+    receipt('old', '2026-07-31', 999);
+    receipt('draft', '2026-10-01', 999, { status: 'review' });
+    receipt('usd', '2026-10-01', 999, { currency: 'USD' });
+    receipt('theirs', '2026-10-01', 999, { household: 'otra' });
+
+    const stats = spendingStatistics(db, 'ana', 3, new Date('2026-10-31T23:00:00Z'));
+    expect(stats.months).toEqual([
+      { month: '2026-08', totalMinor: 0, receipts: 0 },
+      { month: '2026-09', totalMinor: 500, receipts: 1 },
+      { month: '2026-10', totalMinor: 270, receipts: 1 }
+    ]);
+    expect(stats.byStore).toEqual([
+      { key: 'Consum', totalMinor: 500, count: 1 },
+      { key: 'Alcampo', totalMinor: 270, count: 1 }
+    ]);
+    expect(stats.byCategory).toEqual([
+      { key: 'drinks', totalMinor: 330, count: 2 },
+      { key: 'cereals', totalMinor: 100, count: 1 }
+    ]);
+    expect(stats.products).toEqual([
+      { key: 'Agua mineral', totalMinor: 330, count: 2 },
+      { key: 'Pan', totalMinor: 100, count: 1 }
+    ]);
+
+    const response = await call('leo', 'GET', '/pantry/statistics?months=12');
+    expect(response.body.data.months).toHaveLength(12);
+    expect((await call('ana', 'GET', '/pantry/statistics?months=99')).status).toBe(400);
+  });
+
   it('compares loose weight with a packaged weight', async () => {
     await paid('Tomate granel', 'Mercado', 300, { quantity: 2, unit: 'kg' });
     await paid('Tomate bandeja', 'Consum', 100);

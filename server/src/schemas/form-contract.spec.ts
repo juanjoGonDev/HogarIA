@@ -39,6 +39,7 @@ import {
   createProductSchema,
   createUtensilSchema,
   ingredientFilterSchema,
+  statisticsQuerySchema,
   pantryCategoryFilterSchema,
   bulkProductIdsSchema,
   productFilterSchema,
@@ -591,6 +592,7 @@ const ROWS: Row[] = [
   },
   { name: 'updateUtensilSchema', schema: updateUtensilSchema },
   query('ingredientFilterSchema', ingredientFilterSchema),
+  query('statisticsQuerySchema', statisticsQuerySchema),
   query('utensilFilterSchema', utensilFilterSchema),
 
   // ── recetas ──

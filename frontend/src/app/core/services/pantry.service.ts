@@ -10,6 +10,7 @@ import {
   Utensil,
   PantryFilter,
   PantryStats,
+  SpendingStatistics,
   CreateIngredientInput,
   UpdateIngredientInput,
   CreateUtensilInput,
@@ -80,6 +81,15 @@ export class PantryService {
   readonly caducidades = signal<CaducidadRow[]>([]);
   readonly cargandoCaducidades = signal(false);
   readonly caducidadesError = signal(false);
+
+  spendingStatistics(months: number): Observable<SpendingStatistics> {
+    return this.http
+      .get<{ data: SpendingStatistics }>(`${this.apiUrl}/statistics`, {
+        params: { months },
+        context: new HttpContext().set(SILENT_TOAST, true)
+      })
+      .pipe(map((response) => response.data));
+  }
 
   loadCaducidades(): void {
     this.cargandoCaducidades.set(true);

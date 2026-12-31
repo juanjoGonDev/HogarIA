@@ -202,6 +202,22 @@ export function isProductNameLinked(
   return (name, store) => find(productKeyOf(name), store) !== undefined;
 }
 
+/** One name per product: the catalogue's when it is linked, the first printed one otherwise. */
+export function productNamer(
+  db: Database,
+  userId: string
+): (name: string, store: string | null) => string {
+  const find = indexNames(readNames(db, userId));
+  const firstSeen = new Map<string, string>();
+  return (name, store) => {
+    const key = productKeyOf(name);
+    const linked = find(key, store);
+    if (linked) return linked.productName;
+    if (!firstSeen.has(key)) firstSeen.set(key, name.trim());
+    return firstSeen.get(key)!;
+  };
+}
+
 interface PriceRow {
   id: string;
   product_key: string;
