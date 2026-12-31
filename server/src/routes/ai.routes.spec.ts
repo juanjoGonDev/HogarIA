@@ -2512,7 +2512,7 @@ describe('POST /recommendations y /plan-week', () => {
 
     const response = await call(alice, 'POST', '/plan-week/preview', {
       startDate: '2026-10-12',
-      endDate: '2026-10-18',
+      endDate: '2026-10-12',
       goals: { type: 'balanced' },
       mealTypes: ['lunch']
     });
@@ -2524,6 +2524,86 @@ describe('POST /recommendations y /plan-week', () => {
       db.prepare('SELECT COUNT(*) AS count FROM weekly_calendars WHERE user_id = ?').get(alice.id)
     ).toEqual({ count: 0 });
     expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
+  });
+
+  describe('sin alergias', () => {
+    const lunch = (date: string, name = 'Garbanzos', time = 35) => ({
+      date,
+      meals: { lunch: { name, ingredients: time ? ['garbanzo'] : [], time } },
+      totalCalories: 620
+    });
+    const askTwoDays = async (answers: string[]) => {
+      await crearConfig(alice, 'Proveedor sin retries', 'http://127.0.0.1:9/v1', 0);
+      const requests = stubRecipeProvider((index) =>
+        responsesFixture(answers[Math.min(index, answers.length) - 1])
+      );
+      const response = await call(alice, 'POST', '/plan-week/preview', {
+        startDate: '2026-10-12',
+        endDate: '2026-10-13',
+        goals: { type: 'balanced' },
+        mealTypes: ['lunch']
+      });
+      return { requests, response };
+    };
+    const full = { days: [lunch('2026-10-12'), lunch('2026-10-13')], shoppingList: ['garbanzo'] };
+
+    it.each([
+      ['JSON roto', 'respuesta no parseable'],
+      ['un día de menos', JSON.stringify({ ...full, days: full.days.slice(0, 1) })],
+      ['ninguna comida', JSON.stringify({ days: [], shoppingList: [] })]
+    ])('vuelve a pedir una propuesta con %s', async (_label, first) => {
+      const { requests, response } = await askTwoDays([first, JSON.stringify(full)]);
+      expect(response.status).toBe(200);
+      expect(await data(response)).toEqual(full);
+      expect(requests).toHaveLength(2);
+      expect(inputText(providerBodyView(requests[1].body), 2)).toContain('le faltaban días');
+    });
+
+    it('descarta días repetidos o fuera del rango y ordena el resto sin otra petición', async () => {
+      const { requests, response } = await askTwoDays([
+        JSON.stringify({
+          ...full,
+          days: [
+            lunch('2026-10-13'),
+            lunch('2026-10-12'),
+            lunch('2026-10-12', 'Repetido'),
+            lunch('2026-11-01')
+          ]
+        })
+      ]);
+      expect(await data(response)).toEqual(full);
+      expect(requests).toHaveLength(1);
+    });
+
+    it('deja vacío el hueco de una comida que se hace fuera', async () => {
+      const { requests, response } = await askTwoDays([
+        JSON.stringify({
+          ...full,
+          days: [lunch('2026-10-12'), lunch('2026-10-13', 'Comida fuera de casa', 0)]
+        })
+      ]);
+      expect((await data(response)).days[1].meals.lunch).toEqual({
+        name: '',
+        ingredients: [],
+        time: 0
+      });
+      expect(requests).toHaveLength(1);
+    });
+
+    it('entrega los días disponibles si el segundo intento sigue incompleto', async () => {
+      const partial = { ...full, days: full.days.slice(0, 1) };
+      const { requests, response } = await askTwoDays([JSON.stringify(partial)]);
+      expect(await data(response)).toEqual(partial);
+      expect(requests).toHaveLength(2);
+    });
+
+    it('responde INVALID_AI_RESULT si el segundo intento tampoco sirve', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { requests, response } = await askTwoDays(['respuesta no parseable']);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ code: 'INVALID_AI_RESULT' });
+      expect(requests).toHaveLength(2);
+    });
   });
 
   it('reintenta una propuesta con restricción alimentaria y devuelve la siguiente salida válida', async () => {

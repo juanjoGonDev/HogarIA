@@ -1,7 +1,12 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './fixtures';
-import { responsesCompleted, userInputText, type ResponsesRequest } from './helpers/ai-responses';
+import {
+  requestedPlanDates,
+  responsesCompleted,
+  userInputText,
+  type ResponsesRequest
+} from './helpers/ai-responses';
 import { createHousehold, registerAndGoto } from './helpers/auth';
 
 type ProviderRequest = ResponsesRequest;
@@ -103,27 +108,26 @@ test('la planificación semanal reintenta tras error y no duplica comidas', asyn
         }
 
         const prompt = userInputText(providerRequest);
-        const startDate = prompt.match(/Del (\d{4}-\d{2}-\d{2}) al /)?.[1];
+        const dates = requestedPlanDates(prompt);
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(
           JSON.stringify(
             responsesCompleted(
               JSON.stringify({
-                days: startDate
-                  ? [
-                      {
-                        date: startDate,
-                        meals: {
-                          lunch: {
+                days: dates.map((date, index) => ({
+                  date,
+                  meals: {
+                    lunch:
+                      index === 0
+                        ? {
                             name: 'Comida sintética sin duplicados',
                             ingredients: ['tomate'],
                             time: 0
                           }
-                        },
-                        totalCalories: 350
-                      }
-                    ]
-                  : [],
+                        : { name: '', ingredients: [], time: 0 }
+                  },
+                  totalCalories: 350
+                })),
                 shoppingList: ['tomate']
               })
             )

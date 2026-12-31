@@ -42,11 +42,23 @@ Sustituye la decisión de `AI-QUEUE-STALE-JOB-RECOVERY-SPEC.md` de conservar la 
 
 ## Unidad 3 — Planificación semanal
 
-- [ ] Una propuesta incompleta, con fechas de fuera del rango o repetidas, o sin JSON válido se corrige o se vuelve a pedir, también sin alergias.
-- [ ] «Esa noche cenamos fuera» deja el hueco vacío en vez de crear una comida.
+- [x] Una propuesta incompleta, con fechas de fuera del rango o repetidas, o sin JSON válido se corrige o se vuelve a pedir, también sin alergias.
+- [x] «Esa noche cenamos fuera» deja el hueco vacío en vez de crear una comida.
 
 ## Verificación
 
-- [ ] Suites de servidor y cliente, lint, tipos y `check:ui`.
-- [ ] E2E aislados en escritorio y móvil.
-- [ ] Batería real repetida tras los cambios.
+- [x] Suites de servidor y cliente, lint, tipos y `check:ui`.
+- [x] E2E aislados en escritorio y móvil.
+- [x] Batería real repetida tras los cambios.
+
+### Resultado de la batería real
+
+- Asistente: 18 peticiones repetidas; todas acaban en una propuesta aplicable o en una respuesta clara.
+- Plan semanal: 4 variantes (completa, celíaca, cena fuera, solo cenas) con todos los días pedidos.
+- También probadas: receta suelta y múltiple, mejorar receta, receta de una comida del calendario, cambiar comida, caducidades, clasificación de productos, foto de tique y ajuste de una propuesta.
+- Un plan que sigue incompleto tras el segundo intento se entrega con los días disponibles.
+
+### Fuera de este trabajo
+
+- `POST /api/ai/recommendations` no lo usa ninguna pantalla.
+- Las búsquedas de fotos fallidas siguen ocupando el turno del proveedor.
