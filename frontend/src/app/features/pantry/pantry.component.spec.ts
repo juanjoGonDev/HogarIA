@@ -298,6 +298,24 @@ describe('PantryComponent', () => {
     expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the photo of each product and its category colour when there is none or it fails', () => {
+    const image = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    ingredients.set([{ ...ingredient('Milk', 1, 'dairy'), image }, ingredient('Salt', 1, 'other')]);
+    const fixture = TestBed.createComponent(PantryComponent);
+    fixture.detectChanges();
+    const tile = (id: string): HTMLElement =>
+      fixture.nativeElement.querySelector(`[data-test="pantry-item-${id}"] .celda-nombre__foto`);
+    const photo = tile('milk').querySelector('img')!;
+    expect(photo.getAttribute('src')).toBe(image);
+    expect(tile('salt').querySelector('img')).toBeNull();
+    photo.dispatchEvent(new Event('error'));
+    expect(photo.hidden).toBeTrue();
+    for (const id of ['milk', 'salt']) {
+      expect(tile(id).querySelector('.ingredient-item__punto')).not.toBeNull();
+    }
+    fixture.destroy();
+  });
+
   it('keeps the rows on screen while they are refreshed', () => {
     const component = createComponent();
     (pantryService.isLoading as unknown as WritableSignal<boolean>).set(true);

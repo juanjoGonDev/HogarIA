@@ -795,6 +795,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       }
 
       .tabla__fila {
+        background: var(--bg-secondary);
         border-bottom: 1px solid var(--border-default);
         transition: background var(--duration-100);
       }
@@ -813,6 +814,21 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       }
       .tabla__td--fin {
         text-align: end;
+      }
+      /* The actions of a row stay in sight when the other columns need to scroll. */
+      @media (min-width: 720px) {
+        .tabla__th--fin:last-child,
+        .tabla__td--fin:last-child {
+          position: sticky;
+          right: 0;
+        }
+        .tabla__th--fin:last-child {
+          z-index: 3;
+        }
+        .tabla__td--fin:last-child {
+          z-index: 1;
+          background: inherit;
+        }
       }
       .tabla__td--check {
         width: 56px;

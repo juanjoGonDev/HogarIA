@@ -365,11 +365,6 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
               </div>
               <ng-template appDataTableCell="nombre" let-fila>
                 <span class="celda-nombre">
-                  <span
-                    class="ingredient-item__punto"
-                    [style.background]="colorDe(filaCat(fila))"
-                    aria-hidden="true"
-                  ></span>
                   <!-- El nombre es el enlace a la ficha del articulo (## 12ai): href de verdad y
                        navegacion propia, para que el boton central y «abrir en pestana nueva»
                        sigan siendo un enlace y no un boton disfrazado (el patron de la cesta). -->
@@ -379,8 +374,25 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
                     (click)="abrirItem(fila, $event)"
                     [attr.aria-label]="'pantry.abrir_articulo' | t: { name: filaNombre(fila) }"
                     [attr.data-test]="'pantry-item-' + filaId(fila)"
-                    >{{ filaNombre(fila) | catalog }}</a
                   >
+                    <span class="celda-nombre__foto" aria-hidden="true">
+                      <span
+                        class="ingredient-item__punto"
+                        [style.background]="colorDe(filaCat(fila))"
+                      ></span>
+                      @if (filaIngrediente(fila).image; as image) {
+                        <img
+                          #foto
+                          [src]="image"
+                          alt=""
+                          loading="lazy"
+                          (load)="foto.hidden = false"
+                          (error)="foto.hidden = true"
+                        />
+                      }
+                    </span>
+                    <span class="celda-nombre__texto">{{ filaNombre(fila) | catalog }}</span>
+                  </a>
                 </span>
               </ng-template>
               <ng-template appDataTableCell="cantidad" let-fila>
@@ -433,7 +445,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
                       <app-icon name="edit" [size]="16" [label]="null" />
                     </button>
                   </app-tooltip>
-                  <app-tooltip position="top" [text]="'pantry.eliminar_ingrediente' | t">
+                  <app-tooltip position="left" [text]="'pantry.eliminar_ingrediente' | t">
                     <button
                       type="button"
                       class="action-btn action-btn--danger"
@@ -624,7 +636,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
               </ng-template>
               <ng-template appDataTableCell="acciones" let-fila>
                 <span class="ingrediente-acciones">
-                  <app-tooltip position="top" [text]="'common.delete' | t">
+                  <app-tooltip position="left" [text]="'common.delete' | t">
                     <button
                       type="button"
                       class="action-btn action-btn--danger utensil-card__delete"
@@ -1046,9 +1058,45 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
       /* El nombre enlaza a la ficha (## 12ai): subrayado solo al pasar, que la tabla ya grita
          bastante como para andar pintando enlaces por defecto en cada fila. */
       .celda-nombre__enlace {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-width: 0;
         color: inherit;
         text-decoration: none;
         overflow-wrap: anywhere;
+      }
+      .celda-nombre__texto {
+        min-width: 96px;
+      }
+      .celda-nombre__foto {
+        position: relative;
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        overflow: hidden;
+        border-radius: var(--radius-md);
+        background: var(--bg-tertiary);
+      }
+      .celda-nombre__foto img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .celda-nombre__foto img[hidden] {
+        display: none;
+      }
+      @media (max-width: 719px) {
+        .celda-nombre__texto {
+          min-width: 0;
+        }
+        .celda-nombre__foto {
+          margin-bottom: var(--space-1);
+        }
       }
       .celda-nombre__enlace:hover {
         text-decoration: underline;
