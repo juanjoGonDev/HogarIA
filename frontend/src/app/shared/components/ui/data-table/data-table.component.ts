@@ -4,6 +4,7 @@ import {
   ContentChildren,
   DestroyRef,
   Directive,
+  ElementRef,
   EventEmitter,
   HostListener,
   Input,
@@ -16,7 +17,8 @@ import {
   effect,
   inject,
   input,
-  signal
+  signal,
+  viewChild
 } from '@angular/core';
 import { CommonModule, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -107,7 +109,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
     TranslatePipe
   ],
   template: `
-    <div class="tabla">
+    <div class="tabla" [class.tabla--cabe]="cabe()">
       <div class="tabla__cab">
         <div class="tabla__buscar"><ng-content select="[data-tabla-buscar]"></ng-content></div>
         <button type="button" class="movil" (click)="abrirHoja()" data-test="tabla-hoja-abrir">
@@ -119,8 +121,8 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         </button>
       </div>
 
-      <div class="tabla__lienzo">
-        <table class="tabla__el">
+      <div class="tabla__lienzo" #lienzo>
+        <table class="tabla__el" #tablaEl>
           <thead>
             <tr>
               @if (seleccionable()) {
@@ -963,7 +965,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
           gap: var(--space-2);
         }
       }
-      @media (max-width: 359px) {
+      @media (max-width: 360px) {
         .tabla__pie {
           flex-wrap: wrap;
         }
@@ -1144,7 +1146,10 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       .tabla__hoja {
         position: fixed;
         left: 0;
-        right: 0;
+        right: var(--assistant-clearance);
+        box-sizing: border-box;
+        max-width: 560px;
+        margin-left: auto;
         bottom: 0;
         z-index: 60;
         max-height: 78vh;
@@ -1303,13 +1308,14 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       }
 
       /* Wide enough for every column: without sideways scroll the headings can stay in view too. */
-      @media (min-width: 1280px) {
-        .tabla__lienzo {
-          overflow-x: clip;
-        }
-        .tabla__th {
-          top: calc(var(--sticky-top) + var(--tabla-cab));
-        }
+      .tabla--cabe .tabla__lienzo {
+        overflow-x: clip;
+      }
+      .tabla--cabe .tabla__th {
+        top: calc(var(--sticky-top) + var(--tabla-cab));
+      }
+      .tabla:not(.tabla--cabe) .movil {
+        display: grid;
       }
 
       /* ── el reflujo a tarjetas por debajo de 720 ── */
@@ -1438,6 +1444,11 @@ export class DataTableComponent implements AfterContentInit, OnInit {
     return { titulo: en('titulo'), detalle: en('detalle', 'detalle-etiqueta'), final: en('final') };
   });
 
+  private readonly lienzo = viewChild.required<ElementRef<HTMLElement>>('lienzo');
+  private readonly tablaEl = viewChild.required<ElementRef<HTMLElement>>('tablaEl');
+  /** Sideways scroll traps the headings, so a table that needs it offers their filters in a button. */
+  protected readonly cabe = signal(true);
+
   readonly orden = signal<OrdenTabla>([]);
   readonly filtros = signal<Readonly<Record<string, FiltroColumna | undefined>>>({});
   readonly pagina = signal(1);
@@ -1466,6 +1477,13 @@ export class DataTableComponent implements AfterContentInit, OnInit {
       this.consultaMovil.removeEventListener('change', alCambiarAncho)
     );
     afterNextRender(() => {
+      const lienzo = this.lienzo().nativeElement;
+      const tabla = this.tablaEl().nativeElement;
+      const medir = () => this.cabe.set(tabla.offsetWidth <= lienzo.clientWidth);
+      const observador = new ResizeObserver(medir);
+      observador.observe(lienzo);
+      observador.observe(tabla);
+      this.destroyRef.onDestroy(() => observador.disconnect());
       const reposicionar = () => {
         if (this.menu()?.sup === 'cabezal') this.ajustarAncla();
       };

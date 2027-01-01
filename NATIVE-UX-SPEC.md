@@ -29,6 +29,7 @@ Auditoría de las 30 secciones en móvil (390 × 844) y escritorio (1440 × 900)
 - Se mantiene el menú lateral; no hay navegación inferior.
 - El calendario del móvil sigue a sangre: la rejilla necesita el ancho entero.
 - Las kcal del día se ocultan en columnas de menos de 130 px; la vista de día las mantiene.
+- Si las columnas no caben (inventario y productos a 1280 px), la tabla conserva su desplazamiento horizontal y ofrece ordenar y filtrar en un botón junto al buscador.
 - No se añaden menús de tres puntos donde queda una sola acción secundaria: un icono cuesta un toque menos.
 
 ## Criterios

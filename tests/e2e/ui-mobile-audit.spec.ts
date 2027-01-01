@@ -348,7 +348,7 @@ test('las tablas dejan a la vista buscar, filtrar y paginar mientras se recorren
       table.locator('[data-test="tabla-siguiente"]'),
       table.locator('[data-test="tabla-rango"]'),
       table.locator('[data-test="tabla-tamano"]'),
-      phone
+      (await table.locator('[data-test="tabla-hoja-abrir"]').isVisible())
         ? table.locator('[data-test="tabla-hoja-abrir"]')
         : table.locator('[data-test^="tabla-filtro-"]').first()
     ]) {
@@ -360,6 +360,42 @@ test('las tablas dejan a la vista buscar, filtrar y paginar mientras se recorren
       expect(reachable, `${path}: ${control}`).toBe(true);
     }
   }
+});
+
+test('ninguna tabla deja un boton de fila fuera de alcance en escritorio', async ({
+  page
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Mide anchos de escritorio.');
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  await seed(page);
+  const hidden: string[] = [];
+  for (const width of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/pantry', '/pantry/catalogo', '/pantry/categories', '/pantry/products']) {
+      await page.goto(path);
+      const last = page.locator('.tabla__fila').nth(2).locator('button').last();
+      // The page transition covers everything for a moment.
+      const reachable = await expect
+        .poll(
+          () =>
+            last.evaluate((element) => {
+              element.scrollIntoView({ block: 'center', inline: 'nearest' });
+              const box = element.getBoundingClientRect();
+              return element.contains(
+                document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+              );
+            }),
+          { timeout: 3_000 }
+        )
+        .toBe(true)
+        .then(
+          () => true,
+          () => false
+        );
+      if (!reachable) hidden.push(`${path}@${width}`);
+    }
+  }
+  expect(hidden).toEqual([]);
 });
 
 test('en tactil la interfaz no se selecciona y lo que se lee o escribe si', async ({

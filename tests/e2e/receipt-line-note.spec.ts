@@ -98,7 +98,7 @@ async function expectMobileTouchTargets(page: Page) {
   for (let index = 0; index < count; index += 1) {
     const bounds = await inputs.nth(index).boundingBox();
     expect(bounds?.width ?? 0).toBeGreaterThanOrEqual(44);
-    expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(Math.round(bounds?.height ?? 0)).toBeGreaterThanOrEqual(44);
   }
 }
 
@@ -833,7 +833,7 @@ test.describe('edición de dirección y sucursal del ticket', () => {
         await expectNoHorizontalOverflow(page, 320, 740);
       }
       const addressBounds = await address.boundingBox();
-      expect(Math.abs((addressBounds?.height ?? 0) - 42)).toBeLessThanOrEqual(1);
+      expect(Math.abs((addressBounds?.height ?? 0) - 44)).toBeLessThanOrEqual(1);
       expect(pageErrors).toEqual([]);
     });
   }

@@ -1476,10 +1476,6 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         .stat-card__icon {
           display: none;
         }
-        .stat-card__value {
-          font-size: var(--text-lg);
-          line-height: var(--leading-tight);
-        }
         .pantry__filters {
           flex-wrap: nowrap;
           gap: var(--space-2);
