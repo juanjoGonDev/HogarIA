@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
 import { getDatabase } from '../config/database.js';
@@ -14,7 +15,8 @@ import {
 } from '../utils/ai-assistant-household-context.js';
 import {
   ASSISTANT_ACTION_ID_HEADER,
-  withAssistantActionIdempotency
+  withAssistantActionIdempotency,
+  type AssistantActionResponse
 } from '../utils/assistant-action-idempotency.js';
 import { assistantShoppingListScope } from '../utils/assistant-shopping-list-scope.js';
 import { productKeyOf } from '../utils/product-key.js';
@@ -33,7 +35,7 @@ import {
   discountSchema,
   photoAnalyzeSchema,
   photoLinesSchema,
-  createItemSchema,
+  addItemSchema,
   createListSchema,
   createPriceSchema,
   updatePriceSchema,
@@ -1186,9 +1188,12 @@ function insertItem(
   db: ReturnType<typeof getDatabase>,
   listId: string,
   input: any,
-  userId: string | null = null
+  userId: string | null = null,
+  requestedId?: string
 ) {
-  const id = nanoid();
+  const taken =
+    requestedId && db.prepare('SELECT 1 FROM shopping_list_items WHERE id = ?').get(requestedId);
+  const id = requestedId && !taken ? requestedId : nanoid();
   const offer = normalizeOffer(input.offer);
   const discount = normalizeLineDiscount(input.discount);
   const key = productKeyOf(input.name);
@@ -1235,7 +1240,7 @@ shoppingRoutes.post('/lists/:id/items', async (c) => {
   let list = readList(db, scope, c.req.param('id'));
   if (!list) return notFound(c, 'List');
 
-  const body = createItemSchema.parse(await c.req.json());
+  const { id: requestedId, ...body } = addItemSchema.parse(await c.req.json());
   const assistantSnapshot = currentAssistantHouseholdSnapshot(c);
   if (!assistantSnapshot.valid) {
     return c.json({ success: false, code: ASSISTANT_HOUSEHOLD_CONTEXT_CHANGED }, 409);
@@ -1263,7 +1268,7 @@ shoppingRoutes.post('/lists/:id/items', async (c) => {
           record: false
         };
       }
-      const outcome = upsertLine(db, list, body, userId);
+      const outcome = upsertLine(db, list, body, userId, requestedId);
       db.prepare(
         'UPDATE shopping_lists SET version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
       ).run(list.id);
@@ -1281,8 +1286,33 @@ shoppingRoutes.post('/lists/:id/items', async (c) => {
       ? c.json({ success: false, code: 'ASSISTANT_ACTION_ID_INVALID' }, 400)
       : c.json({ success: false, code: 'ASSISTANT_ACTION_ID_CONFLICT' }, 409);
   }
+  if (result.replayed && requestedId) {
+    const row =
+      db
+        .prepare('SELECT * FROM shopping_list_items WHERE id = ? AND list_id = ?')
+        .get(requestedId, list.id) ?? pendingLine(db, list.id, body.name, body.unit);
+    return c.json({ success: true, idempotent: true, data: row ?? null });
+  }
   return c.json(result.body, result.status);
 });
+
+function pendingLine(
+  db: ReturnType<typeof getDatabase>,
+  listId: string,
+  name: string,
+  rawUnit: string | null | undefined
+): any {
+  const unit = canonicalPantryUnit(rawUnit);
+  return (
+    db
+      .prepare(
+        `SELECT * FROM shopping_list_items
+         WHERE list_id = ? AND product_key = ? AND deleted_at IS NULL AND checked = 0
+         ORDER BY position, id`
+      )
+      .all(listId, productKeyOf(name)) as any[]
+  ).find((row) => canonicalPantryUnit(row.unit) === unit);
+}
 
 /**
  * «Anadir una linea» en un unico sitio: la regla de fusion (misma clave de producto y
@@ -1294,21 +1324,12 @@ function upsertLine(
   db: ReturnType<typeof getDatabase>,
   list: any,
   body: any,
-  userId: string | null
+  userId: string | null,
+  requestedId?: string
 ): { row: any; merged: boolean } {
   // Misma linea pendiente (mismo producto y unidad) => se suma la cantidad.
   // Es lo que espera quien escribe «leche» dos veces: una fila, 2 unidades.
-  const key = productKeyOf(body.name);
-  const unit = canonicalPantryUnit(body.unit);
-  const existing = (
-    db
-      .prepare(
-        `SELECT * FROM shopping_list_items
-         WHERE list_id = ? AND product_key = ? AND deleted_at IS NULL AND checked = 0
-         ORDER BY position, id`
-      )
-      .all(list.id, key) as any[]
-  ).find((row) => canonicalPantryUnit(row.unit) === unit);
+  const existing = pendingLine(db, list.id, body.name, body.unit);
 
   if (existing) {
     // Se suma la cantidad y, si la linea nueva traia oferta, se la lleva puesta:
@@ -1360,7 +1381,7 @@ function upsertLine(
     };
   }
 
-  const id = insertItem(db, list.id, body, userId);
+  const id = insertItem(db, list.id, body, userId, requestedId);
   return {
     row: db.prepare('SELECT * FROM shopping_list_items WHERE id = ?').get(id) as any,
     merged: false
@@ -1433,6 +1454,33 @@ shoppingRoutes.patch('/lists/:id/items/:itemId', async (c) => {
   if (!item) return notFound(c, 'Item');
 
   const body = updateItemSchema.parse(await c.req.json());
+  const userId = c.get('userId');
+  const result = withAssistantActionIdempotency(
+    db,
+    userId,
+    c.req.header(ASSISTANT_ACTION_ID_HEADER),
+    { operation: 'shopping.update_item', listId: list.id, itemId: item.id, input: body },
+    () => updateLine(db, list, item, body, userId)
+  );
+  if ('error' in result) {
+    return result.error === 'invalid_action_id'
+      ? c.json({ success: false, code: 'ASSISTANT_ACTION_ID_INVALID' }, 400)
+      : c.json({ success: false, code: 'ASSISTANT_ACTION_ID_CONFLICT' }, 409);
+  }
+  if (result.replayed) {
+    const data = db.prepare('SELECT * FROM shopping_list_items WHERE id = ?').get(item.id);
+    return c.json({ success: true, idempotent: true, data });
+  }
+  return c.json(result.body, result.status);
+});
+
+function updateLine(
+  db: ReturnType<typeof getDatabase>,
+  list: any,
+  item: any,
+  body: z.infer<typeof updateItemSchema>,
+  userId: string
+): AssistantActionResponse {
   const sets: string[] = [];
   const params: unknown[] = [];
 
@@ -1445,6 +1493,21 @@ shoppingRoutes.patch('/lists/:id/items/:itemId', async (c) => {
         params.push(productKeyOf((body as any)[column]));
       }
     }
+  }
+  if (body.quantityDelta !== undefined) {
+    const { quantity } = db
+      .prepare('SELECT quantity FROM shopping_list_items WHERE id = ?')
+      .get(item.id) as { quantity: number };
+    const next = Math.round((quantity + body.quantityDelta) * 1000) / 1000;
+    if (next <= 0 || next > 10000) {
+      return {
+        body: { success: false, message: 'QuantityOutOfRange' },
+        status: 400,
+        record: false
+      };
+    }
+    sets.push('quantity = ?');
+    params.push(next);
   }
   if (body.checked !== undefined) {
     sets.push('checked = ?');
@@ -1492,7 +1555,7 @@ shoppingRoutes.patch('/lists/:id/items/:itemId', async (c) => {
   // en la auditoria es quien toco la linea por ultima vez.
   sets.push('updated_at = CURRENT_TIMESTAMP');
   sets.push('updated_by = ?');
-  params.push(c.get('userId'));
+  params.push(userId);
   db.prepare(`UPDATE shopping_list_items SET ${sets.join(', ')} WHERE id = ?`).run(
     ...params,
     item.id
@@ -1513,6 +1576,7 @@ shoppingRoutes.patch('/lists/:id/items/:itemId', async (c) => {
     body.productKey === undefined &&
     body.offer === undefined &&
     body.quantity === undefined &&
+    body.quantityDelta === undefined &&
     body.unit === undefined &&
     body.name === undefined &&
     body.category === undefined &&
@@ -1520,7 +1584,7 @@ shoppingRoutes.patch('/lists/:id/items/:itemId', async (c) => {
   announce(
     db,
     list,
-    c.get('userId'),
+    userId,
     body.checked !== undefined
       ? updated.checked
         ? 'item.check'
@@ -1530,8 +1594,8 @@ shoppingRoutes.patch('/lists/:id/items/:itemId', async (c) => {
         : 'item.update',
     updated.name
   );
-  return c.json({ success: true, data: updated });
-});
+  return { body: { success: true, data: updated }, status: 200 };
+}
 
 /** Borrado logico: el «Deshacer» de la UI de movil tiene que poder cumplirse. */
 shoppingRoutes.delete('/lists/:id/items/:itemId', async (c) => {
