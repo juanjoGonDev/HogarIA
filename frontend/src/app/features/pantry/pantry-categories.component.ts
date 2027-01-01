@@ -509,7 +509,7 @@ type FilaCategoria = PantryCategory & {
           border-radius: 0;
         }
         .gestor__vistas {
-          flex: 1 1 100%;
+          flex: 1 1 0;
           flex-wrap: nowrap;
           min-width: 0;
           padding: 0;
@@ -520,11 +520,6 @@ type FilaCategoria = PantryCategory & {
         }
         .gestor__vistas > * {
           flex: none;
-        }
-        .gestor__nueva {
-          justify-content: center;
-          width: 100%;
-          min-height: 44px;
         }
       }
       .gestor__nueva {
@@ -548,6 +543,33 @@ type FilaCategoria = PantryCategory & {
       .gestor__nueva:focus-visible {
         outline: 2px solid var(--primary);
         outline-offset: 2px;
+      }
+      @media (max-width: 719px) {
+        .gestor__header {
+          padding-bottom: 0;
+          border-bottom: 0;
+        }
+        .gestor__ayuda {
+          display: none;
+        }
+        .gestor__toolbar {
+          flex-wrap: nowrap;
+          align-items: center;
+        }
+        .gestor__nueva {
+          flex: none;
+          justify-content: center;
+          width: 44px;
+          height: 44px;
+          padding: 0;
+        }
+        .gestor__nueva > span {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
       }
 
       .gestor__estado {

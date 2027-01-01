@@ -601,6 +601,17 @@ const FILTROS: Record<Filtro, (fila: CaducidadRow) => boolean> = {
       }
 
       @media (max-width: 640px) {
+        .cad__subtitulo {
+          display: none;
+        }
+        .cad__resumen {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+        .cad__chip {
+          flex: none;
+        }
         .cad__grafica,
         .cad-tabla__head > span,
         .cad-tabla__celda:has(.cad-tabla__ritmo--vacio) {

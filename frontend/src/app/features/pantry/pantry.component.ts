@@ -222,6 +222,29 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
               (valueChange)="elegirMomento($event)"
             />
           </div>
+          @if (suggestions().length > 0 && !pantryService.isLoading() && !inventoryLoadError()) {
+            <button
+              type="button"
+              class="suggestions__toggle"
+              [attr.aria-expanded]="sugerenciasAbiertas()"
+              (click)="alternarSugerencias()"
+              data-test="pantry-sugerencias-toggle"
+            >
+              <app-icon name="playlist_add" [size]="20" [label]="null" />
+              <span class="suggestions__cuenta">{{
+                'pantry.sugerencias_cuenta' | t: { n: suggestions().length }
+              }}</span>
+              <span class="suggestions__verbo">{{
+                (sugerenciasAbiertas() ? 'pantry.sugerencias_cerrar' : 'pantry.sugerencias_abrir')
+                  | t
+              }}</span>
+              <app-icon
+                [name]="sugerenciasAbiertas() ? 'expand_less' : 'expand_more'"
+                [size]="18"
+                [label]="null"
+              />
+            </button>
+          }
         </div>
 
         <app-loading
@@ -249,56 +272,30 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
 
         <div *ngIf="!pantryService.isLoading() && !inventoryLoadError()">
           <!-- Lo que la casa conoce y no tiene: un expand cerrado por defecto (## 12ab). -->
-          @if (suggestions().length > 0) {
+          @if (sugerenciasAbiertas() && suggestions().length > 0) {
             <div class="suggestions" data-test="pantry-sugerencias">
-              <div class="suggestions__header">
-                <span class="suggestions__title">{{ 'pantry.sugerencias_comunes' | t }}</span>
-                <button
-                  type="button"
-                  class="suggestions__toggle"
-                  [attr.aria-expanded]="sugerenciasAbiertas()"
-                  (click)="alternarSugerencias()"
-                  data-test="pantry-sugerencias-toggle"
-                >
-                  <span class="suggestions__cuenta">{{
-                    'pantry.sugerencias_cuenta' | t: { n: suggestions().length }
-                  }}</span>
-                  <span class="suggestions__verbo">{{
-                    (sugerenciasAbiertas()
-                      ? 'pantry.sugerencias_cerrar'
-                      : 'pantry.sugerencias_abrir'
-                    ) | t
-                  }}</span>
-                  <app-icon
-                    [name]="sugerenciasAbiertas() ? 'expand_less' : 'expand_more'"
-                    [size]="18"
-                    [label]="null"
-                  />
-                </button>
+              <span class="suggestions__title">{{ 'pantry.sugerencias_comunes' | t }}</span>
+              <p class="suggestions__hint">{{ 'pantry.toca_para_anadirlas_a' | t }}</p>
+              <div class="suggestions__chips">
+                @for (s of suggestions(); track s.id) {
+                  <app-tooltip position="top" [text]="s.name | catalog">
+                    <button
+                      type="button"
+                      class="chip"
+                      (click)="quickAddSuggestion(s)"
+                      [attr.data-test]="'pantry-sugerencia-' + s.id"
+                    >
+                      <span
+                        class="chip__punto"
+                        [style.background]="colorDe(s.category)"
+                        aria-hidden="true"
+                      ></span>
+                      <span class="chip__name">{{ s.name | catalog }}</span>
+                      <span class="chip__plus">+</span>
+                    </button>
+                  </app-tooltip>
+                }
               </div>
-              @if (sugerenciasAbiertas()) {
-                <p class="suggestions__hint">{{ 'pantry.toca_para_anadirlas_a' | t }}</p>
-                <div class="suggestions__chips">
-                  @for (s of suggestions(); track s.id) {
-                    <app-tooltip position="top" [text]="s.name | catalog">
-                      <button
-                        type="button"
-                        class="chip"
-                        (click)="quickAddSuggestion(s)"
-                        [attr.data-test]="'pantry-sugerencia-' + s.id"
-                      >
-                        <span
-                          class="chip__punto"
-                          [style.background]="colorDe(s.category)"
-                          aria-hidden="true"
-                        ></span>
-                        <span class="chip__name">{{ s.name | catalog }}</span>
-                        <span class="chip__plus">+</span>
-                      </button>
-                    </app-tooltip>
-                  }
-                </div>
-              }
             </div>
           }
 
@@ -1238,17 +1235,6 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         padding: var(--space-4);
         margin-bottom: var(--space-5);
       }
-      .suggestions__header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-      }
-      /* Cerrado, el bloque se aprieta; abierto, respira antes de los chips. */
-      .suggestions__header:has(+ .suggestions__chips) {
-        margin-bottom: var(--space-3);
-      }
       /* Cerrado por defecto (## 12ab): el contador y el verbo dicen que hay ocho cosas esperando. */
       .suggestions__toggle {
         display: inline-flex;
@@ -1259,8 +1245,9 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         color: var(--text-secondary);
         background: var(--bg-primary);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-full);
-        padding: 4px 10px;
+        border-radius: var(--radius-md);
+        min-height: 44px;
+        padding: 0 var(--space-3);
         cursor: pointer;
         transition: var(--transition-fast);
       }
@@ -1485,12 +1472,44 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
           overflow: hidden;
           clip-path: inset(50%);
         }
+        .pantry__stats {
+          margin-bottom: var(--space-2);
+          padding: var(--space-1) var(--space-3);
+        }
+        .stat-card__icon {
+          display: none;
+        }
+        .stat-card__value {
+          font-size: var(--text-lg);
+          line-height: var(--leading-tight);
+        }
+        .pantry__filters {
+          flex-wrap: nowrap;
+          gap: var(--space-2);
+          margin-bottom: var(--space-2);
+        }
         .pantry__filtro-cat {
-          flex: 1 1 100%;
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .suggestions__toggle > span {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        .suggestions__toggle {
+          justify-content: center;
+          width: 44px;
+          padding: 0;
+        }
+        .suggestions__toggle > app-icon:last-child {
+          display: none;
         }
         .suggestions {
           padding: var(--space-2) var(--space-3);
-          margin-bottom: var(--space-4);
+          margin-bottom: var(--space-2);
         }
         .pantry__tabs .tab {
           flex: 1 1 auto;
@@ -1498,6 +1517,22 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
           justify-content: center;
           white-space: nowrap;
           padding-inline: var(--space-2);
+        }
+      }
+      /* The phone header already shows the title. */
+      @media (max-width: 1023px) {
+        .pantry {
+          padding-top: var(--space-2);
+        }
+        .pantry__title-section {
+          display: contents;
+        }
+        .pantry__header,
+        .pantry__tabs {
+          margin-bottom: var(--space-2);
+        }
+        .pantry__header-acciones {
+          flex-wrap: nowrap;
         }
       }
       @media (max-width: 360px) {
@@ -1745,7 +1780,7 @@ export class PantryComponent implements OnInit {
   opcionesFiltroMomento = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
     return [
-      { value: '', label: this.i18n.t('pantry.categoria_todos') },
+      { value: '', label: this.i18n.t('pantry.todo_momento') },
       ...MEAL_ORDER.map((momento) => ({
         value: momento,
         label: this.i18n.t(MEAL_LABEL_KEYS[momento])
@@ -1756,7 +1791,7 @@ export class PantryComponent implements OnInit {
   opcionesFiltroCategoria = computed<PickerOption[]>(() => {
     this.i18n.changeTick();
     const catalogo = this.pantryService.categories();
-    const base: PickerOption[] = [{ value: '', label: this.i18n.t('pantry.categoria_todos') }];
+    const base: PickerOption[] = [{ value: '', label: this.i18n.t('pantry.toda_categoria') }];
     if (catalogo.length === 0) {
       return [
         ...base,

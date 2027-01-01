@@ -105,7 +105,10 @@ import {
           data-test="catalogo-anadir-filtrados"
         >
           <app-icon name="add_shopping_cart" [size]="18" [label]="null" />
-          <span>{{ 'pantry.catalogo_anadir_filtrados' | t: { n: anadibles().length } }}</span>
+          <span class="gestor__nueva-texto">{{
+            'pantry.catalogo_anadir_filtrados' | t: { n: anadibles().length }
+          }}</span>
+          <span class="gestor__nueva-cifra" aria-hidden="true">{{ anadibles().length }}</span>
         </button>
       </section>
 
@@ -348,6 +351,40 @@ import {
       .gestor__nueva:disabled {
         opacity: 0.45;
         cursor: not-allowed;
+      }
+      .gestor__nueva-cifra {
+        display: none;
+      }
+      @media (max-width: 719px) {
+        .gestor__header {
+          padding-bottom: 0;
+          border-bottom: 0;
+        }
+        .gestor__ayuda {
+          display: none;
+        }
+        .gestor__toolbar {
+          flex-wrap: nowrap;
+          align-items: center;
+        }
+        .toolbar__picker {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .gestor__nueva {
+          flex: none;
+          min-height: 44px;
+        }
+        .gestor__nueva-cifra {
+          display: inline;
+        }
+        .gestor__nueva-texto {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
       }
 
       .lista__cifra {

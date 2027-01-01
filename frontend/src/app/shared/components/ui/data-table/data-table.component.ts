@@ -108,12 +108,11 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
   ],
   template: `
     <div class="tabla">
-      <div class="tabla__buscar"><ng-content select="[data-tabla-buscar]"></ng-content></div>
-
-      <div class="tabla__barra-movil">
+      <div class="tabla__cab">
+        <div class="tabla__buscar"><ng-content select="[data-tabla-buscar]"></ng-content></div>
         <button type="button" class="movil" (click)="abrirHoja()" data-test="tabla-hoja-abrir">
-          <app-icon name="filter_list" [size]="16" [label]="null" />
-          <span>{{ 'ui.tabla_ordenar_y_filtrar' | t }}</span>
+          <app-icon name="filter_list" [size]="20" [label]="null" />
+          <span class="visually-hidden">{{ 'ui.tabla_ordenar_y_filtrar' | t }}</span>
           @if (nFiltros() > 0) {
             <span class="movil__marca">{{ nFiltros() }}</span>
           }
@@ -642,15 +641,24 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         border: 1px solid var(--border-default);
         border-radius: var(--radius-lg);
         background: var(--bg-secondary);
-        overflow: hidden;
+        /* clip, not hidden: the search bar and the pager stick to the screen while the rows scroll. */
+        overflow: clip;
+        --tabla-cab: 68px;
       }
-      .tabla__buscar:empty {
-        display: none;
+      .tabla__cab {
+        position: sticky;
+        top: var(--sticky-top);
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        height: var(--tabla-cab);
+        padding: 0 var(--space-4);
+        background: var(--bg-secondary);
       }
       .tabla__buscar {
-        /* Padding continuo: la caja de busqueda respira igual por arriba y por abajo; con el de abajo a
-           cero, el buscador se veia pegado a la tabla (## 12af). */
-        padding: var(--space-3) var(--space-4);
+        flex: 1;
+        min-width: 0;
       }
       /* El lote se proyecta al pie de la tarjeta: la barra en si es position:fixed (regla F de la ## 12ad,
        estilo del cascon que la pinta); aqui solo se reserva el hueco para que la ultima fila jamas quede tapada. */
@@ -847,14 +855,18 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       /* ── pie con paginacion ── */
       .tabla__pie {
         /* Las filas moviles son position:relative y sin esto se pintarian EN el pie, tapando el picker. */
-        position: relative;
+        position: sticky;
+        bottom: 0;
         z-index: 1;
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: var(--space-2) var(--space-4);
-        padding: var(--space-2) var(--space-1);
+        padding: var(--space-2) var(--space-3);
+        padding-bottom: calc(var(--space-2) + var(--hogaria-safe-area-bottom));
+        border-top: 1px solid var(--border-default);
+        background: var(--bg-secondary);
         font-size: var(--text-xs);
         color: var(--text-secondary);
       }
@@ -935,8 +947,13 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       /* En el movil estrecho el paginador se pliega: flechas + «Pagina x de y», sin la hilera de numeros (D). */
       @media (max-width: 640px) {
         .pag__numeros,
+        .pag__cta,
         .pag--canto {
           display: none;
+        }
+        .tabla__pie {
+          flex-wrap: nowrap;
+          gap: var(--space-2);
         }
       }
       @media (min-width: 641px) {
@@ -1070,22 +1087,18 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       }
 
       /* ── hoja inferior del movil ── */
-      .tabla__barra-movil {
-        display: none;
-      }
       .movil {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        gap: var(--space-2);
+        position: relative;
+        display: none;
+        flex: none;
+        place-items: center;
+        width: 44px;
+        height: 44px;
         font: inherit;
-        font-size: var(--text-sm);
-        font-weight: var(--font-medium);
         color: var(--text-primary);
         background: var(--bg-secondary);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-full);
-        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius-md);
         cursor: pointer;
       }
       .movil:hover {
@@ -1097,6 +1110,9 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       }
 
       .movil__marca {
+        position: absolute;
+        top: -4px;
+        right: -4px;
         font-size: 11px;
         color: var(--primary-dark);
         background: var(--primary-subtle);
@@ -1271,11 +1287,32 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         padding: 0 0 var(--space-2);
       }
 
+      /* Wide enough for every column: without sideways scroll the headings can stay in view too. */
+      @media (min-width: 1280px) {
+        .tabla__lienzo {
+          overflow-x: clip;
+        }
+        .tabla__th {
+          top: calc(var(--sticky-top) + var(--tabla-cab));
+        }
+      }
+      /* The assistant button floats over this corner. */
+      @media (min-width: 1024px) and (max-width: 1439px) {
+        .tabla__pie {
+          padding-right: 72px;
+        }
+      }
+
       /* ── el reflujo a tarjetas por debajo de 720 ── */
       @media (max-width: 719px) {
-        .tabla__barra-movil {
-          display: block;
-          padding: 0 var(--space-4) var(--space-2);
+        .tabla {
+          --tabla-cab: 60px;
+        }
+        .tabla__cab {
+          padding: 0 var(--space-2);
+        }
+        .movil {
+          display: grid;
         }
         .tabla__lienzo {
           overflow: visible;

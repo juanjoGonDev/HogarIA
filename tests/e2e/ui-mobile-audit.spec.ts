@@ -327,3 +327,96 @@ test('cada pantalla cabe y se toca bien en movil y tableta, en claro y oscuro', 
   }
   expect(problems).toEqual([]);
 });
+
+test('las tablas dejan a la vista buscar, filtrar y paginar mientras se recorren', async ({
+  page
+}) => {
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  await seed(page);
+  const phone = page.viewportSize()!.width < 720;
+  for (const path of ['/pantry', '/pantry/catalogo', '/pantry/categories', '/pantry/products']) {
+    await page.goto(path);
+    const table = page.locator('app-data-table');
+    const rows = table.locator('.tabla__fila');
+    await expect(rows.nth(15)).toBeAttached();
+    const first = await rows.first().boundingBox();
+    if (phone)
+      expect(first!.y, `${path}: primera fila`).toBeLessThan(page.viewportSize()!.height / 2);
+    await rows.nth(12).evaluate((row) => row.scrollIntoView({ block: 'center' }));
+    for (const control of [
+      table.locator('input[type="search"]'),
+      table.locator('[data-test="tabla-siguiente"]'),
+      table.locator('[data-test="tabla-rango"]'),
+      table.locator('[data-test="tabla-tamano"]'),
+      phone
+        ? table.locator('[data-test="tabla-hoja-abrir"]')
+        : table.locator('[data-test="tabla-filtro-nombre"]')
+    ]) {
+      const reachable = await control.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return element.contains(top) || !!top?.contains(element);
+      });
+      expect(reachable, `${path}: ${control}`).toBe(true);
+    }
+  }
+});
+
+test('en tactil la interfaz no se selecciona y lo que se lee o escribe si', async ({
+  page
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chrome', 'Necesita puntero tactil.');
+  await registerWithHousehold(page, '/receipts', 'Marta');
+  const selection = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element) => getComputedStyle(element).userSelect);
+  expect(await selection('main h2')).not.toBe('text');
+  expect(await selection('button span')).not.toBe('text');
+  expect(await selection('main p')).toBe('text');
+  await page.goto('/receipts/history');
+  expect(await selection('input[type="search"]')).toBe('text');
+  const heading = page.locator('button', { hasText: 'Filtros' });
+  await heading.dblclick();
+  expect(await page.evaluate(() => getSelection()?.toString() ?? '')).toBe('');
+});
+
+test('el tabulador sigue el orden de lectura', async ({ page }) => {
+  test.setTimeout(180_000);
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  const problems: string[] = [];
+  for (const [name, path] of appRoutes(await seed(page))) {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await page.waitForLoadState('networkidle', { timeout: 2_000 }).catch(() => undefined);
+    const jumps = await page.evaluate(() => {
+      const stops = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          'main button, main a[href], main input, main select, main textarea, main summary, main [tabindex]'
+        )
+      ).filter(
+        (element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(':disabled') &&
+          element.getClientRects().length > 0 &&
+          !element.closest('[class*="sticky"], .tl, .tabla__pie')
+      );
+      const found = stops.filter(({ tabIndex }) => tabIndex > 0).map(() => 'tabindex positivo');
+      for (let index = 1; index < stops.length; index++) {
+        const before = stops[index - 1].getBoundingClientRect();
+        const next = stops[index].getBoundingClientRect();
+        // Going up is only right when the next stop starts another column.
+        if (next.bottom <= before.top && next.left < before.right) {
+          const label = (element: HTMLElement) =>
+            (element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 24) ||
+            element.id ||
+            element.className;
+          found.push(`${label(stops[index - 1])} -> ${label(stops[index])}`);
+        }
+      }
+      return found;
+    });
+    problems.push(...jumps.map((jump) => `${name}: ${jump}`));
+  }
+  expect(problems).toEqual([]);
+});
