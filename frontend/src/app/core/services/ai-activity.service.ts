@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, exhaustMap, map, of, tap, timer } from 'rxjs';
-import type { AiActivity } from '../../shared/models/ai-job.model';
+import type { AiActivity, AiActivityDetail } from '../../shared/models/ai-job.model';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
 import { PagedHistory } from '../utils/paged-history';
 
@@ -19,6 +19,14 @@ export class AiActivityService {
   /** Keeps «right now» fresh while subscribed and reads the history again when something ends. */
   watch(): Observable<unknown> {
     return timer(0, REFRESH_MS).pipe(exhaustMap(() => this.readRunning()));
+  }
+
+  detail(id: string): Observable<AiActivityDetail> {
+    return this.http
+      .get<{ data: AiActivityDetail }>(`${URL}/${encodeURIComponent(id)}`, {
+        context: new HttpContext().set(SILENT_TOAST, true)
+      })
+      .pipe(map(({ data }) => data));
   }
 
   private readRunning(): Observable<unknown> {

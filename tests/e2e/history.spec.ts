@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, type TestInfo } from '@playwright/test';
@@ -88,6 +89,11 @@ test('receipts are searched, filtered and cleared from their own page', async ({
     ).run(`${id}-coffee`, `${id}-new`);
   });
   await page.reload();
+  const all = (await page.locator('[data-test="receipt-history-link"]').boundingBox())!;
+  const first = (await page.locator('[data-test="ticket-history-item"]').first().boundingBox())!;
+  expect(all.y + all.height).toBeLessThanOrEqual(first.y);
+  expect(all.x + all.width).toBeCloseTo(first.x + first.width, 0);
+  await capture(page, testInfo, 'tickets');
   await page.locator('[data-test="receipt-history-link"]').click();
   await expect(page).toHaveURL(/\/receipts\/history$/);
 
@@ -180,7 +186,9 @@ test('the AI page tells what runs now from what it did', async ({ page }, testIn
                 errorCode: null,
                 createdAt: daysAgo(0),
                 startedAt: daysAgo(0),
-                finishedAt: null
+                finishedAt: null,
+                photoId: null,
+                reviewsPhoto: 0
               }
             ]
           : []
@@ -208,4 +216,64 @@ test('the AI page tells what runs now from what it did', async ({ page }, testIn
   await expect(rows).toHaveCount(1);
   working = false;
   await expect(now).toContainText('La IA no está haciendo nada.');
+});
+
+test('each AI request opens with its photo, what was asked and the answer', async ({
+  page
+}, testInfo) => {
+  await registerAndGoto(page, '/dashboard');
+  const picture = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 400 });
+    const paint = canvas.getContext('2d')!;
+    paint.fillStyle = '#f2c14e';
+    paint.fillRect(0, 0, 600, 400);
+    return canvas.toDataURL('image/webp').split(',')[1];
+  });
+  const photo = Buffer.from(picture, 'base64');
+  await seed(page, (db, { id, household_id }) => {
+    const photoId = randomBytes(12).toString('hex');
+    db.prepare(
+      `INSERT INTO recipe_image_assets
+        (id, image_data, mime_type, alt_text, author, license_name, license_url, source_url)
+       VALUES (?, ?, 'image/webp', 'Plátano', '', '', '', '')`
+    ).run(photoId, photo);
+    const add = (key: string, kind: string, status: string, subject: string | null) =>
+      db
+        .prepare(
+          `INSERT INTO ai_jobs (id, user_id, household_id, kind, status, subject, error_code,
+                                created_at, started_at, finished_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '-1 hour'), datetime('now', '-1 hour'),
+                   datetime('now', '-59 minutes'))`
+        )
+        .run(`${id}-${key}`, id, household_id, kind, status, subject, subject ? null : 'TIMEOUT');
+    add('draw', 'photo_generation', 'done', 'Plátano');
+    add('plan', 'weekly_plan', 'failed', null);
+    db.prepare(
+      `INSERT INTO ai_job_details (job_id, request_json, answer, photo_id) VALUES (?, ?, ?, ?)`
+    ).run(
+      `${id}-draw`,
+      JSON.stringify([
+        { role: 'system', text: 'Responde en JSON.', files: [] },
+        { role: 'user', text: `Dibuja un plátano. ${'Detalle largo. '.repeat(120)}`, files: [] }
+      ]),
+      JSON.stringify({ quality: 9, problem: '' }),
+      photoId
+    );
+  });
+  await page.goto('/ai-activity');
+  const row = page.locator('[data-test="ai-history-item"]', { hasText: 'Foto: Plátano' });
+  await expect(row.locator('img')).toBeVisible();
+  await row.getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Foto: Plátano' })).toBeVisible();
+  const big = page.locator('[data-test="ai-detail-photo"]');
+  await expect.poll(() => big.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(600);
+  await expect(page.locator('[data-test="ai-answer"] pre')).toContainText('"quality": 9');
+  await expect(page.locator('[data-test="ai-prompt"] pre')).toContainText('Dibuja un plátano.');
+  await expect(page.locator('[data-test="ai-instructions"] pre')).toBeHidden();
+  await capture(page, testInfo, 'ai-detail');
+  await fitsNarrowScreens(page);
+  await backControl(page).click();
+  await page.locator('[data-test="ai-history-item"]', { hasText: 'Plan semanal' }).click();
+  await expect(page.locator('.ai-detail')).toContainText('no se guardó el texto');
+  await capture(page, testInfo, 'ai-detail-failed');
 });

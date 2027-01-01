@@ -155,9 +155,19 @@ const MAX_PAGINAS = 6;
         aria-labelledby="tickets-history-heading"
         data-test="receipt-history"
       >
-        <h2 class="tickets__section-title" id="tickets-history-heading">
-          {{ 'receipts.historial' | t }}
-        </h2>
+        <div class="tickets__section-head">
+          <h2 class="tickets__section-title" id="tickets-history-heading">
+            {{ 'receipts.historial' | t }}
+          </h2>
+          <a
+            class="tickets__ver-todo"
+            routerLink="/receipts/history"
+            data-test="receipt-history-link"
+          >
+            <app-icon name="search" [size]="18" [label]="null" />
+            {{ 'receipts.ver_historial' | t }}
+          </a>
+        </div>
         @if (service.history().length > 0) {
           <ul class="tickets__lista">
             @for (ticket of ultimos(); track ticket.id) {
@@ -170,14 +180,6 @@ const MAX_PAGINAS = 6;
         @if (service.historyError()) {
           <app-load-error [message]="'history.error' | t" (retry)="service.retryHistory()" />
         }
-        <a
-          class="tickets__ver-todo"
-          routerLink="/receipts/history"
-          data-test="receipt-history-link"
-        >
-          <app-icon name="search" [size]="18" [label]="null" />
-          {{ 'receipts.ver_historial' | t }}
-        </a>
       </section>
 
       @if (
@@ -366,10 +368,16 @@ const MAX_PAGINAS = 6;
         color: var(--text-secondary);
       }
 
+      .tickets__section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+
       .tickets__ver-todo {
         display: inline-flex;
         align-items: center;
-        justify-self: start;
         gap: var(--space-2);
         min-height: 44px;
         color: var(--primary-dark, var(--primary));

@@ -23,6 +23,8 @@ const job = (values: Partial<AiActivity>): AiActivity => ({
   createdAt: '2026-11-01 12:00:00',
   startedAt: '2026-11-01 12:00:00',
   finishedAt: '2026-11-01 12:00:45',
+  photoId: null,
+  reviewsPhoto: 0,
   ...values
 });
 
@@ -84,10 +86,13 @@ describe('AiActivityComponent', () => {
 
     tick(3000);
     running([]);
-    history([job({ id: 'photo', about: 'Plátano' })]);
+    history([job({ id: 'photo', about: 'Plátano', photoId: 'abc' })]);
     expect(text('[data-test="ai-running"] [data-test="ai-history-item"]')).toEqual([]);
     expect(text('[data-test="history-list"] [data-test="ai-history-item"]')[0]).toContain('45 s');
     expect(text('[data-test="history-list"] [data-test="ai-history-item"]')[0]).toContain('Hecho');
+    const row = fixture.nativeElement.querySelector('[data-test="history-list"] app-history-row');
+    expect(row.querySelector('img').getAttribute('src')).toBe('/api/recipe-images/abc');
+    expect(row.querySelector('a').getAttribute('href')).toBe('/ai-activity/photo');
     fixture.destroy();
     discardPeriodicTasks();
   }));

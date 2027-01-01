@@ -195,6 +195,15 @@ export const routes: Routes = [
           import('./features/ai-activity/ai-activity.component').then((m) => m.AiActivityComponent)
       },
       {
+        path: 'ai-activity/:id',
+        data: { title: 'history.detalle', back: '/ai-activity' },
+        resolve: { translations: translationBundlesResolver('history', 'aiConfig') },
+        loadComponent: () =>
+          import('./features/ai-activity/ai-activity-detail.component').then(
+            (m) => m.AiActivityDetailComponent
+          )
+      },
+      {
         path: 'logs',
         canActivate: [householdAdminGuard],
         resolve: { translations: translationBundlesResolver('logs', 'calendar', 'household') },

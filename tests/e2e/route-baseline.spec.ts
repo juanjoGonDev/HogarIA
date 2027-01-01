@@ -35,6 +35,7 @@ const EXPECTED_FIXTURE_404S = new Map<string, string>([
   ['/api/household/invite/qa-baseline-invalid-code', 'GET'],
   ['/api/pantry/products/qa-baseline-missing-item', 'GET'],
   ['/api/recipes/qa-baseline-missing-recipe', 'GET'],
+  ['/api/ai/activity/qa-baseline-missing-request', 'GET'],
   ['/api/receipts/qa-baseline-missing-receipt', 'GET'],
   ['/api/shopping/lists/qa-baseline-missing-list', 'GET'],
   ['/api/shopping/stream/lists/qa-baseline-missing-list', 'GET']

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { saveAiAnswer, saveAiRequest } from '../utils/ai-job-details.js';
 import { Hono } from 'hono';
 import jwt from 'jsonwebtoken';
 
@@ -586,6 +587,55 @@ describe('AI activity', () => {
       });
     expect(names(await activity(alice))).toEqual([`job-${alice.id}`, `job-${bob.id}`]);
     expect(names(await activity(bob))).toEqual([`job-${bob.id}`]);
+  });
+
+  it('opens a request with its text only for whoever asked', async () => {
+    addHouseholdMember(alice, 'home', true);
+    db.prepare(
+      `INSERT INTO household_members (id, household_id, user_id, role, permissions)
+       VALUES ('bob-home', 'home', ?, 'member', '{}')`
+    ).run(bob.id);
+    db.prepare("UPDATE users SET household_id = 'home' WHERE id = ?").run(bob.id);
+    const configId = createConfig(alice.id, 'home-config', 1, 'home');
+    const job = (id: string, user: User, kind: string) => {
+      createJob({ id, userId: user.id, configId, householdId: 'home', kind, status: 'done' });
+      saveAiRequest(db, id, [{ role: 'user', content: `private ${id}` }]);
+      saveAiAnswer(db, id, `answer ${id}`);
+    };
+    job('bob-chat', bob, 'assistant');
+    job('bob-photo', bob, 'photo_generation');
+    job('alice-chat', alice, 'assistant');
+    finish('bob-photo', 'Pan');
+    const open = async (user: User, id: string) => call(user, 'GET', `/activity/${id}`);
+
+    expect((await open(bob, 'bob-chat')).payload.data).toMatchObject({
+      readable: true,
+      request: [{ role: 'user', text: 'private bob-chat', files: [] }],
+      answer: 'answer bob-chat'
+    });
+    const seen = await open(alice, 'bob-chat');
+    expect(seen.payload.data).toMatchObject({ readable: false, request: [], answer: null });
+    expect(JSON.stringify(seen.payload)).not.toContain('private');
+    expect((await open(alice, 'bob-photo')).payload.data).toMatchObject({
+      readable: true,
+      answer: 'answer bob-photo'
+    });
+    expect((await open(bob, 'alice-chat')).status).toBe(404);
+    expect((await open(bob, 'missing')).status).toBe(404);
+  });
+
+  it('forgets the answer before a retry and everything when the request goes', async () => {
+    createJob({ id: 'job', userId: alice.id, configId: createConfig(alice.id), kind: 'recipe' });
+    const messages = [{ role: 'user' as const, content: 'x'.repeat(100_001) }];
+    saveAiRequest(db, 'job', messages);
+    saveAiAnswer(db, 'job', 'first');
+    saveAiRequest(db, 'job', messages);
+    const details = db.prepare('SELECT request_json, answer FROM ai_job_details');
+    expect(details.get()).toMatchObject({ answer: null });
+    expect((details.get() as any).request_json.length).toBeLessThan(100_100);
+    saveAiRequest(db, 'gone', messages);
+    db.exec("DELETE FROM ai_jobs WHERE id = 'job'");
+    expect(details.all()).toEqual([]);
   });
 
   it('hides old entries for that person and brings them back', async () => {

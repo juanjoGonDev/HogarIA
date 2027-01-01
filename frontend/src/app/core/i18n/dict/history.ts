@@ -38,7 +38,26 @@ export const historyEs = {
   'history.pedido': 'Pedido: {when}',
   'history.empezo': 'Empezó: {when}',
   'history.segundos': '{n} s',
-  'history.minutos': '{n} min'
+  'history.minutos': '{n} min',
+  'history.revision_foto': 'Revisión de foto',
+  'history.detalle': 'Petición de IA',
+  'history.detalle_error': 'No se pudo abrir esta petición.',
+  'history.detalle_no_existe': 'Esta petición ya no existe o no es de tu hogar.',
+  'history.respuesta': 'Lo que respondió',
+  'history.prompt': 'Lo que se pidió',
+  'history.instrucciones': 'Instrucciones de la app',
+  'history.adjuntos': 'Adjuntos: {files}',
+  'history.texto_privado': 'Lo pidió otra persona, así que su texto solo lo ve ella.',
+  'history.texto_no_guardado': 'De esta petición no se guardó el texto.',
+  'history.abrir_ticket': 'Abrir el ticket',
+  'history.copiar': 'Copiar',
+  'history.copiado': 'Copiado',
+  'history.copiar_error': 'No se pudo copiar.',
+  'history.dato_pedido': 'Pedido',
+  'history.dato_duracion': 'Duración',
+  'history.dato_proveedor': 'Proveedor',
+  'history.dato_intentos': 'Intentos',
+  'history.dato_error': 'Código del error'
 } as const;
 
 export const historyEn: Record<keyof typeof historyEs, string> = {
@@ -80,5 +99,24 @@ export const historyEn: Record<keyof typeof historyEs, string> = {
   'history.pedido': 'Requested: {when}',
   'history.empezo': 'Started: {when}',
   'history.segundos': '{n} s',
-  'history.minutos': '{n} min'
+  'history.minutos': '{n} min',
+  'history.revision_foto': 'Photo review',
+  'history.detalle': 'AI request',
+  'history.detalle_error': 'This request could not be opened.',
+  'history.detalle_no_existe': 'This request no longer exists or is not from your home.',
+  'history.respuesta': 'What it answered',
+  'history.prompt': 'What was asked',
+  'history.instrucciones': 'App instructions',
+  'history.adjuntos': 'Attachments: {files}',
+  'history.texto_privado': 'Someone else asked for this, so only they can read the text.',
+  'history.texto_no_guardado': 'The text of this request was not kept.',
+  'history.abrir_ticket': 'Open the receipt',
+  'history.copiar': 'Copy',
+  'history.copiado': 'Copied',
+  'history.copiar_error': 'Could not copy.',
+  'history.dato_pedido': 'Requested',
+  'history.dato_duracion': 'Duration',
+  'history.dato_proveedor': 'Provider',
+  'history.dato_intentos': 'Attempts',
+  'history.dato_error': 'Error code'
 };

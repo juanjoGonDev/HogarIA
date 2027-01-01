@@ -1,15 +1,15 @@
 /**
  * Dispatcher único de consumo de IA (HOGARIA-SPEC §12an).
  *
- * `ai_jobs` conserva metadatos y cola; prompts, adjuntos, respuestas y claves nunca se guardan
- * allí. Los jobs genéricos dependen de una closure en RAM y pasan a `INPUT_EXPIRED` al reiniciar;
+ * `ai_jobs` conserva metadatos y cola; el texto pedido y contestado va a `ai_job_details`
+ * (HISTORY-SPEC.md). Los adjuntos y las claves nunca se guardan. Los jobs genéricos dependen de una closure en RAM y pasan a `INPUT_EXPIRED` al reiniciar;
  * los tickets pueden recuperarse desde su recibo/archivo. Por ello se requiere una instancia Node
  * por base SQLite; no se comparte un dispatcher entre procesos. La concurrencia es POR CONFIGURACIÓN,
  * no por usuario: un proveedor lento no consume el cupo de otro.
  *
  * Cada ticket lee el archivo, adjunta el inventario completo y espera la respuesta del modelo
  * mediante Responses background. Al completarse, valida el objeto, registra la tienda detectada
- * si no existe y deja el ticket en `review`; no simula streaming ni guarda prompts en la cola.
+ * si no existe y deja el ticket en `review`; no simula streaming.
  *
  * Solo la cancelación explícita aborta el trabajo servidor y solicita cancelar el response remoto.
  * Una desconexión HTTP no llega a ese controlador. Reintentar devuelve el ticket a la cola y
@@ -53,7 +53,8 @@ import type {
   AiConnectionTestDiagnostic,
   AiJobKind,
   AiMessage,
-  AiMessagePart
+  AiMessagePart,
+  AiProviderRequestOptions
 } from './ai-client.js';
 import type { AiResponseFormat } from '../schemas/ai-response-format.js';
 import {
@@ -61,6 +62,7 @@ import {
   buildTicketPrompt,
   type InventarioParaPrompt
 } from './ticket-prompt.js';
+import { saveAiAnswer, saveAiRequest } from './ai-job-details.js';
 import { deduplicateTicketLines } from './ticket-lines-dedup.js';
 import { isFuturePurchaseDate, ticketAnswerSchema } from '../schemas/receipts.schema.js';
 import { RECEIPT_RESPONSE_FORMAT } from '../schemas/ai-generated-output.schema.js';
@@ -479,8 +481,7 @@ function siguienteOrden(db: SqlDb, configId: string | null): number {
 }
 
 /**
- * Encola metadatos durables y mantiene la operación sensible solo en RAM. Ningún prompt,
- * imagen, resultado o API key se serializa en ai_jobs; los genéricos pierden su input al reiniciar.
+ * Encola metadatos durables y mantiene la operación en RAM; los genéricos pierden su input al reiniciar.
  */
 export function submitAiTask<T>(input: SubmitAiTask<T>): AiJobHandle<T> {
   const db = input.db;
@@ -583,11 +584,13 @@ export function dispatchAI(
     kind,
     payloadBytes,
     run: (_fixedConfig, signal, jobId, claimGeneration) =>
-      callAIWithConfig(config, messages, responseFormat, signal, {
-        jobId: providerRequestId(db, jobId),
-        onDiagnostic: (diagnostic) =>
-          persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
-      })
+      callAIWithConfig(
+        config,
+        messages,
+        responseFormat,
+        signal,
+        aiJobRequestOptions(db, jobId, claimGeneration)
+      )
   }).result;
 }
 
@@ -612,11 +615,14 @@ export function dispatchAIStreaming(
       'utf8'
     ),
     run: (_fixedConfig, signal, jobId, claimGeneration) =>
-      callAIStreamingWithConfig(config, messages, onDelta, responseFormat, signal, {
-        jobId: providerRequestId(db, jobId),
-        onDiagnostic: (diagnostic) =>
-          persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
-      })
+      callAIStreamingWithConfig(
+        config,
+        messages,
+        onDelta,
+        responseFormat,
+        signal,
+        aiJobRequestOptions(db, jobId, claimGeneration)
+      )
   }).result;
 }
 
@@ -655,6 +661,21 @@ export function providerRequestId(db: SqlDb, jobId: string): string {
   const row = db.prepare('SELECT provider_request FROM ai_jobs WHERE id = ?').get(jobId) as
     { provider_request: number } | undefined;
   return row?.provider_request ? `${jobId}-${row.provider_request}` : jobId;
+}
+
+/** What every queued request needs: its id, its diagnostics and a record of what was said. */
+export function aiJobRequestOptions(
+  db: SqlDb,
+  jobId: string,
+  claimGeneration: number
+): AiProviderRequestOptions {
+  return {
+    jobId: providerRequestId(db, jobId),
+    onDiagnostic: (diagnostic) =>
+      persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration),
+    onRequest: (messages) => saveAiRequest(db, jobId, messages),
+    onAnswer: (text) => saveAiAnswer(db, jobId, text)
+  };
 }
 
 export function persistAiProviderDiagnostic(
@@ -1478,11 +1499,7 @@ async function correr(
       mensajes,
       RECEIPT_RESPONSE_FORMAT,
       señal.signal,
-      {
-        jobId: providerRequestId(db, jobId),
-        onDiagnostic: (diagnostic) =>
-          persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
-      }
+      aiJobRequestOptions(db, jobId, claimGeneration)
     );
 
     const validado = ticketAnswerSchema.safeParse(extractJsonObject(respuesta));
