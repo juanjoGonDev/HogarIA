@@ -158,6 +158,29 @@ describe('ReceiptsService', () => {
     expect(service.receipt()?.id).toBe(RECEIPT.id);
   });
 
+  it('returns the receipt that is already uploaded and can insist', async () => {
+    const duplicate = {
+      id: 'first',
+      store: null,
+      purchaseDate: null,
+      totalMinor: null,
+      similarity: 100
+    };
+    const file = new File(['x'], 'ticket.png');
+    const found = service.upload([file]);
+    http
+      .expectOne('/api/receipts')
+      .flush(
+        { error: 'RECEIPT_DUPLICATE', data: duplicate },
+        { status: 409, statusText: 'Conflict' }
+      );
+    expect(await found).toEqual({ duplicate });
+
+    void service.upload([file], true);
+    const body = http.expectOne('/api/receipts').request.body as FormData;
+    expect(body.get('uploadAnyway')).toBe('true');
+  });
+
   it('settles an upload that the missing-provider notice stopped', async () => {
     spyOn(TestBed.inject(HttpClient), 'post').and.returnValue(EMPTY);
 

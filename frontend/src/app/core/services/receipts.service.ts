@@ -1,7 +1,7 @@
 import { onHouseholdContextChange } from '../utils/household-context';
 import { PagedHistory } from '../utils/paged-history';
 import { Injectable, DestroyRef, inject, signal } from '@angular/core';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, interval, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -9,6 +9,7 @@ import { SILENT_TOAST } from '../interceptors/error.interceptor';
 import { ToastService } from './toast.service';
 import { I18nService } from './i18n.service';
 import {
+  DuplicateReceipt,
   Receipt,
   ReceiptConfirmResult,
   ReceiptDetail,
@@ -133,12 +134,33 @@ export class ReceiptsService {
     this.historyPages.retry();
   }
 
-  /** Sube un ticket (imagen o PDF, ≤10 MB): entra en la cola y vuelve ya con su id. */
-  upload(files: readonly File[]): Promise<Receipt | null> {
+  /** Sube un ticket (imagen o PDF, ≤10 MB): entra en la cola, o vuelve el que ya estaba subido. */
+  upload(
+    files: readonly File[],
+    uploadAnyway = false
+  ): Promise<Receipt | { duplicate: DuplicateReceipt } | null> {
     const body = new FormData();
+    if (uploadAnyway) body.append('uploadAnyway', 'true');
     for (const file of files) body.append('file', file, file.name);
-    return this.first<Receipt>(
-      this.http.post<{ data: Receipt }>(this.apiUrl, body).pipe(map((response) => response.data))
+    return this.first(
+      this.http
+        .post<{ data: Receipt }>(this.apiUrl, body, {
+          context: new HttpContext().set(SILENT_TOAST, true)
+        })
+        .pipe(
+          map((response): Receipt | { duplicate: DuplicateReceipt } => response.data),
+          catchError((error: HttpErrorResponse) => {
+            if (error.error?.error !== 'RECEIPT_DUPLICATE') throw error;
+            return of({ duplicate: error.error.data as DuplicateReceipt });
+          })
+        )
+    );
+  }
+
+  /** Responde al aviso de ticket repetido: archivarlo, o seguir con él porque es otro. */
+  answerDuplicate(id: string, same: boolean): Promise<unknown> {
+    return this.first(
+      this.http.post<{ data: unknown }>(`${this.apiUrl}/${id}/duplicate`, { same })
     );
   }
 

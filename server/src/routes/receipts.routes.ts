@@ -6,10 +6,16 @@ import { requirePermission } from '../middleware/household-permission.middleware
 import type { AppEnv } from '../types/hono-env.js';
 import {
   createReceiptItemSchema,
+  duplicateAnswerSchema,
   updateReceiptItemSchema,
   updateReceiptSchema
 } from '../schemas/receipts.schema.js';
 import { addPantryStock } from '../utils/pantry-stock.js';
+import {
+  archivedOriginal,
+  findDuplicateReceipt,
+  findSameFiles
+} from '../utils/receipt-duplicates.js';
 import { syncReceiptPriceDates } from '../utils/receipt-price-dates.js';
 import {
   deleteUpload,
@@ -238,6 +244,7 @@ function pintar(recibo: Record<string, any>, items: number) {
     createdAt: recibo.created_at,
     updatedAt: recibo.updated_at,
     confirmedAt: recibo.confirmed_at,
+    archivedAsDuplicate: recibo.duplicate_of != null,
     items
   };
 }
@@ -287,16 +294,37 @@ receiptsRoutes.post('/', async (c) => {
     validados.push({ bytes, kind });
   }
 
+  const householdId = activeHouseholdId(db, userId);
+  const uploadAnyway = cuerpo?.uploadAnyway === 'true';
+  const duplicate = uploadAnyway
+    ? null
+    : findSameFiles(
+        db,
+        { userId, householdId },
+        validados.map(({ bytes }) => bytes)
+      );
+  if (duplicate) {
+    return c.json(
+      {
+        success: false,
+        error: 'RECEIPT_DUPLICATE',
+        message: 'Este ticket ya está subido',
+        data: duplicate
+      },
+      409
+    );
+  }
+
   const [principal, ...adicionales] = validados.map(({ bytes, kind }) => ({
     url: storeTicket(userId, bytes, kind),
     kind
   }));
   const id = nanoid();
-  const householdId = activeHouseholdId(db, userId);
   db.prepare(
     `INSERT INTO receipts
-       (id, user_id, household_id, status, file_url, file_kind, extra_files, file_name, file_bytes, ai_output_language)
-     VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`
+       (id, user_id, household_id, status, file_url, file_kind, extra_files, file_name, file_bytes,
+        ai_output_language, duplicate_ignored)
+     VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     userId,
@@ -306,7 +334,8 @@ receiptsRoutes.post('/', async (c) => {
     JSON.stringify(adicionales),
     (ficheros[0].name || '').slice(0, 120),
     validados.reduce((total, { bytes }) => total + bytes.byteLength, 0),
-    c.get('appLanguage')
+    c.get('appLanguage'),
+    uploadAnyway ? 1 : 0
   );
   encolarTicket(db, userId, id);
 
@@ -485,7 +514,10 @@ receiptsRoutes.get('/', async (c) => {
        LIMIT ? OFFSET ?`
     )
     .all(...where.params, isHistory ? limit : 100, scope === 'all' ? 0 : offset) as any[];
-  const data = rows.map((recibo) => pintar(recibo, recibo.items));
+  const data = rows.map((recibo) => ({
+    ...pintar(recibo, recibo.items),
+    duplicate: recibo.status === 'review' ? findDuplicateReceipt(db, recibo) : null
+  }));
   if (!isHistory) return c.json({ success: true, data });
   const total = db
     .prepare(`SELECT COUNT(*) FROM receipts r WHERE ${where.sql}`)
@@ -533,6 +565,10 @@ receiptsRoutes.get('/:id', async (c) => {
     success: true,
     data: {
       ...pintar(recibo, lineas.length),
+      duplicate:
+        recibo.duplicate_of == null
+          ? findDuplicateReceipt(db, recibo)
+          : archivedOriginal(db, recibo),
       lines: lineas.map((linea) => ({
         id: linea.id,
         name: linea.name,
@@ -967,6 +1003,18 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
       409
     );
   }
+  const duplicate = findDuplicateReceipt(db, recibo);
+  if (duplicate || recibo.duplicate_of != null) {
+    return c.json(
+      {
+        success: false,
+        error: 'RECEIPT_DUPLICATE',
+        message: 'Este ticket se parece a otro: di antes si es el mismo',
+        data: duplicate
+      },
+      409
+    );
+  }
 
   const tienda = String(recibo.store ?? '').trim() || null;
   const householdId =
@@ -1076,6 +1124,36 @@ receiptsRoutes.post('/:id/confirm', async (c) => {
   });
 });
 
+// ── duplicados ──
+receiptsRoutes.post('/:id/duplicate', async (c) => {
+  const { same } = duplicateAnswerSchema.parse(await c.req.json());
+  const db = getDatabase();
+  const recibo = filaDeRecibo(db, c.get('userId'), c.req.param('id'));
+  if (!recibo)
+    return c.json(
+      { success: false, error: 'RECEIPT_NOT_FOUND', message: 'Ticket no encontrado' },
+      404
+    );
+  const duplicate = findDuplicateReceipt(db, recibo);
+  const answered = same ? duplicate !== null : duplicate !== null || recibo.duplicate_of != null;
+  if (!answered) {
+    return c.json(
+      { success: false, error: 'RECEIPT_NOT_DUPLICATE', message: 'No hay aviso que contestar' },
+      409
+    );
+  }
+  db.prepare(
+    `UPDATE receipts SET status = ?, duplicate_of = ?, duplicate_ignored = ?,
+            updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+  ).run(
+    same ? 'stopped' : recibo.duplicate_of == null ? recibo.status : 'review',
+    same ? duplicate!.id : null,
+    same ? 0 : 1,
+    recibo.id
+  );
+  return c.json({ success: true, data: { archived: same } });
+});
+
 // ── parar y reintentar ──
 receiptsRoutes.post('/:id/stop', async (c) => {
   const userId = c.get('userId');
@@ -1135,6 +1213,7 @@ receiptsRoutes.post('/:id/retry', async (c) => {
       { success: false, error: 'JOB_NOT_FOUND', message: 'No hay trabajo que reintentar' },
       404
     );
+  db.prepare('UPDATE receipts SET duplicate_of = NULL WHERE id = ?').run(recibo.id);
   const reencolado = reencolar(trabajo.id);
   return c.json({ success: true, data: { requeued: reencolado } });
 });

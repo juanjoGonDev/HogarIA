@@ -23,7 +23,13 @@ import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-e
 import { ModalComponent } from '../../shared/components/ui/modal/modal.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import type { TranslationKey } from '../../core/i18n';
-import type { ReceiptItem, ReceiptJob, ReceiptStatus } from '../../shared/models/receipt.model';
+import type {
+  DuplicateReceipt,
+  ReceiptItem,
+  ReceiptJob,
+  ReceiptStatus
+} from '../../shared/models/receipt.model';
+import { describeReceipt } from './receipt-row.component';
 import type { LineDiscount } from '../../shared/models/shopping.model';
 import { revisable, sumaDeLineas } from '../../shared/models/receipt.model';
 
@@ -180,7 +186,9 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
               {{ t.store || t.fileName || ('receipts.abrir_ticket' | t) }}
             </h1>
             <div class="ficha__meta">
-              <app-badge [variant]="variante(t.status)">{{ estado(t.status) | t }}</app-badge>
+              <app-badge [variant]="t.archivedAsDuplicate ? 'neutral' : variante(t.status)">{{
+                (t.archivedAsDuplicate ? 'receipts.duplicado' : estado(t.status)) | t
+              }}</app-badge>
               <span class="ficha__fecha">
                 {{ 'receipts.fecha_compra' | t }}:
                 {{ t.purchaseDate || ('receipts.fecha_no_detectada' | t) }}
@@ -211,7 +219,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
                 {{ 'receipts.parar' | t }}
               </app-button>
             }
-            @if (t.status === 'failed' || t.status === 'stopped') {
+            @if ((t.status === 'failed' || t.status === 'stopped') && !t.archivedAsDuplicate) {
               <app-button variant="outline" size="sm" type="button" (onClick)="reintentar()">
                 {{ 'receipts.reintentar' | t }}
               </app-button>
@@ -223,6 +231,49 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
             }
           </div>
         </header>
+
+        @if (t.duplicate || t.archivedAsDuplicate) {
+          <section class="ficha__duplicado" role="status" data-test="ticket-duplicate">
+            <app-icon name="content_copy" [size]="20" [label]="null" />
+            <div class="ficha__duplicado-texto">
+              <strong>{{
+                t.archivedAsDuplicate
+                  ? ('receipts.duplicado_archivado' | t)
+                  : ('receipts.duplicado_aviso' | t: { n: t.duplicate!.similarity })
+              }}</strong>
+              @if (t.duplicate; as anterior) {
+                <a [href]="'/receipts/' + anterior.id">{{ describir(anterior) }}</a>
+              }
+            </div>
+            <div class="ficha__duplicado-acciones">
+              @if (!t.archivedAsDuplicate) {
+                <app-button
+                  variant="primary"
+                  size="sm"
+                  type="button"
+                  [touchTarget]="true"
+                  [disabled]="respondiendoDuplicado()"
+                  (onClick)="responderDuplicado(true)"
+                  >{{ 'receipts.duplicado_es_el_mismo' | t }}</app-button
+                >
+              }
+              <app-button
+                variant="outline"
+                size="sm"
+                type="button"
+                [touchTarget]="true"
+                [disabled]="respondiendoDuplicado()"
+                (onClick)="responderDuplicado(false)"
+                >{{
+                  (t.archivedAsDuplicate
+                    ? 'receipts.duplicado_recuperar'
+                    : 'receipts.duplicado_es_otro'
+                  ) | t
+                }}</app-button
+              >
+            </div>
+          </section>
+        }
 
         @if (t.error || t.job?.error_code) {
           <div class="ficha__error" data-test="ticket-error">
@@ -619,7 +670,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
               {{ 'receipts.ver_inventario' | t }}
             </app-button>
           </section>
-        } @else if (revisable(t.status)) {
+        } @else if (revisable(t.status) && !t.archivedAsDuplicate) {
           <footer class="ficha__pie">
             <app-button
               variant="primary"
@@ -1026,6 +1077,35 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
         flex: 1 0 100%;
         color: var(--text-secondary, #5b6470);
         font-size: var(--text-xs, 12px);
+      }
+
+      .ficha__duplicado {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-3);
+        border: 1px solid var(--warning);
+        border-radius: var(--radius-lg);
+        background: var(--warning-subtle);
+        color: var(--text-primary);
+        font-size: var(--text-sm);
+      }
+
+      .ficha__duplicado-texto {
+        display: grid;
+        flex: 1 1 200px;
+        gap: var(--space-1);
+        min-width: 0;
+      }
+
+      .ficha__duplicado-texto a {
+        color: inherit;
+      }
+
+      .ficha__duplicado-acciones {
+        display: flex;
+        gap: var(--space-2);
       }
 
       .ficha__avisos {
@@ -1527,6 +1607,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   private readonly clipboard = inject(ClipboardService);
 
   readonly confirmando = signal(false);
+  readonly respondiendoDuplicado = signal(false);
   readonly tiendaDraft = signal('');
   readonly direccionTiendaDraft = signal('');
   readonly fechaCompraDraft = signal('');
@@ -2210,8 +2291,32 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
 
   // ------------------------------------------------------------- confirmar
 
+  describir(anterior: DuplicateReceipt): string {
+    return describeReceipt(anterior, this.i18n);
+  }
+
+  async responderDuplicado(mismo: boolean): Promise<boolean> {
+    this.respondiendoDuplicado.set(true);
+    const respondido = (await this.service.answerDuplicate(this.id, mismo)) !== null;
+    this.respondiendoDuplicado.set(false);
+    if (respondido) {
+      if (mismo) this.toast.info(this.i18n.t('receipts.duplicado_archivado'));
+      this.service.loadReceipt(this.id);
+    }
+    return respondido;
+  }
+
   async confirmar(): Promise<void> {
     if (this.confirmando() || this.metadatosGuardando()) return;
+    const anterior = this.ticket()?.duplicate;
+    if (anterior) {
+      const esOtro = await this.confirm.confirm({
+        title: this.i18n.t('receipts.duplicado_aviso', { n: anterior.similarity }),
+        message: this.describir(anterior),
+        confirmText: this.i18n.t('receipts.duplicado_confirmar')
+      });
+      if (!esOtro || !(await this.responderDuplicado(false))) return;
+    }
     this.confirmando.set(true);
     if (this.metadatosCambiados()) {
       await this.guardarMetadatos();

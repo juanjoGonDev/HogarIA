@@ -32,6 +32,7 @@ import {
   updateHouseholdSchema,
   updateMemberSchema
 } from './household.schema.js';
+import { duplicateAnswerSchema } from './receipts.schema.js';
 import { historyRetentionSchema } from '../utils/history.js';
 import { updateTasteSchema } from '../utils/taste-profile.js';
 import {
@@ -263,6 +264,13 @@ const ROWS: Row[] = [
     schema: historyRetentionSchema,
     required: { days: 30 },
     note: 'Apagarlo es un `null` explicito: un payload vacio no debe cambiar nada.'
+  },
+  // ── tickets repetidos ──
+  {
+    name: 'duplicateAnswerSchema',
+    schema: duplicateAnswerSchema,
+    required: { same: true },
+    note: 'La respuesta es obligatoria: sin ella no se archiva ni se descarta nada.'
   },
   // ── calendario de la casa ──
   {

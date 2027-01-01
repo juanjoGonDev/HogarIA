@@ -36,6 +36,15 @@ export interface ReceiptItem {
   confidence: number;
 }
 
+/** Another receipt of the home that looks like this one. */
+export interface DuplicateReceipt {
+  id: string;
+  store: string | null;
+  purchaseDate: string | null;
+  totalMinor: number | null;
+  similarity: number;
+}
+
 export interface Receipt {
   id: string;
   status: ReceiptStatus;
@@ -59,6 +68,8 @@ export interface Receipt {
   updatedAt: string;
   confirmedAt: string | null;
   items: number;
+  duplicate?: DuplicateReceipt | null;
+  archivedAsDuplicate?: boolean;
 }
 
 export interface ReceiptDetail extends Receipt {
