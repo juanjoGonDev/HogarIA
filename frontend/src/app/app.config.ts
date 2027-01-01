@@ -6,6 +6,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
+import { offlineReadInterceptor } from './core/interceptors/offline-read.interceptor';
 import { aiProviderGateInterceptor } from './core/interceptors/ai-provider-gate.interceptor';
 import { aiActiveJobsInterceptor } from './core/interceptors/ai-active-jobs.interceptor';
 import { aiLongRequestInterceptor } from './core/interceptors/ai-long-request.interceptor';
@@ -27,6 +28,7 @@ export const appConfig: ApplicationConfig = {
         aiProviderGateInterceptor,
         aiActiveJobsInterceptor,
         errorInterceptor,
+        offlineReadInterceptor,
         aiLongRequestInterceptor
       ])
     ),

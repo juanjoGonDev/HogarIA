@@ -1,7 +1,7 @@
 import { parseQuickAddLine } from '../../features/shopping/quick-add';
-import { Injectable, DestroyRef, effect, inject, signal } from '@angular/core';
+import { Injectable, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable, defaultIfEmpty, fromEvent, of, firstValueFrom } from 'rxjs';
+import { Observable, defaultIfEmpty, of, firstValueFrom } from 'rxjs';
 import { catchError, finalize, map, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { openResilientStream } from '../../core/sse';
@@ -9,7 +9,16 @@ import { ToastService } from './toast.service';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
 import { AuthService } from './auth.service';
 import { HouseholdService } from './household.service';
-import { originalHttpError } from './shopping-http-error';
+import {
+  OutboxChange,
+  OutboxDraft,
+  OutboxKind,
+  OutboxOutcome,
+  OutboxService,
+  newUuid
+} from './outbox.service';
+import { applyPending, insertRow, rowPatch } from './shopping-pending';
+import { isNetworkError, originalHttpError } from './shopping-http-error';
 import { photoAnalysisHttpContext } from './shopping-photo-http-context';
 import type { ShoppingStreamPath } from './shopping-stream-path';
 import {
@@ -41,13 +50,6 @@ import {
 } from '../../shared/models/shopping.model';
 import { I18nService } from '../../core/services/i18n.service';
 
-/** Operacion de escritura en espera: la misma observable, reintentable tal cual. */
-interface QueuedWrite {
-  key: string;
-  householdId: string | null;
-  send: () => Observable<unknown>;
-}
-
 /**
  * Servicio de la lista de la compra.
  *
@@ -55,9 +57,9 @@ interface QueuedWrite {
  *  1. Todo lo que se marca, se edita o se arrastra pinta YA y se guarda detras
  *     (autosave). El unico feedback de guardado es una barra fina: nadie mira una
  *     tiquisima animacion mientras tiene las manos llenas.
- *  2. Si la red falla, la escritura no se pierde: entra en una cola claveada (marcar
- *     dos veces la misma linea apila una sola operacion) y se reintenta sola al
- *     volver la conexion. La copia local es la verdad visible mientras tanto.
+ *  2. Cada cambio de una linea se guarda en el aparato antes de enviarse (`OutboxService`)
+ *     y se pinta encima de lo que diga el server hasta que lo confirme. Cerrar la app sin
+ *     cobertura no pierde nada.
  *  3. Un conflicto de version (`LIST_VERSION_CONFLICT`) nunca pisa lo del otro
  *     aparato: se recarga la lista y se avisa.
  */
@@ -73,9 +75,9 @@ export class ShoppingService {
   private lastContextRevision = this.household.contextRevision();
   private lastActiveHouseholdId = this.household.activeHouseholdId();
 
-  private readonly queue: QueuedWrite[] = [];
-  private onlineEventVersion = 0;
-  private pausedAfterNetworkError = false;
+  private readonly outbox = inject(OutboxService);
+  private readonly removed = new Map<string, ShoppingListItem>();
+  private readonly requests = signal(0);
   readonly lists = signal<ShoppingList[]>([]);
   readonly list = signal<ShoppingList | null>(null);
   readonly items = signal<ShoppingListItem[]>([]);
@@ -87,7 +89,11 @@ export class ShoppingService {
   readonly loadingList = signal(false);
   readonly listsFailed = signal(false);
   readonly listFailed = signal(false);
-  readonly saving = signal(false);
+  readonly pendingWrites = computed(() => this.requests() + (this.outbox.sending() ? 1 : 0));
+  readonly saving = computed(() => this.pendingWrites() > 0);
+  /** Cambios que el server aun no tiene, y si ahora mismo se puede hablar con el. */
+  readonly unsent = this.outbox.unsent;
+  readonly offline = this.outbox.offline;
   readonly listsMeta = signal<ListsMeta>({ total: 0, limit: 25, offset: 0 });
   readonly stores = signal<StoreCount[]>([]);
   // ## 12al: la sugerencia estadistica y su lista abierta, si ya existe.
@@ -97,7 +103,6 @@ export class ShoppingService {
   readonly events = signal<ListEvent[]>([]);
   private listsQuery: ListsQuery = {};
   private categoriesLoaded = false;
-  readonly pendingWrites = signal(0);
 
   constructor() {
     effect(() => {
@@ -112,15 +117,9 @@ export class ShoppingService {
       }
     });
 
-    // Al volver la conexion, la cola sale en orden. Sin reintentos agresivos:
-    // un 4xx es un error de datos, no de red, y reintentarlo solo gastaria bateria.
-    fromEvent(window, 'online')
+    this.outbox.outcomes
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.onlineEventVersion += 1;
-        this.pausedAfterNetworkError = false;
-        void this.flush();
-      });
+      .subscribe((outcome) => this.settle(outcome));
   }
 
   // ---------------------------------------------------------------- listas
@@ -528,6 +527,9 @@ export class ShoppingService {
         return { ok: false, code: 'STORE_REQUIRED' };
       }
       if (status === 400) return { ok: false, code: 'STALE_LIST' };
+      if (isNetworkError(original)) {
+        this.toast.warning(this.i18n.t('ui.sin_conexion'), this.i18n.t('ui.necesita_conexion'));
+      }
       return { ok: false, code: 'ERROR' };
     }
   }
@@ -579,7 +581,7 @@ export class ShoppingService {
           // El server devuelve la lista CON las lineas dentro: una sola ida por abrir.
           const { items, ...list } = response.data;
           this.list.set(list);
-          this.items.set(items ?? []);
+          this.items.set(applyPending(items ?? [], this.pendingOf(id)));
           this.loadingList.set(false);
           this.listFailed.set(false);
           void this.loadEstimate(id);
@@ -592,16 +594,10 @@ export class ShoppingService {
       });
   }
 
-  addItem(listId: string, input: CreateItemInput): Promise<ShoppingListItem | null> {
-    return this.addItemWithFlag(listId, input).then((result) => result?.item ?? null);
-  }
-
-  /** Version cruda: `merged` le interesa a quien pegue una lista, no a la fila. */
-  addItemWithFlag(
-    listId: string,
-    input: CreateItemInput
-  ): Promise<{ item: ShoppingListItem; merged: boolean } | null> {
+  addItem(listId: string, input: CreateItemInput): void {
+    const id = newUuid();
     const body = {
+      id,
       name: input.name,
       quantity: input.quantity ?? 1,
       unit: input.unit ?? null,
@@ -613,22 +609,29 @@ export class ShoppingService {
       ...(input.offer !== undefined ? { offer: input.offer } : {}),
       ...(input.discount !== undefined ? { discount: input.discount } : {})
     };
-    return this.request<{ item: ShoppingListItem; merged: boolean }>(() =>
-      this.http
-        .post<{ data: ShoppingListItem & { merged: boolean } }>(
-          `${this.apiUrl}/lists/${listId}/items`,
-          body
-        )
-        .pipe(
-          // `merged` es información del server sobre LO QUE PASO, no un campo de la
-          // fila: se separa aqui para que el item que entra en la signal sea la fila.
-          map((response) => {
-            const { merged, ...item } = response.data;
-            return { item, merged };
-          }),
-          tap(({ item }) => this.pushItem(item))
-        )
-    );
+    const row: ShoppingListItem = {
+      id,
+      list_id: listId,
+      name: body.name,
+      product_key: productKeyOf(body.name),
+      quantity: body.quantity,
+      unit: null,
+      category: null,
+      price_minor: null,
+      note: null,
+      position: Math.max(-1, ...this.items().map((item) => item.position)) + 1,
+      checked: 0,
+      deleted_at: null,
+      promo_buy: null,
+      promo_take: null,
+      disc_kind: null,
+      disc_value_minor: null,
+      disc_percent_bps: null,
+      disc_units: null,
+      added_by: null,
+      updated_by: null
+    };
+    this.change('add', listId, { ...row, ...rowPatch(body, row) }, body);
   }
 
   /** Pegar una lista entera (el portapapeles del movil) en una sola transaccion. */
@@ -667,10 +670,6 @@ export class ShoppingService {
   }
 
   /**
-   * Autoguardado: pinta el cambio al instante y encola el PATCH. La clave es el item
-   * y no el campo, porque teclear «1,9» y despues «5» en el precio es UNA escritura.
-   */
-  /**
    * Como `updateItem`, pero esperable y sin encolar: el enlace de producto cambia la clave
    * con la que se busca el precio, y si nadie espera, la hoja sigue ensenando el enlace
    * antiguo mientras el server ya ha puesto el nuevo.
@@ -680,7 +679,7 @@ export class ShoppingService {
     item: ShoppingListItem,
     patch: Partial<CreateItemInput>
   ): Promise<ShoppingListItem | null> {
-    this.replaceItem({ ...item, ...this.fromPatch(patch, item) } as ShoppingListItem);
+    this.replaceItem({ ...item, ...rowPatch(patch, item) } as ShoppingListItem);
     try {
       const next = await firstValue(
         this.track(
@@ -701,126 +700,95 @@ export class ShoppingService {
     }
   }
 
+  /** Autoguardado: pinta el cambio al instante; el envio espera lo que haga falta. */
   updateItem(listId: string, item: ShoppingListItem, patch: Partial<CreateItemInput>): void {
-    const householdId = this.household.activeHouseholdId();
-    this.replaceItem({ ...item, ...this.fromPatch(patch, item) } as ShoppingListItem);
-    this.enqueue(
-      `item:${item.id}:patch`,
-      () =>
-        this.http
-          .patch<{ data: ShoppingListItem }>(
-            `${this.apiUrl}/lists/${listId}/items/${item.id}`,
-            patch
-          )
-          .pipe(
-            map((response) => response.data),
-            tap((next) => {
-              if (this.household.activeHouseholdId() !== householdId) return;
-              this.replaceItem(next);
-              void this.loadEstimate(listId);
-            })
-          ),
-      householdId
-    );
-  }
-
-  private fromPatch(
-    patch: Partial<CreateItemInput>,
-    item?: ShoppingListItem
-  ): Partial<ShoppingListItem> {
-    return {
-      ...(patch.quantity !== undefined ? { quantity: patch.quantity } : {}),
-      ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
-      ...(patch.category !== undefined ? { category: patch.category } : {}),
-      ...(patch.note !== undefined ? { note: patch.note } : {}),
-      ...(patch.priceMinor !== undefined ? { price_minor: patch.priceMinor } : {}),
-      // El enlace viaja a la vez que el nombre: en dos llamadas, la segunda pisa la clave de
-      // la primera y el precio vuelve a perderse, que es el bug que el enlace venia a cerrar.
-      ...(patch.productKey !== undefined
-        ? { product_key: patch.productKey?.trim() || (item ? productKeyOf(item.name) : undefined) }
-        : {}),
-      // La oferta optimisticamente: si no, al tocar 3x2 la fila no cambia hasta que
-      // conteste el servidor, y el usuario toca otra vez.
-      ...(patch.offer !== undefined
-        ? { promo_buy: patch.offer?.buy ?? null, promo_take: patch.offer?.take ?? null }
-        : {}),
-      ...(patch.discount !== undefined
-        ? {
-            disc_kind: patch.discount?.kind ?? null,
-            disc_value_minor:
-              patch.discount?.kind === 'amount' ? (patch.discount.valueMinor ?? null) : null,
-            disc_percent_bps:
-              patch.discount?.kind === 'percent' ? (patch.discount.percentBps ?? null) : null,
-            disc_units: patch.discount?.units ?? null
-          }
-        : {})
-    };
+    this.change('patch', listId, item, { ...patch });
   }
 
   /** Optimista: la casilla se marca al tocar, no cuando conteste el servidor. */
   toggleItem(listId: string, item: ShoppingListItem): void {
-    const householdId = this.household.activeHouseholdId();
-    const checked = item.checked ? 0 : 1;
-    this.replaceItem({ ...item, checked });
-    this.enqueue(
-      `item:${item.id}:checked`,
-      () =>
-        this.http
-          // `checked` viaja como booleano: la API pinta la columna 0/1 (SQLite) y
-          // reenviar el entero leido es la tentacion obvia — el contrato lo acepta
-          // desde esta ronda, pero el booleano es el que no se puede leer al reves.
-          .patch<{ data: ShoppingListItem }>(`${this.apiUrl}/lists/${listId}/items/${item.id}`, {
-            checked: checked === 1
-          })
-          .pipe(
-            map((response) => response.data),
-            tap((next) => {
-              if (this.household.activeHouseholdId() === householdId) this.replaceItem(next);
-            })
-          ),
-      householdId
-    );
+    this.change('patch', listId, item, { checked: !item.checked });
   }
 
+  /** Se envia «una mas», no la cantidad final: si otra persona suma a la vez, cuentan las dos. */
   bumpItem(listId: string, item: ShoppingListItem): void {
-    const householdId = this.household.activeHouseholdId();
-    const quantity = item.quantity + 1;
-    this.replaceItem({ ...item, quantity });
-    this.enqueue(
-      `item:${item.id}:qty`,
-      () =>
-        this.http
-          .patch<{ data: ShoppingListItem }>(`${this.apiUrl}/lists/${listId}/items/${item.id}`, {
-            quantity
-          })
-          .pipe(
-            map((response) => response.data),
-            tap((next) => {
-              if (this.household.activeHouseholdId() !== householdId) return;
-              this.replaceItem(next);
-              void this.loadEstimate(listId);
-            })
-          ),
-      householdId
-    );
+    this.change('patch', listId, item, { quantityDelta: 1 });
   }
 
   /** Borrado logico: la linea puede volver durante la ventana de deshacer. */
-  removeItem(listId: string, item: ShoppingListItem): Promise<boolean> {
-    this.items.update((items) => items.filter((candidate) => candidate.id !== item.id));
-    return this.request<unknown>(() =>
-      this.http
-        .delete(`${this.apiUrl}/lists/${listId}/items/${item.id}`)
-        .pipe(tap(() => void this.loadEstimate(listId)))
-    ).then((result) => result !== null);
+  removeItem(listId: string, item: ShoppingListItem): void {
+    this.removed.set(item.id, item);
+    this.change('remove', listId, item, {});
   }
 
-  restoreItem(listId: string, itemId: string): Promise<unknown> {
-    return this.request<unknown>(() =>
-      this.http
-        .post(`${this.apiUrl}/lists/${listId}/items/${itemId}/restore`, {})
-        .pipe(tap(() => this.loadList(listId)))
-    );
+  restoreItem(listId: string, itemId: string): void {
+    const item = this.removed.get(itemId);
+    if (item && this.outbox.cancel(itemId, 'remove')) {
+      this.items.update((items) => insertRow(items, item));
+      return;
+    }
+    this.change('restore', listId, item ?? { id: itemId, name: '' }, {});
+  }
+
+  private change(
+    kind: OutboxKind,
+    listId: string,
+    item: ShoppingListItem | Pick<ShoppingListItem, 'id' | 'name'>,
+    body: Record<string, unknown>
+  ): void {
+    const items = `${this.apiUrl}/lists/${listId}/items`;
+    const draft: OutboxDraft = {
+      kind,
+      target: item.id,
+      method: kind === 'patch' ? 'PATCH' : kind === 'remove' ? 'DELETE' : 'POST',
+      url: kind === 'add' ? items : `${items}/${item.id}${kind === 'restore' ? '/restore' : ''}`,
+      body,
+      label: item.name,
+      ...((kind === 'add' || kind === 'restore') && 'list_id' in item ? { snapshot: item } : {})
+    };
+    this.items.update((rows) => applyPending(rows, [draft]));
+    this.outbox.enqueue(draft);
+  }
+
+  private pendingOf(listId: string): OutboxChange[] {
+    return this.outbox.mine().filter((change) => change.url.includes(`/lists/${listId}/`));
+  }
+
+  private settle({ change, data, failed }: OutboxOutcome): void {
+    const listId = /\/lists\/([^/]+)\/items/.exec(change.url)?.[1];
+    const open = this.list()?.id;
+    if (!listId || change.householdId !== this.household.activeHouseholdId()) return;
+    if (open && open !== listId) return;
+    if (failed) {
+      // Lo pintado ya no es verdad: el server no lo ha aceptado.
+      if (open) this.loadList(listId);
+      return;
+    }
+    const row = data as ShoppingListItem | null | undefined;
+    if (change.kind === 'restore' || (change.kind !== 'remove' && !row?.id)) {
+      this.loadList(listId);
+      return;
+    }
+    if (change.kind !== 'remove' && row) this.placeRow(change.target, row);
+    const onlyChecked = Object.keys(change.body).every((key) => key === 'checked');
+    if (change.kind !== 'patch' || !onlyChecked) void this.loadEstimate(listId);
+  }
+
+  /** La fila del server, con lo que aun no ha llegado alli por encima. */
+  private placeRow(target: string, row: ShoppingListItem): void {
+    const waiting = this.outbox.mine().filter((change) => change.target === row.id);
+    this.items.update((items) => {
+      const known = items.some((item) => item.id === row.id);
+      const rows = known
+        ? items.map((item) => (item.id === row.id ? { ...item, ...row } : item))
+        : items.some((item) => item.id === target)
+          ? items.map((item) => (item.id === target ? row : item))
+          : items;
+      return applyPending(
+        rows.filter((item) => item.id === row.id || item.id !== target),
+        waiting
+      );
+    });
   }
 
   clearChecked(listId: string): Promise<unknown> {
@@ -833,8 +801,8 @@ export class ShoppingService {
 
   /**
    * No hay endpoint de multi-accion en el server, y no lo pedimos: marcar veinte
-   * casillas son veinte escrituras conmutativas que entran por la misma cola. La
-   * seleccion multiple gana asi su Deshacer linea a linea sin contratos nuevos.
+   * casillas son veinte escrituras que entran por la misma cola. La seleccion multiple
+   * gana asi su Deshacer linea a linea sin contratos nuevos.
    */
   bulkCheck(listId: string, itemIds: string[], checked: boolean): void {
     for (const id of itemIds) {
@@ -1003,17 +971,9 @@ export class ShoppingService {
 
   // ---------------------------------------------------------------- infra
 
-  /** Numero de escrituras pendientes de confirmar, para la barra de estado. */
   private track<T>(source: Observable<T>): Observable<T> {
-    this.pendingWrites.update((count) => count + 1);
-    this.saving.set(true);
-    return source.pipe(
-      finalize(() => {
-        const left = Math.max(0, this.pendingWrites() - 1);
-        this.pendingWrites.set(left);
-        this.saving.set(left > 0);
-      })
-    );
+    this.requests.update((count) => count + 1);
+    return source.pipe(finalize(() => this.requests.update((count) => Math.max(0, count - 1))));
   }
 
   private clearHouseholdScopedState(): void {
@@ -1027,8 +987,7 @@ export class ShoppingService {
     this.loadingList.set(false);
     this.listsFailed.set(false);
     this.listFailed.set(false);
-    this.saving.set(false);
-    this.pendingWrites.set(0);
+    this.requests.set(0);
     this.listsMeta.set({ total: 0, limit: 25, offset: 0 });
     this.stores.set([]);
     this.sugerencia.set(null);
@@ -1040,82 +999,6 @@ export class ShoppingService {
 
   private isCurrentContext(revision: number): boolean {
     return revision === this.household.contextRevision();
-  }
-
-  /**
-   * Encola en vez de perder la escritura. La clave evita el acoso: tocar cuatro
-   * veces la casilla de una linea es una intencion, no cuatro peticiones.
-   */
-  private enqueue(
-    key: string,
-    send: () => Observable<unknown>,
-    householdId = this.household.activeHouseholdId()
-  ): void {
-    const scopedKey = `${householdId ?? 'personal'}:${key}`;
-    const existing = this.queue.findIndex((entry) => entry.key === scopedKey);
-    const entry: QueuedWrite = { key: scopedKey, householdId, send: () => this.track(send()) };
-    if (existing === -1) this.queue.push(entry);
-    else this.queue[existing] = entry;
-    void this.flush();
-  }
-
-  private flushing = false;
-
-  private async flush(): Promise<void> {
-    if (this.flushing || this.pausedAfterNetworkError) return;
-    this.flushing = true;
-    let observedOnlineEvent = this.onlineEventVersion;
-    try {
-      while (this.queue.length > 0) {
-        const activeHouseholdId = this.household.activeHouseholdId();
-        const queueIndex = this.queue.findIndex((entry) => entry.householdId === activeHouseholdId);
-        if (queueIndex === -1) break;
-        const entry = this.queue[queueIndex];
-        const attemptRevision = this.household.contextRevision();
-        const discardEntry = (): void => {
-          const currentIndex = this.queue.indexOf(entry);
-          if (currentIndex !== -1) this.queue.splice(currentIndex, 1);
-        };
-        try {
-          await firstValue(entry.send());
-          discardEntry();
-        } catch (caught) {
-          const error = originalHttpError(caught);
-          // Si la selección cambió mientras el envío estaba en vuelo, su resultado no prueba
-          // que la escritura se aceptara en el hogar de origen. Se conserva para reintentar allí.
-          if (this.household.contextRevision() !== attemptRevision) continue;
-          // Error de negocio (4xx): reintentar no lo arregla, se descarta y se avisa.
-          if (isConflict(error)) {
-            discardEntry();
-            this.toast.warning(
-              this.i18n.t('ui.la_lista_cambio_en'),
-              this.i18n.t('ui.se_han_vuelto_a')
-            );
-            const listId = this.list()?.id;
-            if (listId) this.loadList(listId);
-            continue;
-          }
-          if (isNetworkError(error)) {
-            // Si `online` llego mientras la request seguia pendiente, damos un unico
-            // reintento porque el evento pudo preceder a la respuesta de red fallida.
-            if (this.onlineEventVersion > observedOnlineEvent) {
-              observedOnlineEvent = this.onlineEventVersion;
-              continue;
-            }
-            // Conserva la escritura, pero no la reenvia en un bucle ni ante otro cambio
-            // local hasta que el navegador confirme que vuelve la conexion.
-            this.pausedAfterNetworkError = true;
-            break;
-          }
-          discardEntry();
-          // Lo pintado ya no es verdad: el server no lo ha aceptado.
-          const listId = this.list()?.id;
-          if (listId) this.loadList(listId);
-        }
-      }
-    } finally {
-      this.flushing = false;
-    }
   }
 
   /** Petición corta: se espera, se propaga el fallo al llamador y ya. */
@@ -1136,10 +1019,7 @@ export class ShoppingService {
         // El interceptor ya ha avisado de este fallo: repetirlo aqui son dos errores iguales.
         return null;
       } else if (isNetworkError(failure)) {
-        this.toast.warning(
-          this.i18n.t('ui.sin_conexion'),
-          this.i18n.t('ui.el_cambio_se_reintentara')
-        );
+        this.toast.warning(this.i18n.t('ui.sin_conexion'), this.i18n.t('ui.necesita_conexion'));
       } else if (failure instanceof HttpErrorResponse && failure.status !== 0) {
         const message =
           failure.status === 503 ? this.i18n.t('ui.servicio_no_disponible') : errorMessage(failure);
@@ -1147,15 +1027,6 @@ export class ShoppingService {
       }
       return null;
     }
-  }
-
-  private pushItem(item: ShoppingListItem): void {
-    this.items.update((items) =>
-      items.some((candidate) => candidate.id === item.id)
-        ? items.map((candidate) => (candidate.id === item.id ? item : candidate))
-        : [...items, item]
-    );
-    void this.loadEstimate(item.list_id);
   }
 
   private replaceItem(next: ShoppingListItem): void {
@@ -1189,13 +1060,6 @@ function isConflict(error: unknown): boolean {
   return (
     error instanceof HttpErrorResponse &&
     (error.status === 409 || error.error?.code === 'LIST_VERSION_CONFLICT')
-  );
-}
-
-function isNetworkError(error: unknown): boolean {
-  return (
-    error instanceof HttpErrorResponse &&
-    (error.status === 0 || error.status === 502 || error.status === 504)
   );
 }
 

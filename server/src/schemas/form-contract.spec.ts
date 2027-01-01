@@ -92,6 +92,7 @@ import {
   bulkItemsSchema,
   completeListSchema,
   createCategorySchema,
+  addItemSchema,
   createItemSchema,
   createListSchema,
   createSuggestedListSchema,
@@ -780,6 +781,7 @@ const ROWS: Row[] = [
     }
   },
   { name: 'createItemSchema', schema: createItemSchema, required: { name: 'Pan' } },
+  { name: 'addItemSchema', schema: addItemSchema, required: { name: 'Pan' } },
   {
     name: 'updateItemSchema',
     schema: updateItemSchema,

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
@@ -211,6 +212,16 @@ describe('HouseholdPlanningAutomationNoticeComponent', () => {
       fixture.nativeElement.querySelector('[data-test="planning-automation-toggle"]')
     ).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('button').length).toBe(0);
+  });
+
+  it('does not cover the screen to say that there is no connection', () => {
+    service.snapshotFor.and.returnValue(null);
+    service.load.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-test="planning-automation-notice"]')
+    ).toBeNull();
   });
 
   it('stays hidden without an active household', () => {

@@ -123,6 +123,7 @@ describe('ShoppingService', () => {
   let householdContextRevision: ReturnType<typeof signal<number>>;
 
   beforeEach(() => {
+    localStorage.removeItem('hogar:v1:outbox');
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['warning', 'error']);
     i18n = { t: jasmine.createSpy('t').and.callFake((key: string) => key) };
     auth = { getToken: jasmine.createSpy('getToken').and.returnValue('fake token&value') };
@@ -325,7 +326,7 @@ describe('ShoppingService', () => {
       const apply = service.aplicarSugerida();
       http.expectOne(`${API}/suggested`).error(new ProgressEvent('error'));
       expect(await apply).toBeNull();
-      expect(toast.warning).toHaveBeenCalledWith('ui.sin_conexion', 'ui.el_cambio_se_reintentara');
+      expect(toast.warning).toHaveBeenCalledWith('ui.sin_conexion', 'ui.necesita_conexion');
     });
 
     it('loads stores, categories, and events with fallback data and category caching', () => {
@@ -733,6 +734,13 @@ describe('ShoppingService', () => {
       expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it('says that closing the shopping needs a connection', async () => {
+      const closing = service.complete(LIST_ID);
+      http.expectOne(`${API}/lists/${LIST_ID}/complete`).error(new ProgressEvent('error'));
+      await expectAsync(closing).toBeResolvedTo({ ok: false, code: 'ERROR' });
+      expect(toast.warning).toHaveBeenCalledOnceWith('ui.sin_conexion', 'ui.necesita_conexion');
+    });
+
     it('warns from the tray when completion needs prices or a store', async () => {
       const missing = [{ itemId: ITEM_ID, name: 'Leche', quantity: 1, unit: null }];
       const oneMissing = service.setStatus(LIST_ID, 'done');
@@ -823,11 +831,11 @@ describe('ShoppingService', () => {
       expect(service.loadingList()).toBeFalse();
     });
 
-    it('adds items with defaults and optional promotions, splits merged, and updates an existing item', async () => {
-      const added = makeItem();
-      const add = service.addItemWithFlag(LIST_ID, { name: 'Leche' });
+    it('shows an added line at once and replaces it with the answer of the server', () => {
+      service.addItem(LIST_ID, { name: 'Leche' });
       const post = http.expectOne(`${API}/lists/${LIST_ID}/items`);
-      expect(post.request.body).toEqual({
+      const { id, ...body } = post.request.body;
+      expect(body).toEqual({
         name: 'Leche',
         quantity: 1,
         unit: null,
@@ -835,42 +843,36 @@ describe('ShoppingService', () => {
         priceMinor: null,
         note: null
       });
+      expect(service.items()).toEqual([
+        jasmine.objectContaining({ id, name: 'Leche', quantity: 1, checked: 0 })
+      ]);
+      const added = makeItem({ id, category: 'Lácteos' });
       post.flush({ data: { ...added, merged: false } });
       http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
-      await expectAsync(add).toBeResolvedTo({ item: added, merged: false });
-      expect(service.items()).toEqual([added]);
+      expect(service.items()).toEqual([jasmine.objectContaining({ ...added })]);
+    });
 
-      const patchedItem = makeItem({ quantity: 2, price_minor: 100 });
-      const addMerged = service.addItemWithFlag(LIST_ID, {
+    it('sends the offer and discount of a new line and adds it to the line that was there', () => {
+      service.items.set([makeItem()]);
+      service.addItem(LIST_ID, {
         name: 'Leche',
         quantity: 2,
         priceMinor: 100,
         offer: { buy: 3, take: 2 },
         discount: { kind: 'percent', percentBps: 1000, units: 2 }
       });
-      const mergedPost = http.expectOne(`${API}/lists/${LIST_ID}/items`);
-      expect(mergedPost.request.body).toEqual({
-        name: 'Leche',
-        quantity: 2,
-        unit: null,
-        category: null,
-        priceMinor: 100,
-        note: null,
-        offer: { buy: 3, take: 2 },
-        discount: { kind: 'percent', percentBps: 1000, units: 2 }
-      });
-      mergedPost.flush({ data: { ...patchedItem, merged: true } });
+      expect(service.items()).toEqual([jasmine.objectContaining({ id: ITEM_ID, quantity: 3 })]);
+      const post = http.expectOne(`${API}/lists/${LIST_ID}/items`);
+      expect(post.request.body).toEqual(
+        jasmine.objectContaining({
+          offer: { buy: 3, take: 2 },
+          discount: { kind: 'percent', percentBps: 1000, units: 2 }
+        })
+      );
+      const merged = makeItem({ quantity: 3, price_minor: 100 });
+      post.flush({ data: { ...merged, merged: true } });
       http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
-      await expectAsync(addMerged).toBeResolvedTo({ item: patchedItem, merged: true });
-      expect(service.items()).toEqual([patchedItem]);
-
-      const simpleItem = makeItem({ id: 'item-2', name: 'Pan', product_key: 'pan' });
-      const addSimple = service.addItem(LIST_ID, { name: 'Pan' });
-      const simplePost = http.expectOne(`${API}/lists/${LIST_ID}/items`);
-      simplePost.flush({ data: { ...simpleItem, merged: false } });
-      http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
-      await expectAsync(addSimple).toBeResolvedTo(simpleItem);
-      expect(service.items().map((item) => item.id)).toEqual([ITEM_ID, 'item-2']);
+      expect(service.items()).toEqual([jasmine.objectContaining({ ...merged })]);
     });
 
     it('adds bulk lines and reloads the list', async () => {
@@ -989,7 +991,7 @@ describe('ShoppingService', () => {
       service.bumpItem(LIST_ID, makeItem({ quantity: 1 }));
       expect(service.items()[0].quantity).toBe(2);
       const bump = http.expectOne(`${API}/lists/${LIST_ID}/items/${ITEM_ID}`);
-      expect(bump.request.body).toEqual({ quantity: 2 });
+      expect(bump.request.body).toEqual({ quantityDelta: 1 });
       bump.flush({ data: makeItem({ quantity: 2 }) });
       http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
       await settleTimers();
@@ -1012,35 +1014,39 @@ describe('ShoppingService', () => {
       check2.flush({ data: makeItem({ id: 'item-2', checked: 1 }) });
       await settleTimers();
 
-      const removal = service.removeItem(LIST_ID, first);
+      service.removeItem(LIST_ID, first);
       expect(service.items().map((item) => item.id)).toEqual(['item-2']);
       http.expectOne(`${API}/lists/${LIST_ID}/items/item-1`).flush({});
       http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
-      expect(await removal).toBeTrue();
+      await settleTimers();
 
-      const failedRemoval = service.removeItem(LIST_ID, second);
+      service.list.set(makeList());
+      service.removeItem(LIST_ID, second);
+      expect(service.items()).toEqual([]);
       http
         .expectOne(`${API}/lists/${LIST_ID}/items/item-2`)
         .flush({ message: 'denied' }, { status: 403, statusText: 'Forbidden' });
-      expect(await failedRemoval).toBeFalse();
-      expect(service.items()).toEqual([]);
+      await settleTimers();
+      http.expectOne(`${API}/lists/${LIST_ID}`).flush({ data: { ...makeList(), items: [second] } });
+      http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
+      expect(service.items()).toEqual([second]);
     });
 
     it('bulk removes existing ids and restores, clears, and reorders with version checks', async () => {
       service.items.set([makeItem({ id: 'item-1' }), makeItem({ id: 'item-2' })]);
       service.bulkRemove(LIST_ID, ['item-1', 'missing', 'item-2']);
-      const remove1 = http.expectOne(`${API}/lists/${LIST_ID}/items/item-1`);
-      const remove2 = http.expectOne(`${API}/lists/${LIST_ID}/items/item-2`);
-      remove1.flush({});
-      http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
-      remove2.flush({});
-      http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
+      expect(service.items()).toEqual([]);
+      for (const id of ['item-1', 'item-2']) {
+        http.expectOne(`${API}/lists/${LIST_ID}/items/${id}`).flush({});
+        http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
+        await settleTimers();
+      }
 
-      const restore = service.restoreItem(LIST_ID, ITEM_ID);
+      service.restoreItem(LIST_ID, ITEM_ID);
       http.expectOne(`${API}/lists/${LIST_ID}/items/${ITEM_ID}/restore`).flush({});
       http.expectOne(`${API}/lists/${LIST_ID}`).flush({ data: { ...makeList(), items: [] } });
       http.expectOne(`${API}/lists/${LIST_ID}/estimate`).flush({ data: makeEstimate() });
-      await restore;
+      await settleTimers();
 
       const clear = service.clearChecked(LIST_ID);
       http.expectOne(`${API}/lists/${LIST_ID}/clear-checked`).flush({ data: { removed: 2 } });
@@ -1161,7 +1167,7 @@ describe('ShoppingService', () => {
         .expectOne(`${API}/lists/${homeAListId}/items/${ITEM_ID}`)
         .error(new ProgressEvent('error'));
       await settleTimers();
-      // Repeated intent for the same source item coalesces; a different A item stays after it.
+      // The first one may have reached the server, so the repeated intent waits behind it.
       service.toggleItem(homeAListId, item);
       const homeASecondItem = makeItem({ id: 'item-home-a-second', list_id: homeAListId });
       service.toggleItem(homeAListId, homeASecondItem);
@@ -1190,6 +1196,10 @@ describe('ShoppingService', () => {
       const resumed = http.expectOne(`${API}/lists/${homeAListId}/items/${ITEM_ID}`);
       expect(resumed.request.body).toEqual({ checked: true });
       resumed.flush({ data: makeItem({ list_id: homeAListId, checked: 1 }) });
+      await settleTimers();
+      http
+        .expectOne(`${API}/lists/${homeAListId}/items/${ITEM_ID}`)
+        .flush({ data: makeItem({ list_id: homeAListId, checked: 1 }) });
       await settleTimers();
       const resumedSecond = http.expectOne(
         `${API}/lists/${homeAListId}/items/${homeASecondItem.id}`
@@ -1287,7 +1297,7 @@ describe('ShoppingService', () => {
       http.expectNone(`${API}/lists/${LIST_ID}/items/${ITEM_ID}`);
     });
 
-    it('discards a non-conflict business write without retrying or warning', async () => {
+    it('discards a rejected write, says which one and does not retry it', async () => {
       service.items.set([makeItem()]);
       service.toggleItem(LIST_ID, makeItem());
       http
@@ -1297,7 +1307,7 @@ describe('ShoppingService', () => {
 
       http.expectNone(`${API}/lists/${LIST_ID}/items/${ITEM_ID}`);
       expect(toast.warning).not.toHaveBeenCalled();
-      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledOnceWith('ui.cambio_no_guardado', 'ui.cambio_rechazado');
       expect(service.pendingWrites()).toBe(0);
       expect(service.saving()).toBeFalse();
     });
@@ -1324,7 +1334,7 @@ describe('ShoppingService', () => {
         .expectOne(`${API}/lists/${LIST_ID}/estimate`)
         .flush({ message: 'gateway' }, { status: 502, statusText: 'Bad Gateway' });
       await expectAsync(network).toBeResolvedTo(null);
-      expect(toast.warning).toHaveBeenCalledWith('ui.sin_conexion', 'ui.el_cambio_se_reintentara');
+      expect(toast.warning).toHaveBeenCalledWith('ui.sin_conexion', 'ui.necesita_conexion');
 
       const business = service.loadEstimate(LIST_ID);
       http

@@ -9,7 +9,7 @@ import {
   MemberPermissions,
   MemberRole
 } from '../../shared/models/household.model';
-import { STORAGE_KEYS } from './storage.service';
+import { storedUserId } from './storage.service';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
 
 @Injectable({
@@ -502,13 +502,7 @@ export class HouseholdService {
   }
 
   private currentUserId(): string | null {
-    try {
-      // Read from localStorage without importing AuthService to avoid circular imports.
-      const user = localStorage.getItem(STORAGE_KEYS.currentUser);
-      return user ? JSON.parse(user).id : null;
-    } catch {
-      return null;
-    }
+    return storedUserId();
   }
 
   private silentToastContext(): HttpContext {

@@ -23,7 +23,7 @@ export const STORAGE_KEYS = {
   currentUser: `${STORAGE_PREFIX}current_user`,
   theme: `${STORAGE_PREFIX}theme`,
   language: `${STORAGE_PREFIX}language`,
-  logs: `${STORAGE_PREFIX}logs`,
+  logs: `${STORAGE_PREFIX}logs`
 } as const;
 
 /** Claves heredadas de RecipeApp/MiCocinAI -> su equivalente actual. */
@@ -36,7 +36,7 @@ const LEGACY_AUTH_KEY_MAP = {
 const LEGACY_KEY_MAP: Record<string, string> = {
   ...LEGACY_AUTH_KEY_MAP,
   theme: STORAGE_KEYS.theme,
-  language: STORAGE_KEYS.language,
+  language: STORAGE_KEYS.language
 };
 
 /** Prefijo heredado de `StorageService` (recipeapp_xxx -> hogar:v1:xxx). */
@@ -120,7 +120,7 @@ export class StorageService {
 
   clear(): void {
     const keys = Object.keys(localStorage);
-    keys.forEach(key => {
+    keys.forEach((key) => {
       if (key.startsWith(this.prefix)) {
         localStorage.removeItem(key);
       }
@@ -141,4 +141,54 @@ export class StorageService {
     }
     return keys;
   }
+}
+
+/** Id of the signed-in person, without importing AuthService (it would be a circular import). */
+export function storedUserId(): string | null {
+  try {
+    const user = localStorage.getItem(STORAGE_KEYS.currentUser);
+    return user ? (JSON.parse(user).id ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+const OFFLINE_PREFIX = `${STORAGE_PREFIX}offline:`;
+const MAX_OFFLINE_READS = 40;
+
+function offlineKeys(): string[] {
+  return Object.keys(localStorage).filter((key) => key.startsWith(OFFLINE_PREFIX));
+}
+
+export function readOffline(key: string): unknown {
+  try {
+    const entry = localStorage.getItem(OFFLINE_PREFIX + key);
+    return entry ? JSON.parse(entry.slice(entry.indexOf('|') + 1)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saved as `time|json`, so finding the oldest one does not parse them all. */
+export function saveOffline(key: string, body: unknown): void {
+  const entry = `${Date.now()}|${JSON.stringify(body)}`;
+  const age = (name: string) => parseInt(localStorage.getItem(name) ?? '0', 10);
+  const others = offlineKeys()
+    .filter((name) => name !== OFFLINE_PREFIX + key)
+    .sort((a, b) => age(b) - age(a));
+  others.splice(MAX_OFFLINE_READS - 1).forEach((name) => localStorage.removeItem(name));
+  for (;;) {
+    try {
+      localStorage.setItem(OFFLINE_PREFIX + key, entry);
+      return;
+    } catch {
+      const oldest = others.pop();
+      if (!oldest) return;
+      localStorage.removeItem(oldest);
+    }
+  }
+}
+
+export function forgetOfflineReads(): void {
+  offlineKeys().forEach((key) => localStorage.removeItem(key));
 }

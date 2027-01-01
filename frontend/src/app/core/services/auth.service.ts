@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { Observable, tap, map, catchError, of, throwError } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
-import { LEGACY_AUTH_KEYS, STORAGE_KEYS } from './storage.service';
+import { LEGACY_AUTH_KEYS, STORAGE_KEYS, forgetOfflineReads } from './storage.service';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
 import {
   User,
@@ -166,6 +166,7 @@ export class AuthService {
     localStorage.removeItem(this.REFRESH_TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
     for (const key of LEGACY_AUTH_KEYS) localStorage.removeItem(key);
+    forgetOfflineReads();
   }
 
   private getStoredUser(): User | null {
