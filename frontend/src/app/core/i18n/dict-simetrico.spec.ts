@@ -13,6 +13,7 @@ import { caducidadesEs, caducidadesEn } from './dict/caducidades';
 import { shoppingSuggestedEs, shoppingSuggestedEn } from './dict/shopping_suggested';
 import { calendarEs, calendarEn } from './dict/calendar';
 import { dashboardEs, dashboardEn } from './dict/dashboard';
+import { historyEs, historyEn } from './dict/history';
 import { logsEs, logsEn } from './dict/logs';
 import { pantryEs, pantryEn } from './dict/pantry';
 import { preferencesEs, preferencesEn } from './dict/preferences';
@@ -53,6 +54,7 @@ describe('diccionario simetrico', () => {
     ...shoppingSuggestedEs,
     ...calendarEs,
     ...dashboardEs,
+    ...historyEs,
     ...logsEs,
     ...pantryEs,
     ...preferencesEs,
@@ -80,6 +82,7 @@ describe('diccionario simetrico', () => {
     ...shoppingSuggestedEn,
     ...calendarEn,
     ...dashboardEn,
+    ...historyEn,
     ...logsEn,
     ...pantryEn,
     ...preferencesEn,

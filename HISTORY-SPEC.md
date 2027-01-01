@@ -32,8 +32,13 @@ Los historiales se piden por páginas y dicen cuántos resultados hay.
 
 ## Criterios
 
-- [ ] Buscar, filtrar, ordenar y paginar tickets funciona y respeta el hogar.
-- [ ] La actividad de la IA distingue lo que corre ahora de lo terminado y respeta los permisos.
-- [ ] El borrado automático solo oculta: inventario, precios, estadísticas y ficha siguen igual, y se deshace.
-- [ ] Un ticket por revisar no desaparece nunca solo.
-- [ ] Usable a 320 y 393 px y en escritorio, con teclado, en español e inglés.
+- [x] Buscar, filtrar, ordenar y paginar tickets funciona y respeta el hogar.
+- [x] La actividad de la IA distingue lo que corre ahora de lo terminado y respeta los permisos.
+- [x] El borrado automático solo oculta: inventario, precios, estadísticas y ficha siguen igual, y se deshace.
+- [x] Un ticket por revisar no desaparece nunca solo.
+- [x] Usable a 320 y 393 px y en escritorio, con teclado, en español e inglés.
+
+## Evidencia
+
+- Servidor: búsqueda sin tildes, filtros, orden, páginas, permisos por hogar y borrado suave en `receipts.routes.spec.ts` y `ai-queue.routes.spec.ts`.
+- Navegador, en escritorio y móvil: `tests/e2e/history.spec.ts`, con capturas y comprobación a 320 y 393 px.

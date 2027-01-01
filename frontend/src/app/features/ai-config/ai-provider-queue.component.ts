@@ -19,6 +19,7 @@ import type {
   AiQueueJobStatus,
   AiQueueState
 } from '../../shared/models/ai-queue.model';
+import { AI_JOB_ERROR_KEYS, AI_JOB_KIND_KEYS } from '../../shared/models/ai-job.model';
 import type { TranslationKey } from '../../core/i18n';
 
 const EMPTY_QUEUE: AiQueueState = {
@@ -29,30 +30,8 @@ const EMPTY_QUEUE: AiQueueState = {
   actionError: false
 };
 
-const KIND_KEYS: Record<string, TranslationKey> = {
-  receipt: 'ai_config.queue_kind_receipt',
-  recipe: 'ai_config.queue_kind_recipe',
-  multiple_recipes: 'ai_config.queue_kind_multiple_recipes',
-  recommendations: 'ai_config.queue_kind_recommendations',
-  weekly_plan: 'ai_config.queue_kind_weekly_plan',
-  shopping_photo: 'ai_config.queue_kind_shopping_photo',
-  expiry_estimate: 'ai_config.queue_kind_expiry_estimate',
-  product_scan: 'ai_config.queue_kind_product_scan',
-  connection_test: 'ai_config.queue_kind_connection_test'
-};
-
-const ERROR_KEYS: Record<string, TranslationKey> = {
-  PROVIDER: 'ai_config.queue_error_provider',
-  BAD_JSON: 'ai_config.queue_error_bad_json',
-  TIMEOUT: 'ai_config.queue_error_timeout',
-  INPUT_EXPIRED: 'ai_config.queue_error_input_expired',
-  CONFIG_UNAVAILABLE: 'ai_config.queue_error_config_unavailable',
-  WORKER_STALLED: 'ai_config.queue_error_worker_stalled',
-  WORKER_EXCEPTION: 'ai_config.queue_error_worker_exception'
-};
-
-const SAFE_DIAGNOSTIC_KINDS = new Set(Object.keys(KIND_KEYS));
-const SAFE_DIAGNOSTIC_ERRORS = new Set(Object.keys(ERROR_KEYS));
+const SAFE_DIAGNOSTIC_KINDS = new Set(Object.keys(AI_JOB_KIND_KEYS));
+const SAFE_DIAGNOSTIC_ERRORS = new Set(Object.keys(AI_JOB_ERROR_KEYS));
 const SAFE_DIAGNOSTIC_TRANSPORTS = new Set(['responses_background', 'chat_completions']);
 const SAFE_DIAGNOSTIC_STAGES = new Set([
   'submitting',
@@ -722,12 +701,12 @@ export class AiProviderQueueComponent implements OnChanges, OnDestroy {
   }
 
   kindLabel(kind: string): string {
-    const key = KIND_KEYS[kind];
+    const key = AI_JOB_KIND_KEYS[kind];
     return this.i18n.t(key ?? 'ai_config.queue_kind_unknown');
   }
 
   errorLabel(code: string | null): string {
-    return this.i18n.t(ERROR_KEYS[code ?? ''] ?? 'ai_config.queue_error_unknown');
+    return this.i18n.t(AI_JOB_ERROR_KEYS[code ?? ''] ?? 'ai_config.queue_error_unknown');
   }
 
   diagnosticCopyFeedback(): string {

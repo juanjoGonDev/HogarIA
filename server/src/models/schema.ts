@@ -14,6 +14,8 @@ export const users = sqliteTable('users', {
   householdId: text('household_id'),
   cookingLevel: text('cooking_level').default('beginner'),
   preferences: text('preferences').default('{}'),
+  receiptHistoryDays: integer('receipt_history_days'),
+  aiHistoryDays: integer('ai_history_days'),
   createdAt: text('created_at').default('CURRENT_TIMESTAMP'),
   updatedAt: text('updated_at').default('CURRENT_TIMESTAMP')
 });
@@ -467,6 +469,7 @@ export const aiJobs = sqliteTable('ai_jobs', {
   providerRequest: integer('provider_request').notNull().default(0),
   workerTraceJson: text('worker_trace_json').notNull().default('[]'),
   dismissedAt: text('dismissed_at'),
+  subject: text('subject'),
   createdAt: text('created_at').default('CURRENT_TIMESTAMP'),
   updatedAt: text('updated_at').default('CURRENT_TIMESTAMP'),
   startedAt: text('started_at'),

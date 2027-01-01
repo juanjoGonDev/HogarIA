@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { AiActiveJobsIndicatorComponent } from './ai-active-jobs-indicator.component';
 import { AiActiveJobsService } from '../../core/services/ai-active-jobs.service';
 import { I18nService } from '../../core/services/i18n.service';
@@ -29,14 +30,16 @@ describe('AiActiveJobsIndicatorComponent', () => {
     };
     translate = jasmine
       .createSpy('translate')
-      .and.callFake(
-        (_key, params) =>
-          `${params.total} AI jobs active: ${params.queued} queued, ${params.running} running`
+      .and.callFake((key, params) =>
+        params
+          ? `${params.total} AI jobs active: ${params.queued} queued, ${params.running} running`
+          : key
       );
 
     await TestBed.configureTestingModule({
       imports: [AiActiveJobsIndicatorComponent],
       providers: [
+        provideRouter([]),
         { provide: AiActiveJobsService, useValue: service },
         { provide: I18nService, useValue: { changeTick: signal(0), t: translate } }
       ]
@@ -59,7 +62,7 @@ describe('AiActiveJobsIndicatorComponent', () => {
     expect(stopWatching).toHaveBeenCalledTimes(1);
   });
 
-  it('announces queued and running job counts without exposing a fake interactive control', () => {
+  it('announces queued and running job counts and leads to the AI activity', () => {
     jobs.set([job('queued-1', 'queued'), job('running-1', 'running')]);
     fixture.detectChanges();
 
@@ -70,7 +73,7 @@ describe('AiActiveJobsIndicatorComponent', () => {
     expect(status.getAttribute('aria-live')).toBe('polite');
     expect(status.textContent?.trim()).toBe('2 AI jobs active: 1 queued, 1 running');
     expect(indicator.querySelector('.ai-active-jobs__count')?.textContent?.trim()).toBe('2');
-    expect(indicator.querySelector('button, a')).toBeNull();
+    expect(indicator.getAttribute('href')).toBe('/ai-activity');
     expect(translate).toHaveBeenCalledWith('ai_activity.active_jobs_label', {
       total: 2,
       queued: 1,

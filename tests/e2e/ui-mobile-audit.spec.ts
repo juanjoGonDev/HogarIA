@@ -108,6 +108,8 @@ function appRoutes(data: Awaited<ReturnType<typeof seed>>): Array<[string, strin
     ['shopping', '/shopping'],
     ['shopping-list', `/shopping/${data.list.id}`],
     ['receipts', '/receipts'],
+    ['receipt-history', '/receipts/history'],
+    ['ai-activity', '/ai-activity'],
     ['account', '/account'],
     ['account-security', '/account?tab=security'],
     ['preferences', '/preferences'],

@@ -518,3 +518,85 @@ describe('AI queue API', () => {
     expect(retry.payload.error).toBe('CONFIG_UNAVAILABLE');
   });
 });
+
+describe('AI activity', () => {
+  const activity = async (user: User, query = '') =>
+    (await call(user, 'GET', `/activity${query}`)).payload;
+  const names = (payload: any) => payload.data.map((job: any) => job.id).sort();
+
+  function finish(id: string, subject: string | null, daysAgo = 0) {
+    db.prepare(
+      `UPDATE ai_jobs SET subject = ?, created_at = datetime('now', ?),
+              finished_at = datetime('now', ?) WHERE id = ?`
+    ).run(subject, `-${daysAgo} days`, `-${daysAgo} days`, id);
+  }
+
+  it('separates what runs now from what ended and leaves internet searches out', async () => {
+    const configId = createConfig(alice.id);
+    const job = (id: string, kind: string, status: string) =>
+      createJob({ id, userId: alice.id, configId, kind, status });
+    job('photo', 'photo_generation', 'running');
+    job('plan', 'weekly_plan', 'queued');
+    job('search', 'product_image_search', 'done');
+    job('recipe', 'recipe', 'done');
+    createJob({ id: 'bob-job', userId: bob.id, configId: createConfig(bob.id), status: 'done' });
+
+    const running = await call(alice, 'GET', '/activity/running');
+    expect(running.payload.data.map((row: any) => row.id)).toEqual(['photo', 'plan']);
+    expect(names(await activity(alice))).toEqual(['recipe']);
+  });
+
+  it('searches, filters and pages the newest first', async () => {
+    const configId = createConfig(alice.id);
+    for (const [index, subject] of ['Plátano', 'Leche', 'Pan'].entries()) {
+      const id = `photo-${index}`;
+      createJob({
+        id,
+        userId: alice.id,
+        configId,
+        kind: 'photo_generation',
+        status: index === 1 ? 'failed' : 'done'
+      });
+      finish(id, subject, index);
+    }
+    expect(names(await activity(alice, '?q=platano'))).toEqual(['photo-0']);
+    expect(names(await activity(alice, '?status=failed'))).toEqual(['photo-1']);
+    expect(names(await activity(alice, '?kind=recipe'))).toEqual([]);
+    const page = await activity(alice, '?limit=1&offset=1');
+    expect(names(page)).toEqual(['photo-1']);
+    expect(page.pagination).toEqual({ offset: 1, limit: 1, total: 3, hasMore: true });
+  });
+
+  it('shows the whole home only to whoever manages its AI', async () => {
+    addHouseholdMember(alice, 'home', true);
+    db.prepare(
+      `INSERT INTO household_members (id, household_id, user_id, role, permissions)
+       VALUES ('bob-home', 'home', ?, 'member', '{}')`
+    ).run(bob.id);
+    db.prepare("UPDATE users SET household_id = 'home' WHERE id = ?").run(bob.id);
+    const configId = createConfig(alice.id, 'home-config', 1, 'home');
+    for (const user of [alice, bob])
+      createJob({
+        id: `job-${user.id}`,
+        userId: user.id,
+        configId,
+        householdId: 'home',
+        kind: 'recipe',
+        status: 'done'
+      });
+    expect(names(await activity(alice))).toEqual([`job-${alice.id}`, `job-${bob.id}`]);
+    expect(names(await activity(bob))).toEqual([`job-${bob.id}`]);
+  });
+
+  it('hides old entries for that person and brings them back', async () => {
+    const configId = createConfig(alice.id);
+    createJob({ id: 'old', userId: alice.id, configId, kind: 'recipe', status: 'done' });
+    finish('old', null, 40);
+    const save = (days: unknown) => call(alice, 'PUT', '/activity/retention', { days });
+    expect((await save(0)).status).toBe(400);
+    expect((await save(30)).status).toBe(200);
+    expect(await activity(alice)).toMatchObject({ data: [], retentionDays: 30 });
+    await save(null);
+    expect(names(await activity(alice))).toEqual(['old']);
+  });
+});

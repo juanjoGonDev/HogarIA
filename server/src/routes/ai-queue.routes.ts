@@ -10,6 +10,12 @@ import {
   reordenarCola,
   reintentarTrabajo
 } from '../utils/ticket-queue.js';
+import {
+  aiActivityHistory,
+  historyRetentionSchema,
+  runningAiActivity,
+  saveHistoryRetention
+} from '../utils/history.js';
 import { aiConfigByIdInScope, aiConfigScopeForUser } from '../utils/ai-config-scope.js';
 import {
   canManageHouseholdAiSettings,
@@ -27,6 +33,25 @@ aiQueueRoutes.get('/queue/active', (c) => {
     success: true,
     data: { jobs: activeAiJobsForUser(getDatabase(), userId) }
   });
+});
+
+aiQueueRoutes.get('/activity', (c) => {
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    success: true,
+    ...aiActivityHistory(getDatabase(), c.get('userId'), (name) => c.req.query(name))
+  });
+});
+
+aiQueueRoutes.get('/activity/running', (c) => {
+  c.header('Cache-Control', 'no-store');
+  return c.json({ success: true, data: runningAiActivity(getDatabase(), c.get('userId')) });
+});
+
+aiQueueRoutes.put('/activity/retention', async (c) => {
+  const { days } = historyRetentionSchema.parse(await c.req.json());
+  saveHistoryRetention(getDatabase(), c.get('userId'), 'ai', days);
+  return c.json({ success: true, data: { days } });
 });
 
 aiQueueRoutes.use('*', async (c, next) => {

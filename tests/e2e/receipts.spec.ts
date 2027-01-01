@@ -371,7 +371,12 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     await page.reload();
     await expect(page.locator('[data-test="ticket-queued"]')).toHaveCount(1);
     await expect(page.locator('[data-test="ticket-analyzing"]')).toHaveCount(1);
-    const history = page.locator('[data-test="receipt-history"]');
+    await expect(
+      page.locator('[data-test="receipt-history"] [data-test="ticket-history-item"]')
+    ).toHaveCount(5);
+    await page.locator('[data-test="receipt-history-link"]').click();
+    await expect(page).toHaveURL(/\/receipts\/history$/);
+    const history = page.locator('[data-test="history-list"]');
     const rows = history.locator('[data-test="ticket-history-item"]');
     await expect(rows).toHaveCount(50);
     await expect(history.getByRole('button', { name: 'Cargar más' })).toBeVisible();
@@ -419,7 +424,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     await expect(page.getByLabel('Fecha de compra', { exact: true })).toHaveValue('2024-02-29');
     await expect(page.getByText('Parado', { exact: true })).toBeVisible();
     await backControl(page).click();
-    const reopenedHistory = page.locator('[data-test="receipt-history"]');
+    const reopenedHistory = page.locator('[data-test="history-list"]');
     const reopenedRows = reopenedHistory.locator('[data-test="ticket-history-item"]');
     await expect(reopenedRows).toHaveCount(50);
     await reopenedHistory.getByRole('button', { name: 'Cargar más' }).click();
@@ -514,7 +519,7 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     await retry.focus();
     await expect(retry).toBeFocused();
     await retry.press('Enter');
-    await expect(history.locator('.tickets__history-error')).toHaveCount(0);
+    await expect(history.getByRole('alert')).toHaveCount(0);
     await expect(history.locator('.tickets__history-empty')).toBeVisible();
     await page.reload();
     await expect(history.locator('.tickets__history-empty')).toBeVisible();

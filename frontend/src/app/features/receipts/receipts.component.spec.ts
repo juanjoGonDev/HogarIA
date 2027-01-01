@@ -50,38 +50,29 @@ describe('ReceiptsComponent', () => {
   let loading: ReturnType<typeof signal<boolean>>;
   let history: ReturnType<typeof signal<Receipt[]>>;
   let historyLoading: ReturnType<typeof signal<boolean>>;
-  let historyHasMore: ReturnType<typeof signal<boolean>>;
   let historyError: ReturnType<typeof signal<boolean>>;
   let queue: ReturnType<typeof signal<ReceiptQueueSnapshot>>;
+  let openHistory: jasmine.Spy;
 
   beforeEach(async () => {
     receipts = signal<Receipt[]>([]);
     loading = signal(false);
     history = signal<Receipt[]>([]);
     historyLoading = signal(false);
-    historyHasMore = signal(false);
     historyError = signal(false);
     queue = signal(queueSnapshot());
+    openHistory = jasmine.createSpy('filter');
 
     service = jasmine.createSpyObj<ReceiptsService>(
       'ReceiptsService',
-      [
-        'watch',
-        'unwatch',
-        'loadReceipts',
-        'loadHistory',
-        'loadMoreHistory',
-        'retryHistory',
-        'upload',
-        'refreshQueue'
-      ],
+      ['watch', 'unwatch', 'loadReceipts', 'loadHistory', 'retryHistory', 'upload', 'refreshQueue'],
       {
         receipts,
         loading,
         history,
         historyLoading,
-        historyHasMore,
         historyError,
+        historyPages: { filter: openHistory } as never,
         queue
       }
     );
@@ -116,7 +107,7 @@ describe('ReceiptsComponent', () => {
 
     expect(service.watch).toHaveBeenCalledTimes(1);
     expect(service.loadReceipts).toHaveBeenCalledTimes(1);
-    expect(service.loadHistory).toHaveBeenCalledTimes(1);
+    expect(openHistory).toHaveBeenCalledOnceWith({});
 
     fixture.destroy();
 
@@ -128,7 +119,7 @@ describe('ReceiptsComponent', () => {
     contextRevision.update((revision) => revision + 1);
     fixture.detectChanges();
     expect(service.loadReceipts).toHaveBeenCalledTimes(2);
-    expect(service.loadHistory).toHaveBeenCalledTimes(2);
+    expect(service.loadHistory).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes active tickets and history when a watched queue job changes state', async () => {
@@ -152,7 +143,7 @@ describe('ReceiptsComponent', () => {
     TestBed.flushEffects();
 
     expect(service.loadReceipts).toHaveBeenCalledTimes(1);
-    expect(service.loadHistory).toHaveBeenCalledTimes(1);
+    expect(service.loadHistory).not.toHaveBeenCalled();
 
     // Counts and other snapshot details are deliberately not part of the queue signature.
     queue.set({
@@ -163,14 +154,14 @@ describe('ReceiptsComponent', () => {
     await fixture.whenStable();
     TestBed.flushEffects();
     expect(service.loadReceipts).toHaveBeenCalledTimes(1);
-    expect(service.loadHistory).toHaveBeenCalledTimes(1);
+    expect(service.loadHistory).not.toHaveBeenCalled();
 
     queue.set(queueSnapshot([{ ...queuedJob, status: 'failed', receipt_status: 'failed' }]));
     fixture.detectChanges();
     await fixture.whenStable();
     TestBed.flushEffects();
     expect(service.loadReceipts).toHaveBeenCalledTimes(2);
-    expect(service.loadHistory).toHaveBeenCalledTimes(2);
+    expect(service.loadHistory).toHaveBeenCalledTimes(1);
   });
 
   it('shows the empty state only after active and history loading finish', () => {
@@ -188,21 +179,24 @@ describe('ReceiptsComponent', () => {
     expect(fixture.nativeElement.querySelector('.tickets__history-empty')).not.toBeNull();
   });
 
-  it('renders history errors without a false empty state and invokes retry/load-more', () => {
+  it('renders history errors without a false empty state and retries', () => {
     historyError.set(true);
-    historyHasMore.set(true);
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.tickets__history-empty')).toBeNull();
-    const buttons = fixture.nativeElement.querySelectorAll('app-button button');
-    expect(buttons.length).toBe(2);
-
-    buttons[0].click();
-    buttons[1].click();
-
+    fixture.nativeElement.querySelector('[data-test="load-retry"] button').click();
     expect(service.retryHistory).toHaveBeenCalledTimes(1);
-    expect(service.loadMoreHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps only the five latest here and links to the whole history', () => {
+    history.set(Array.from({ length: 7 }, (_, n) => ticket(`past-${n}`)));
+    fixture.detectChanges();
+    const rows = fixture.nativeElement.querySelectorAll('[data-test="ticket-history-item"]');
+    expect(rows).toHaveSize(5);
+    expect(
+      fixture.nativeElement.querySelector('[data-test="receipt-history-link"]').getAttribute('href')
+    ).toBe('/receipts/history');
   });
 
   it('renders active and historical receipt rows with their status labels', () => {
@@ -218,21 +212,14 @@ describe('ReceiptsComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('receipts.estado.confirmed');
   });
 
-  it('maps every receipt status to its visual variant and translation key', () => {
-    const statuses: ReceiptStatus[] = [
-      'queued',
-      'analyzing',
-      'review',
-      'confirmed',
-      'failed',
-      'stopped'
-    ];
-    const variants = ['primary', 'primary', 'warning', 'success', 'error', 'neutral'];
-
-    statuses.forEach((status, index) => {
-      expect(component.variante(status)).toBe(variants[index]);
-      expect(component.estado(status)).toBe(`receipts.estado.${status}`);
-    });
+  it('shows every receipt status with its own label', () => {
+    const statuses: ReceiptStatus[] = ['review', 'confirmed', 'failed', 'stopped'];
+    history.set(statuses.map((status) => ticket(status, status)));
+    fixture.detectChanges();
+    const badges = [...fixture.nativeElement.querySelectorAll('app-badge')] as HTMLElement[];
+    expect(badges.map((badge) => badge.textContent?.trim())).toEqual(
+      statuses.map((status) => `receipts.estado.${status}`)
+    );
   });
 
   it('prevents unsupported and oversized uploads without calling the service', () => {
@@ -296,7 +283,7 @@ describe('ReceiptsComponent', () => {
 
     expect(service.upload).toHaveBeenCalledOnceWith([file]);
     expect(service.loadReceipts).toHaveBeenCalledTimes(2);
-    expect(service.loadHistory).toHaveBeenCalledTimes(2);
+    expect(service.loadHistory).toHaveBeenCalledTimes(1);
     expect(service.refreshQueue).toHaveBeenCalledTimes(1);
     expect(component.errorSubida()).toBeNull();
     expect(component.subiendo()).toBeFalse();

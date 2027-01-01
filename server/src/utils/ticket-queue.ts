@@ -404,6 +404,8 @@ type SubmitAiTask<T> = {
   /** Null for an unsaved connection check: metadata is queued, credentials remain volatile. */
   configId?: string | null;
   kind: string;
+  /** Short name of what it works on, shown in the AI activity; never the request itself. */
+  subject?: string | null;
   run: (
     config: AiConfigRow | null,
     signal: AbortSignal,
@@ -523,14 +525,15 @@ export function submitAiTask<T>(input: SubmitAiTask<T>): AiJobHandle<T> {
     settled: false
   };
   db.prepare(
-    `INSERT INTO ai_jobs (id, user_id, household_id, config_id, kind, status, max_attempts, queue_order)
-     VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)`
+    `INSERT INTO ai_jobs (id, user_id, household_id, config_id, kind, subject, status, max_attempts, queue_order)
+     VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?)`
   ).run(
     id,
     input.userId,
     householdId,
     configId,
     input.kind.slice(0, 64),
+    input.subject ?? null,
     maxIntentos(input.config, input.kind),
     siguienteOrden(db, configId)
   );

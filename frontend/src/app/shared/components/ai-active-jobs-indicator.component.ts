@@ -1,4 +1,6 @@
 import { Component, OnDestroy, OnInit, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { AiActiveJobsService } from '../../core/services/ai-active-jobs.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent } from './ui/icon/icon.component';
@@ -6,11 +8,16 @@ import { IconComponent } from './ui/icon/icon.component';
 @Component({
   selector: 'app-ai-active-jobs-indicator',
   standalone: true,
-  imports: [IconComponent],
+  imports: [RouterLink, TranslatePipe, IconComponent],
   template: `
     <span class="ai-active-jobs-host">
       @if (activeCount() > 0) {
-        <span class="ai-active-jobs" aria-hidden="true" data-test="ai-active-jobs-indicator">
+        <a
+          class="ai-active-jobs"
+          routerLink="/ai-activity"
+          [attr.aria-label]="'nav.ai_activity' | t"
+          data-test="ai-active-jobs-indicator"
+        >
           <span class="ai-active-jobs__symbol">
             <span class="ai-active-jobs__ring"></span>
             <app-icon name="smart_toy" [size]="20" [label]="null" />
@@ -18,7 +25,7 @@ import { IconComponent } from './ui/icon/icon.component';
           <span class="ai-active-jobs__count">
             {{ activeCount() > 99 ? '99+' : activeCount() }}
           </span>
-        </span>
+        </a>
       }
       <span
         class="visually-hidden"

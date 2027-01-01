@@ -148,13 +148,19 @@ type PhotoRequest<T> = (
 ) => Promise<T>;
 
 /** One queued job per request, so whatever a person asks for goes in between. */
-function photoTask<T>(db: SqlDb, payer: PhotoPayer, request: PhotoRequest<T>): Promise<T> {
+function photoTask<T>(
+  db: SqlDb,
+  payer: PhotoPayer,
+  subject: string | null,
+  request: PhotoRequest<T>
+): Promise<T> {
   return submitAiTask({
     db,
     userId: payer.userId,
     householdId: payer.householdId,
     config: { ...payer.config, retry_attempts: REQUEST_RETRIES },
     kind: 'photo_generation',
+    subject,
     run: (config, signal, jobId, claimGeneration) =>
       request(config!, signal, {
         jobId: providerRequestId(db, jobId),
@@ -167,11 +173,12 @@ function photoTask<T>(db: SqlDb, payer: PhotoPayer, request: PhotoRequest<T>): P
 function askJson<T>(
   db: SqlDb,
   payer: PhotoPayer,
+  subject: string | null,
   messages: AiMessage[],
   format: ReturnType<typeof createAiResponseFormat>,
   schema: z.ZodType<T>
 ): Promise<T> {
-  return photoTask(db, payer, async (config, signal, options) => {
+  return photoTask(db, payer, subject, async (config, signal, options) => {
     const answer = await callAIWithConfig(config, messages, format, signal, options);
     const parsed = schema.safeParse(extractJsonObject(answer));
     if (!parsed.success) throw new AiCallError('BAD_JSON', 'Invalid AI response format');
@@ -194,12 +201,13 @@ async function reviewedPhoto(
     ]
       .filter(Boolean)
       .join('\n');
-    const image = await photoTask(db, payer, (config, signal, options) =>
+    const image = await photoTask(db, payer, subject.subject, (config, signal, options) =>
       callAIForImage(config, prompt, signal, options)
     );
     const review = await askJson(
       db,
       payer,
+      subject.subject,
       [
         { role: 'system', content: REVIEW_INSTRUCTIONS },
         {
@@ -351,6 +359,7 @@ export async function readStepSubjects(
   const answer = await askJson(
     db,
     payer,
+    null,
     [
       { role: 'system', content: STEP_INSTRUCTIONS },
       {

@@ -90,6 +90,14 @@ export async function initializeDatabase(): Promise<void> {
     verbose: shouldLogSqlStatements(process.env) ? console.log : undefined
   });
 
+  // SQLite compares accented letters as different ones; people search without typing them.
+  db.function('search_text', { deterministic: true }, (value) =>
+    String(value ?? '')
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+  );
+
   // Configure SQLite for low memory usage
   db.pragma('journal_mode = WAL');
   db.pragma(`cache_size = ${config.database.cacheSize}`);
@@ -1022,6 +1030,8 @@ async function runMigrations(db: Database.Database): Promise<void> {
     }
   };
   addColumnIfMissing('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing('users', 'receipt_history_days', 'INTEGER');
+  addColumnIfMissing('users', 'ai_history_days', 'INTEGER');
   addColumnIfMissing(
     'household_members',
     'is_active',
@@ -1285,6 +1295,7 @@ async function runMigrations(db: Database.Database): Promise<void> {
   addColumnIfMissing('ai_jobs', 'provider_request', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing('ai_jobs', 'worker_trace_json', "TEXT NOT NULL DEFAULT '[]'");
   addColumnIfMissing('ai_jobs', 'dismissed_at', 'DATETIME');
+  addColumnIfMissing('ai_jobs', 'subject', 'TEXT');
   // Existing durable receipt jobs get their original home from the receipt itself. Generic jobs
   // remain unscoped because their input only lives in RAM; never infer a home from current selection.
   db.prepare(
