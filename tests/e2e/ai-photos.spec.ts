@@ -188,7 +188,7 @@ test.describe('fotos creadas con IA', () => {
       'no consiguió una foto buena',
       { timeout: 15_000 }
     );
-    expect(provider.imageRequests).toBe(2);
+    expect(provider.imageRequests).toBe(5);
     await expect(section.locator('.item__imagen-actual')).toHaveCount(0);
 
     provider.approve = true;
