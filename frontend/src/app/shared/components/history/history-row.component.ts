@@ -29,7 +29,11 @@ export type HistoryRowVariant = 'primary' | 'success' | 'warning' | 'error' | 'n
       </div>
     </div>
     <ng-template #content>
-      <span class="ticket__icono"><app-icon [name]="icon" [size]="20" [label]="null" /></span>
+      @if (image) {
+        <img class="ticket__icono" alt="" loading="lazy" [src]="image" />
+      } @else {
+        <span class="ticket__icono"><app-icon [name]="icon" [size]="20" [label]="null" /></span>
+      }
       <span class="ticket__datos">
         <span class="ticket__nombre">{{ title }}</span>
         <span class="ticket__meta">
@@ -71,6 +75,7 @@ export type HistoryRowVariant = 'primary' | 'success' | 'warning' | 'error' | 'n
         width: 40px;
         height: 40px;
         flex: none;
+        object-fit: cover;
         border-radius: var(--radius-md, 10px);
         background: var(--bg-tertiary, #eef0f3);
         color: var(--text-secondary);
@@ -130,6 +135,7 @@ export class HistoryRowComponent {
   @Input({ required: true }) status = '';
   @Input() variant: HistoryRowVariant = 'neutral';
   @Input() amount: string | null = null;
+  @Input() image: string | null = null;
   @Input() link: string[] | null = null;
   @Input() linkState?: Record<string, unknown>;
 }

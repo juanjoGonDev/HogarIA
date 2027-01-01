@@ -11,6 +11,7 @@ import {
   reintentarTrabajo
 } from '../utils/ticket-queue.js';
 import {
+  aiActivityDetail,
   aiActivityHistory,
   historyRetentionSchema,
   runningAiActivity,
@@ -46,6 +47,14 @@ aiQueueRoutes.get('/activity', (c) => {
 aiQueueRoutes.get('/activity/running', (c) => {
   c.header('Cache-Control', 'no-store');
   return c.json({ success: true, data: runningAiActivity(getDatabase(), c.get('userId')) });
+});
+
+aiQueueRoutes.get('/activity/:id', (c) => {
+  c.header('Cache-Control', 'no-store');
+  const data = aiActivityDetail(getDatabase(), c.get('userId'), c.req.param('id'));
+  return data
+    ? c.json({ success: true, data })
+    : c.json({ success: false, code: 'AI_ACTIVITY_NOT_FOUND' }, 404);
 });
 
 aiQueueRoutes.put('/activity/retention', async (c) => {

@@ -14,6 +14,7 @@ import {
 import { ensureRecipeBookCatalog } from '../utils/recipe-book-seed.js';
 import { backfillHouseholdAiConfigs } from '../utils/household-ai-config.js';
 import { backfillAiFunctionProviders } from '../utils/ai-function-providers.js';
+import { AI_JOB_DETAILS_TABLE, linkPastPhotos } from '../utils/ai-job-details.js';
 import { enableOwnRecipePermissions } from '../utils/household-permissions.js';
 
 let db: Database.Database;
@@ -1296,6 +1297,12 @@ async function runMigrations(db: Database.Database): Promise<void> {
   addColumnIfMissing('ai_jobs', 'worker_trace_json', "TEXT NOT NULL DEFAULT '[]'");
   addColumnIfMissing('ai_jobs', 'dismissed_at', 'DATETIME');
   addColumnIfMissing('ai_jobs', 'subject', 'TEXT');
+  addColumnIfMissing('ai_jobs', 'finished_at', 'DATETIME');
+  const hadJobDetails = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_job_details'")
+    .get();
+  db.exec(AI_JOB_DETAILS_TABLE);
+  if (!hadJobDetails) linkPastPhotos(db);
   // Existing durable receipt jobs get their original home from the receipt itself. Generic jobs
   // remain unscoped because their input only lives in RAM; never infer a home from current selection.
   db.prepare(

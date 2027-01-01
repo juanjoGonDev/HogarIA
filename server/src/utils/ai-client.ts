@@ -58,6 +58,8 @@ export type AiProviderRequestOptions = {
   jobId?: string;
   /** Sanitized lifecycle metadata; callback failures never affect the provider request. */
   onDiagnostic?: (diagnostic: AiConnectionTestDiagnostic) => void;
+  onRequest?: (messages: AiMessage[]) => void;
+  onAnswer?: (text: string) => void;
 };
 
 function safeProviderError(payload: any) {
@@ -802,6 +804,7 @@ async function requestResponsesText(input: {
     input.responseFormat,
     input.requestOptions
   );
+  input.requestOptions?.onRequest?.(input.messages);
   const response = await awaitBackgroundResponse({
     baseUrl: input.active.base_url,
     apiKey,
@@ -814,7 +817,9 @@ async function requestResponsesText(input: {
   });
   const text = extractResponsesText(response.payload);
   if (typeof text !== 'string') throw new AiCallError('BAD_JSON', 'Invalid AI response format');
-  return redactarSecreto(text, apiKey);
+  const answer = redactarSecreto(text, apiKey);
+  input.requestOptions?.onAnswer?.(answer);
+  return answer;
 }
 
 /** Every model call is accepted and polled by the server through Responses background. */
@@ -835,6 +840,8 @@ export async function callAIForImage(
   signal?: AbortSignal,
   requestOptions?: AiProviderRequestOptions
 ): Promise<AiImage> {
+  const messages: AiMessage[] = [{ role: 'user', content: prompt }];
+  requestOptions?.onRequest?.(messages);
   const response = await awaitBackgroundResponse({
     baseUrl: active.base_url,
     apiKey: resolveProviderApiKey(active.base_url, active.api_key),
@@ -842,7 +849,7 @@ export async function callAIForImage(
       model: active.model,
       background: true,
       store: true,
-      input: responsesInput([{ role: 'user', content: prompt }]),
+      input: responsesInput(messages),
       tools: [{ type: 'image_generation', output_format: 'webp' }]
     },
     jobId: requestOptions?.jobId,

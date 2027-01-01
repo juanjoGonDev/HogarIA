@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import jwt from 'jsonwebtoken';
+import { linkPastPhotos } from './ai-job-details.js';
 
 process.env.DATABASE_PATH = ':memory:';
 process.env.NODE_ENV = 'test';
@@ -198,6 +199,12 @@ beforeEach(() => {
   ).run(configId, userId, homeId, modelName);
 });
 
+function jobDetails() {
+  return db
+    .prepare(`SELECT d.* FROM ai_job_details d JOIN ai_jobs j ON j.id = d.job_id ORDER BY j.rowid`)
+    .all() as { photo_id: string; reviews_photo: number; request_json: string; answer: string }[];
+}
+
 function retryInHours(key: string): number {
   const retryAt = db
     .prepare('SELECT retry_at FROM generated_photos WHERE key = ?')
@@ -233,7 +240,7 @@ describe('automatic photos', () => {
     expect(sent).not.toContain('photo@test.local');
   });
 
-  it('tells the next attempt what was wrong and keeps nothing after five rejections', async () => {
+  it('tells the next attempt what was wrong and uses nothing after five rejections', async () => {
     addProduct('soap', 'Jabón de manos');
     reviews = [
       { ...GOOD_REVIEW, hasTextOrLogos: true, problem: 'There is a logo.' },
@@ -248,9 +255,49 @@ describe('automatic photos', () => {
     expect(retryInHours('product:jabon manos')).toBe(24);
     expect(imageOf('soap')).toBeNull();
     expect(statusOf('product:jabon manos')).toBe('failed');
-    expect(db.prepare('SELECT COUNT(*) FROM recipe_image_assets').pluck().get()).toBe(0);
     expect(await illustrator.tick()).toBe(false);
     expect(imagePrompts).toHaveLength(5);
+    const details = jobDetails();
+    expect(details).toHaveLength(10);
+    expect(new Set(details.map(({ photo_id }) => photo_id)).size).toBe(5);
+    expect(details[1]).toMatchObject({ reviews_photo: 1, photo_id: details[0].photo_id });
+    expect(details[1].answer).toContain('There is a logo.');
+  });
+
+  it('keeps what was asked and the photo, but never the picture sent for review', async () => {
+    addProduct('milk', 'Leche entera');
+    await illustration.createPhotoIllustrator(db).tick();
+    const [drawing, review] = jobDetails();
+    expect(imageOf('milk')).toBe(`/api/recipe-images/${drawing.photo_id}`);
+    expect(JSON.parse(drawing.request_json)).toEqual([
+      { role: 'user', text: imagePrompts[0], files: [] }
+    ]);
+    expect(JSON.parse(review.request_json)[1].files).toEqual(['webp']);
+    expect(review.request_json).not.toContain('base64');
+    expect(JSON.parse(review.answer)).toEqual(GOOD_REVIEW);
+    expect(JSON.stringify([drawing, review])).not.toContain('test-key');
+  });
+
+  it('links the photos made before details were kept', async () => {
+    addProduct('milk', 'Leche entera');
+    await illustration.createPhotoIllustrator(db).tick();
+    const before = jobDetails().map(({ photo_id, reviews_photo }) => ({ photo_id, reviews_photo }));
+    db.exec('DELETE FROM ai_job_details; UPDATE ai_jobs SET subject = NULL');
+    db.exec(`
+      UPDATE ai_jobs SET created_at = '2026-12-01 10:00:00', finished_at = '2026-12-01 10:01:00';
+      UPDATE recipe_image_assets SET created_at = '2026-12-01 10:02:00';
+    `);
+    const jobs = db.prepare('SELECT id FROM ai_jobs ORDER BY rowid').pluck().all() as string[];
+    db.prepare(
+      "UPDATE ai_jobs SET created_at = '2026-12-01 10:01:00', finished_at = '2026-12-01 10:02:00' WHERE id = ?"
+    ).run(jobs[1]);
+    linkPastPhotos(db);
+    expect(
+      jobDetails().map(({ photo_id, reviews_photo }) => ({ photo_id, reviews_photo }))
+    ).toEqual(before);
+    expect(db.prepare('SELECT DISTINCT subject FROM ai_jobs').pluck().all()).toEqual([
+      'Leche entera'
+    ]);
   });
 
   it('shares one step photo between recipes that do the same thing', async () => {

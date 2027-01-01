@@ -35,4 +35,19 @@ export interface AiActivity {
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  /** The photo it drew or checked. */
+  photoId: string | null;
+  reviewsPhoto: number;
+}
+
+export interface AiActivityDetail extends AiActivity {
+  attempts: number;
+  provider: string | null;
+  receiptId: string | null;
+  httpStatus: number | null;
+  providerErrorCode: string | null;
+  /** False when someone else asked: what they wrote stays theirs. */
+  readable: boolean;
+  request: { role: 'system' | 'user' | 'assistant'; text: string; files: string[] }[];
+  answer: string | null;
 }

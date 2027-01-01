@@ -1,5 +1,6 @@
 import type { Database } from 'better-sqlite3';
 import { z } from 'zod';
+import type { AiRequestText } from './ai-job-details.js';
 import { activeHouseholdId, canManageHouseholdAiSettings } from './household-context.js';
 
 const RETENTION_COLUMN = { receipts: 'receipt_history_days', ai: 'ai_history_days' } as const;
@@ -67,7 +68,9 @@ const IS_AI = "j.kind <> 'product_image_search'";
 const ABOUT = `COALESCE(j.subject, (SELECT COALESCE(NULLIF(TRIM(r.store), ''), r.file_name)
                                       FROM receipts r WHERE r.id = j.receipt_id))`;
 const ACTIVITY_COLUMNS = `j.id, j.kind, j.status, ${ABOUT} AS about, j.error_code AS errorCode,
-  j.created_at AS createdAt, j.started_at AS startedAt, j.finished_at AS finishedAt`;
+  j.created_at AS createdAt, j.started_at AS startedAt, j.finished_at AS finishedAt,
+  d.photo_id AS photoId, COALESCE(d.reviews_photo, 0) AS reviewsPhoto`;
+const ACTIVITY = 'ai_jobs j LEFT JOIN ai_job_details d ON d.job_id = j.id';
 
 /** Whoever manages the household's AI sees all of its use; anyone else sees their own. */
 function activityScope(db: Database, userId: string): SqlFilter {
@@ -84,10 +87,37 @@ export function runningAiActivity(db: Database, userId: string) {
   ]);
   return db
     .prepare(
-      `SELECT ${ACTIVITY_COLUMNS} FROM ai_jobs j WHERE ${where.sql}
+      `SELECT ${ACTIVITY_COLUMNS} FROM ${ACTIVITY} WHERE ${where.sql}
         ORDER BY j.status = 'running' DESC, j.created_at, j.id LIMIT 100`
     )
     .all(...where.params);
+}
+
+/** What was written is for whoever asked; a named photo tells nothing about them. */
+export function aiActivityDetail(db: Database, userId: string, jobId: string) {
+  const where = joinFilters([
+    activityScope(db, userId),
+    { sql: `${IS_AI} AND j.id = ?`, params: [jobId] }
+  ]);
+  const row = db
+    .prepare(
+      `SELECT ${ACTIVITY_COLUMNS}, j.attempts, j.receipt_id AS receiptId,
+              j.provider_http_status AS httpStatus, j.provider_error_code AS providerErrorCode,
+              (SELECT name FROM ai_configs WHERE id = j.config_id) AS provider,
+              (j.user_id = ? OR (j.kind = 'photo_generation' AND j.subject IS NOT NULL)) AS readable,
+              d.request_json AS requestJson, d.answer
+         FROM ${ACTIVITY} WHERE ${where.sql}`
+    )
+    .get(userId, ...where.params) as
+    { readable: number; requestJson: string | null; answer: string | null } | undefined;
+  if (!row) return null;
+  const { readable, requestJson, answer, ...job } = row;
+  return {
+    ...job,
+    readable: readable === 1,
+    request: (readable && requestJson ? JSON.parse(requestJson) : []) as AiRequestText[],
+    answer: readable ? answer : null
+  };
 }
 
 export function aiActivityHistory(
@@ -113,7 +143,7 @@ export function aiActivityHistory(
     .get(...where.params) as number;
   const data = db
     .prepare(
-      `SELECT ${ACTIVITY_COLUMNS} FROM ai_jobs j WHERE ${where.sql}
+      `SELECT ${ACTIVITY_COLUMNS} FROM ${ACTIVITY} WHERE ${where.sql}
         ORDER BY datetime(COALESCE(j.finished_at, j.created_at)) DESC, j.id DESC LIMIT ? OFFSET ?`
     )
     .all(...where.params, limit, offset);

@@ -4833,8 +4833,9 @@ adjuntos, cuerpos ni resultados. Permite:
 - Reintentar un fallo terminal tras agotar los reintentos automáticos. Un retry manual inicia otro
   ciclo con la política configurada, limpia el error visible y conserva el tipo/vínculo del trabajo.
 
-**Ciclo de vida de datos y retry síncrono.** `ai_jobs` persiste solo metadatos de despacho; prompts,
-imágenes/adjuntos, respuestas y cierres de ejecución viven solo en RAM. Un fallo genérico con
+**Ciclo de vida de datos y retry síncrono.** `ai_jobs` persiste solo metadatos de despacho; el
+texto pedido y contestado se guarda aparte desde `HISTORY-SPEC.md`, y los adjuntos y cierres de ejecución
+viven solo en RAM. Un fallo genérico con
 configuración guardada y concurrencia positiva conserva la operación síncrona original pendiente
 durante 5 minutos tras agotar retries automáticos. Un retry manual reejecuta la misma closure; si
 termina correctamente, resuelve la petición HTTP original y deja que su caller procese/guarde el

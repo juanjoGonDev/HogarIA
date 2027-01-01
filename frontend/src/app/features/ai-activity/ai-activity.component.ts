@@ -1,36 +1,23 @@
 import { Component, computed, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { TranslationKey } from '../../core/i18n';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { AiActivityService } from '../../core/services/ai-activity.service';
 import { I18nService } from '../../core/services/i18n.service';
-import { formatDateTime, parseInstant } from '../../core/time';
+import { formatDateTime } from '../../core/time';
 import { onHouseholdContextChange } from '../../core/utils/household-context';
 import {
   HistoryListComponent,
   type HistoryField
 } from '../../shared/components/history/history-list.component';
+import { HistoryRowComponent } from '../../shared/components/history/history-row.component';
+import { AI_JOB_KIND_KEYS, type AiActivity } from '../../shared/models/ai-job.model';
 import {
-  HistoryRowComponent,
-  type HistoryRowVariant
-} from '../../shared/components/history/history-row.component';
-import {
-  AI_JOB_ERROR_KEYS,
-  AI_JOB_KIND_KEYS,
-  type AiActivity
-} from '../../shared/models/ai-job.model';
-
-const STATUSES: Record<
-  AiActivity['status'],
-  { label: TranslationKey; variant: HistoryRowVariant }
-> = {
-  queued: { label: 'history.en_cola', variant: 'neutral' },
-  running: { label: 'history.en_curso', variant: 'primary' },
-  done: { label: 'history.hecho', variant: 'success' },
-  failed: { label: 'history.fallo', variant: 'error' },
-  stopped: { label: 'history.cancelado', variant: 'neutral' }
-};
+  AI_ACTIVITY_STATUSES,
+  aiActivityDuration,
+  aiActivityError,
+  aiActivityTitle
+} from './ai-activity-text';
 
 @Component({
   selector: 'app-ai-activity',
@@ -75,6 +62,8 @@ const STATUSES: Record<
             <app-history-row
               data-test="ai-history-item"
               icon="smart_toy"
+              [image]="job.photoId ? '/api/recipe-images/' + job.photoId : null"
+              [link]="['/ai-activity', job.id]"
               [title]="titleOf(job)"
               [details]="detailsOf(job)"
               [variant]="statusOf(job).variant"
@@ -161,7 +150,7 @@ export class AiActivityComponent {
           { value: '', label: this.i18n.t('history.todos_los_estados') },
           ...(['done', 'failed', 'stopped'] as const).map((value) => ({
             value,
-            label: this.i18n.t(STATUSES[value].label)
+            label: this.i18n.t(AI_ACTIVITY_STATUSES[value].label)
           }))
         ]
       }
@@ -179,12 +168,11 @@ export class AiActivityComponent {
   }
 
   statusOf(job: AiActivity) {
-    return STATUSES[job.status];
+    return AI_ACTIVITY_STATUSES[job.status];
   }
 
   titleOf(job: AiActivity): string {
-    const kind = this.i18n.t(AI_JOB_KIND_KEYS[job.kind] ?? 'ai_config.queue_kind_unknown');
-    return job.about ? `${kind}: ${job.about}` : kind;
+    return aiActivityTitle(this.i18n, job);
   }
 
   detailsOf(job: AiActivity): string[] {
@@ -195,23 +183,10 @@ export class AiActivityComponent {
           : this.i18n.t('history.pedido', { when: formatDateTime(job.createdAt) })
       ];
     }
-    const errorKey = job.errorCode ? AI_JOB_ERROR_KEYS[job.errorCode] : undefined;
     return [
       formatDateTime(job.finishedAt),
-      ...this.durationOf(job),
-      ...(job.status === 'failed' && errorKey ? [this.i18n.t(errorKey)] : [])
-    ];
-  }
-
-  private durationOf({ startedAt, finishedAt }: AiActivity): string[] {
-    const from = parseInstant(startedAt);
-    const to = parseInstant(finishedAt);
-    if (!from || !to || to < from) return [];
-    const seconds = Math.round((to.getTime() - from.getTime()) / 1000);
-    return [
-      seconds < 60
-        ? this.i18n.t('history.segundos', { n: seconds })
-        : this.i18n.t('history.minutos', { n: Math.round(seconds / 60) })
-    ];
+      aiActivityDuration(this.i18n, job),
+      aiActivityError(this.i18n, job)
+    ].filter((detail) => detail !== null);
   }
 }

@@ -13,7 +13,8 @@ import {
 } from './ai-client.js';
 import { productImageQueries } from './product-image-search.js';
 import { normalizeProductName } from './product-key.js';
-import { persistAiProviderDiagnostic, providerRequestId, submitAiTask } from './ticket-queue.js';
+import { saveAiPhoto } from './ai-job-details.js';
+import { aiJobRequestOptions, submitAiTask } from './ticket-queue.js';
 
 type SqlDb = Database.Database;
 
@@ -144,7 +145,8 @@ export function generatedPhotoUrl(photoId: string): string {
 type PhotoRequest<T> = (
   config: AiConfigRow,
   signal: AbortSignal,
-  options: NonNullable<Parameters<typeof callAIForImage>[3]>
+  options: NonNullable<Parameters<typeof callAIForImage>[3]>,
+  jobId: string
 ) => Promise<T>;
 
 /** One queued job per request, so whatever a person asks for goes in between. */
@@ -162,11 +164,7 @@ function photoTask<T>(
     kind: 'photo_generation',
     subject,
     run: (config, signal, jobId, claimGeneration) =>
-      request(config!, signal, {
-        jobId: providerRequestId(db, jobId),
-        onDiagnostic: (diagnostic) =>
-          persistAiProviderDiagnostic(db, jobId, diagnostic, claimGeneration)
-      })
+      request(config!, signal, aiJobRequestOptions(db, jobId, claimGeneration), jobId)
   }).result;
 }
 
@@ -176,9 +174,11 @@ function askJson<T>(
   subject: string | null,
   messages: AiMessage[],
   format: ReturnType<typeof createAiResponseFormat>,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  photoId?: string
 ): Promise<T> {
-  return photoTask(db, payer, subject, async (config, signal, options) => {
+  return photoTask(db, payer, subject, async (config, signal, options, jobId) => {
+    if (photoId) saveAiPhoto(db, jobId, photoId, true);
     const answer = await callAIWithConfig(config, messages, format, signal, options);
     const parsed = schema.safeParse(extractJsonObject(answer));
     if (!parsed.success) throw new AiCallError('BAD_JSON', 'Invalid AI response format');
@@ -191,7 +191,7 @@ async function reviewedPhoto(
   db: SqlDb,
   subject: PhotoSubject,
   payer: PhotoPayer
-): Promise<AiImage | null> {
+): Promise<string | null> {
   let problem = '';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const prompt = [
@@ -201,8 +201,16 @@ async function reviewedPhoto(
     ]
       .filter(Boolean)
       .join('\n');
-    const image = await photoTask(db, payer, subject.subject, (config, signal, options) =>
-      callAIForImage(config, prompt, signal, options)
+    const { image, photoId } = await photoTask(
+      db,
+      payer,
+      subject.subject,
+      async (config, signal, options, jobId) => {
+        const image = await callAIForImage(config, prompt, signal, options);
+        const photoId = storePhoto(db, subject, image);
+        saveAiPhoto(db, jobId, photoId, false);
+        return { image, photoId };
+      }
     );
     const review = await askJson(
       db,
@@ -225,7 +233,8 @@ async function reviewedPhoto(
         }
       ],
       REVIEW_FORMAT,
-      reviewSchema
+      reviewSchema,
+      photoId
     );
     if (
       review.showsSubject &&
@@ -234,26 +243,21 @@ async function reviewedPhoto(
       !review.hasDefects &&
       review.quality >= MIN_QUALITY
     ) {
-      return image;
+      return photoId;
     }
     problem = review.problem.replace(/\s+/g, ' ').slice(0, 200) || 'It did not look professional.';
   }
   return null;
 }
 
+/** Rejected photos stay too: the AI activity shows what was wrong with them. */
 function storePhoto(db: SqlDb, subject: PhotoSubject, image: AiImage): string {
   const photoId = randomBytes(12).toString('hex');
-  db.transaction(() => {
-    db.prepare(
-      `INSERT INTO recipe_image_assets
-        (id, image_data, mime_type, alt_text, author, license_name, license_url, source_url)
-       VALUES (?, ?, ?, ?, '', '', '', '')`
-    ).run(photoId, image.bytes, image.mimeType, subject.subject);
-    db.prepare(
-      `UPDATE generated_photos SET status = 'ready', photo_id = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE key = ?`
-    ).run(photoId, subject.key);
-  })();
+  db.prepare(
+    `INSERT INTO recipe_image_assets
+      (id, image_data, mime_type, alt_text, author, license_name, license_url, source_url)
+     VALUES (?, ?, ?, ?, '', '', '', '')`
+  ).run(photoId, image.bytes, image.mimeType, subject.subject);
   return photoId;
 }
 
@@ -280,12 +284,16 @@ export async function generatePhoto(
       `INSERT INTO generated_photos (key, kind, subject, status) VALUES (?, ?, ?, 'pending')
        ON CONFLICT(key) DO UPDATE SET status = 'pending', updated_at = CURRENT_TIMESTAMP`
     ).run(subject.key, subject.kind, subject.subject);
-    const image = await reviewedPhoto(db, subject, payer);
-    if (!image) {
+    const photoId = await reviewedPhoto(db, subject, payer);
+    if (!photoId) {
       markFailed(db, subject.key, REJECTED_RETRY_MS);
       return null;
     }
-    return storePhoto(db, subject, image);
+    db.prepare(
+      `UPDATE generated_photos SET status = 'ready', photo_id = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE key = ?`
+    ).run(photoId, subject.key);
+    return photoId;
   } catch (error) {
     markFailed(db, subject.key, UNAVAILABLE_RETRY_MS);
     throw error;

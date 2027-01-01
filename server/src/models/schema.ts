@@ -442,7 +442,7 @@ export const aiConfigsRelations = relations(aiConfigs, ({ one }) => ({
   })
 }));
 
-/** Metadata only: non-ticket request bodies, prompts and attachments intentionally stay in memory. */
+/** Metadata only; what was asked and answered lives in `ai_job_details`, attachments nowhere. */
 export const aiJobs = sqliteTable('ai_jobs', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),

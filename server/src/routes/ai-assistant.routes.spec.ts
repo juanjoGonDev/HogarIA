@@ -483,7 +483,7 @@ async function propose(prompt: string): Promise<any> {
 function persistedSnapshot() {
   const tables = db
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'ai_jobs'"
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('ai_jobs', 'ai_job_details')"
     )
     .all() as { name: string }[];
   return Object.fromEntries(

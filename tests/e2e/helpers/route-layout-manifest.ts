@@ -28,6 +28,7 @@ export const ROOT_DISPLAY_EXPECTATIONS: Readonly<Record<string, RootDisplay>> = 
   'app-receipts > .tickets': 'grid',
   'app-receipts-history > .receipts-history': 'grid',
   'app-ai-activity > .ai-activity': 'grid',
+  'app-ai-activity-detail > .ai-detail': 'grid',
   'app-recipes > .recipes': 'block',
   'app-settings > .settings-page': 'flex',
   'app-shopping-list-detail > .detail': 'flex',
@@ -322,6 +323,13 @@ export const AUTHENTICATED_ROUTES: RouteCase[] = [
     access: 'authenticated',
     shell: 'private',
     pageRoot: 'app-ai-activity > .ai-activity'
+  },
+  {
+    path: '/ai-activity/qa-baseline-missing-request',
+    component: 'app-ai-activity-detail',
+    access: 'authenticated',
+    shell: 'private',
+    pageRoot: 'app-ai-activity-detail > .ai-detail'
   },
   {
     path: '/receipts/qa-baseline-missing-receipt',
