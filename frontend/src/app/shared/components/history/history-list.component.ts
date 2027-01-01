@@ -11,6 +11,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '../../../core/pipes/translate.pipe';
 import type { PagedHistory } from '../../../core/utils/paged-history';
+import { NearEndDirective } from '../../directives/near-end.directive';
 import { ButtonComponent } from '../ui/button/button.component';
 import { IconComponent } from '../ui/icon/icon.component';
 import { InputComponent } from '../ui/input/input.component';
@@ -44,6 +45,7 @@ export interface HistoryField {
     InputComponent,
     LoadErrorComponent,
     LoadingComponent,
+    NearEndDirective,
     PickerComponent,
     SwitchComponent
   ],
@@ -160,6 +162,8 @@ export interface HistoryField {
           [touchTarget]="true"
           [loading]="history().loading()"
           (onClick)="history().more()"
+          [appNearEnd]="history().items().length"
+          (nearEnd)="history().more()"
           data-test="load-more-history"
           >{{ 'history.cargar_mas' | t }}</app-button
         >

@@ -208,8 +208,27 @@ test('the AI page tells what runs now from what it did', async ({ page }, testIn
   await expect(rows.nth(1)).toContainText('42 s');
   await capture(page, testInfo, 'ai');
   await fitsNarrowScreens(page);
-  await page.locator('[data-test="load-more-history"]').getByRole('button').click();
+  const asked: string[] = [];
+  let offline = true;
+  await page.route('**/api/ai/activity?*', (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('offset')!);
+    return offline ? route.fulfill({ status: 500, json: {} }) : route.continue();
+  });
+  await rows.nth(20).scrollIntoViewIfNeeded();
+  expect(asked).toEqual([]);
+  await rows.nth(45).scrollIntoViewIfNeeded();
+  const retry = page.locator('[data-test="history-list"]').getByRole('button', {
+    name: 'Reintentar'
+  });
+  await expect(retry).toBeVisible();
+  await rows.nth(20).scrollIntoViewIfNeeded();
+  await rows.last().scrollIntoViewIfNeeded();
+  expect(asked).toEqual(['50']);
+  offline = false;
+  await retry.click();
   await expect(rows).toHaveCount(54);
+  await expect(page.locator('[data-test="load-more-history"]')).toHaveCount(0);
+  await capture(page, testInfo, 'ai-end');
 
   await page.getByLabel('Buscar', { exact: true }).fill('producto 52');
   await expect(rows).toHaveCount(1);

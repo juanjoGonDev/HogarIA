@@ -133,7 +133,9 @@ describe('PendingActionsComponent', () => {
       pending: 3,
       kinds: { product_link: 3 }
     });
-    await component.load(true);
+    const calls = service.list.calls.count();
+    await Promise.all([component.load(true), component.load(true)]);
+    expect(service.list.calls.count()).toBe(calls + 1);
     expect(component.actions().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
     await component.scan();
     expect(toast.success).toHaveBeenCalled();
