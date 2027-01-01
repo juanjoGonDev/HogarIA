@@ -38,7 +38,8 @@ async function seed(page: Page) {
     'Calabacín',
     'Huevos',
     'Pan integral',
-    'Queso fresco'
+    'Queso fresco',
+    ...Array.from({ length: 24 }, (_, index) => `Producto ${index + 1}`)
   ].entries())
     items.push(
       await post('/api/pantry/ingredients', {
@@ -51,7 +52,15 @@ async function seed(page: Page) {
       })
     );
   const list = await post('/api/shopping/lists', { name: 'Compra semanal', store: 'Mercado' });
-  for (const name of ['Tomates', 'Leche', 'Pan de molde', 'Pollo', 'Aceite de oliva', 'Manzanas'])
+  for (const name of [
+    'Tomates',
+    'Leche',
+    'Pan de molde',
+    'Pollo',
+    'Aceite de oliva',
+    'Manzanas',
+    ...Array.from({ length: 14 }, (_, index) => `Artículo ${index + 1}`)
+  ])
     await post(`/api/shopping/lists/${list.id}/items`, { name, quantity: 2, unit: 'unit' });
   await post('/api/shopping/lists', { name: 'Fiesta de cumpleaños' });
   const recipes = [];
@@ -162,6 +171,10 @@ test('captura y mide todas las pantallas', async ({ page }, testInfo) => {
     await page.screenshot({
       path: join(OUTPUT, `${name}-${width}.png`),
       fullPage: true,
+      animations: 'disabled'
+    });
+    await page.screenshot({
+      path: join(OUTPUT, `${name}-${width}-fold.png`),
       animations: 'disabled'
     });
     shots.push({ name, width, ...metrics });
