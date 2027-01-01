@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMealProposalResponseFormat } from '../schemas/household-meal-proposal.schema.js';
 import { HOUSEHOLD_TASK_PROPOSAL_RESPONSE_FORMAT } from '../schemas/household-task-proposal.schema.js';
@@ -136,16 +137,20 @@ function mealProposal(weekStart = TARGET_WEEK): string {
   });
 }
 
+const UNRESOLVED = {
+  recipeAlias: null,
+  servings: 0,
+  status: 'unresolved',
+  reason: 'No se pudo resolver la receta.'
+};
+
 function unresolvedMealProposal(): string {
   const parsed = JSON.parse(mealProposal()) as {
     events: Array<Record<string, unknown>>;
   };
   parsed.events[0] = {
     ...parsed.events[0],
-    recipeAlias: null,
-    servings: 0,
-    status: 'unresolved',
-    reason: 'No se pudo resolver la receta.'
+    ...UNRESOLVED
   };
   return JSON.stringify(parsed);
 }
@@ -265,6 +270,73 @@ function configureAutomation(mode: Mode = 'generate', scopes: Scope[] = ['tasks'
   expect(result.status).toBe('saved');
 }
 
+async function call(userId: string, method: string, path: string, body: unknown) {
+  const { createApp } = await import('../app.js');
+  const { config } = await import('../config/app.config.js');
+  const token = jwt.sign({ sub: userId, email: `${userId}@hogaria.test` }, config.auth.jwtSecret);
+  return createApp({ rateLimit: null }).request(`/api${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+      'x-household-id': HOUSEHOLD_ID
+    },
+    body: JSON.stringify(body)
+  });
+}
+
+function plansInInbox(): Record<string, any> {
+  const rows = db
+    .prepare("SELECT kind, payload FROM pending_actions WHERE status = 'pending'")
+    .all() as Array<{ kind: string; payload: string }>;
+  return Object.fromEntries(rows.map(({ kind, payload }) => [kind, JSON.parse(payload)]));
+}
+
+function expectNothingPublished(): void {
+  const count = (sql: string) => db.prepare(sql).pluck().get();
+  expect(
+    count(`SELECT COUNT(*) FROM household_task_weeks WHERE week_start = '${TARGET_WEEK}'`)
+  ).toBe(0);
+  expect(count('SELECT COUNT(*) FROM meals')).toBe(0);
+}
+
+async function addConfirmedWeek(): Promise<void> {
+  const { saveHouseholdTaskWeek } = await import('./household-task.store.js');
+  saveHouseholdTaskWeek(db, HOUSEHOLD_ID, 'alice', {
+    baseVersion: 0,
+    weekStart: '2026-10-05',
+    tasks: [
+      {
+        id: 'source-task',
+        title: 'Limpiar la encimera',
+        details: 'Usar paño húmedo',
+        spaceId: 'kitchen',
+        scheduledDate: '2026-10-06',
+        assignedMemberId: 'bob',
+        priority: 'medium',
+        completed: true
+      }
+    ]
+  });
+  persistSharedMeals(db, 'alice', {
+    proposalId: 'source-meal-proposal',
+    expectedHouseholdId: HOUSEHOLD_ID,
+    events: [
+      {
+        eventId: 'source-lunch',
+        date: '2026-10-05',
+        mealType: 'lunch',
+        time: '13:00',
+        customMeal: null,
+        recipeId: null,
+        servings: 2,
+        participantIds: ['alice', 'bob'],
+        recipeSnapshot
+      }
+    ]
+  });
+}
+
 function baseInput(now = RUN_NOW) {
   return {
     db,
@@ -306,6 +378,7 @@ describe('household planning automation worker', () => {
   afterAll(() => closeDatabase?.());
 
   beforeEach(() => {
+    db.prepare('DELETE FROM pending_actions').run();
     db.prepare('DELETE FROM household_planning_automation_runs').run();
     db.prepare('DELETE FROM household_task_weeks').run();
     db.prepare('DELETE FROM meal_participants').run();
@@ -366,7 +439,7 @@ describe('household planning automation worker', () => {
     ).toEqual({ count: 0 });
   });
 
-  it('generates both scopes with strict JSON, assigns tasks locally, and publishes atomically', async () => {
+  it('generates both scopes with strict JSON, assigns tasks locally, and leaves both plans to confirm', async () => {
     addCurrentPlan();
     configureAutomation();
     const { saveHouseholdTaskWeek } = await import('./household-task.store.js');
@@ -424,19 +497,14 @@ describe('household planning automation worker', () => {
     expect(taskPrompt).toContain('"weekStart":"2026-10-12"');
     expect(taskPrompt).toContain('"zone":{"id":"kitchen","label":"Cocina"}');
 
-    const taskWeek = db
-      .prepare(
-        'SELECT version, tasks_json FROM household_task_weeks WHERE household_id = ? AND week_start = ?'
-      )
-      .get(HOUSEHOLD_ID, TARGET_WEEK) as { version: number; tasks_json: string };
-    const tasks = JSON.parse(taskWeek.tasks_json) as Array<{
-      id: string;
+    expectNothingPublished();
+    const plans = plansInInbox();
+    const tasks = plans.household_tasks.tasks as Array<{
       assignedMemberId: string | null;
       completed: boolean;
       priority: 'low' | 'medium' | 'high';
       scheduledDate: string;
     }>;
-    expect(taskWeek.version).toBe(1);
     expect(tasks).toHaveLength(2);
     expect(tasks.every((task) => ['alice', 'bob'].includes(task.assignedMemberId ?? ''))).toBe(
       true
@@ -444,17 +512,21 @@ describe('household planning automation worker', () => {
     expect(new Set(tasks.map((task) => task.assignedMemberId)).size).toBe(2);
     expect(tasks.every((task) => task.priority === 'medium')).toBe(true);
     expect(tasks.every((task) => !task.completed && task.scheduledDate >= TARGET_WEEK)).toBe(true);
-    expect(
-      db
-        .prepare(
-          `SELECT COUNT(*) AS count FROM meals m JOIN weekly_calendars wc ON wc.id = m.calendar_id
-           WHERE wc.household_id = ? AND m.date BETWEEN ? AND ? AND m.source_proposal_id IS NOT NULL`
-        )
-        .get(HOUSEHOLD_ID, TARGET_WEEK, addDays(TARGET_WEEK, 6))
-    ).toEqual({ count: 7 });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM meal_participants').get()).toEqual({
-      count: 14
+    expect(plans.household_meals).toMatchObject({
+      weekStart: TARGET_WEEK,
+      authorId: 'alice',
+      proposalId: plans.household_tasks.proposalId,
+      participants: [
+        { alias: 'P1', householdMemberId: 'membership-alice' },
+        { alias: 'P2', householdMemberId: 'membership-bob' }
+      ]
     });
+    expect(plans.household_meals.events).toHaveLength(7);
+    expect(plans.household_meals.events[0].participantIds).toEqual(['alice', 'bob']);
+
+    const again = await runHouseholdPlanningAutomationOccurrence(baseInput(), { provider });
+    expect(again.outcome).toBe('already_completed');
+    expect(provider).toHaveBeenCalledTimes(2);
   });
 
   it('returns disabled without a run and can generate meals without task scope', async () => {
@@ -472,7 +544,8 @@ describe('household planning automation worker', () => {
     expect(db.prepare('SELECT COUNT(*) AS count FROM household_task_weeks').get()).toEqual({
       count: 0
     });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 7 });
+    expect(Object.keys(plansInInbox())).toEqual(['household_meals']);
+    expect(plansInInbox().household_meals.events).toHaveLength(7);
   });
 
   it('does not process a due occurrence using a newer configuration than the scheduler snapshot', async () => {
@@ -579,11 +652,8 @@ describe('household planning automation worker', () => {
     expect(retried.run?.id).toBe(failed.run?.id);
     expect(retried.run?.fence).toBe((failed.run?.fence ?? 0) + 1);
     expect(retryProvider).toHaveBeenCalledTimes(1);
-    expect(
-      db
-        .prepare('SELECT COUNT(*) AS count FROM household_task_weeks WHERE week_start = ?')
-        .get(TARGET_WEEK)
-    ).toEqual({ count: 1 });
+    expectNothingPublished();
+    expect(Object.keys(plansInInbox())).toEqual(['household_tasks']);
     expect(
       automationRuns.readHouseholdPlanningAutomationRun(db, HOUSEHOLD_ID, OCCURRENCE.occurrenceKey)
         ?.status
@@ -606,40 +676,7 @@ describe('household planning automation worker', () => {
   it('repeats the latest confirmed tasks and meals with shifted dates, fresh IDs and no AI call', async () => {
     addCurrentPlan();
     configureAutomation('repeat');
-    const { saveHouseholdTaskWeek } = await import('./household-task.store.js');
-    saveHouseholdTaskWeek(db, HOUSEHOLD_ID, 'alice', {
-      baseVersion: 0,
-      weekStart: '2026-10-05',
-      tasks: [
-        {
-          id: 'source-task',
-          title: 'Limpiar la encimera',
-          details: 'Usar paño húmedo',
-          spaceId: 'kitchen',
-          scheduledDate: '2026-10-06',
-          assignedMemberId: 'bob',
-          priority: 'medium',
-          completed: true
-        }
-      ]
-    });
-    persistSharedMeals(db, 'alice', {
-      proposalId: 'source-meal-proposal',
-      expectedHouseholdId: HOUSEHOLD_ID,
-      events: [
-        {
-          eventId: 'source-lunch',
-          date: '2026-10-05',
-          mealType: 'lunch',
-          time: '13:00',
-          customMeal: null,
-          recipeId: null,
-          servings: 2,
-          participantIds: ['alice', 'bob'],
-          recipeSnapshot
-        }
-      ]
-    });
+    await addConfirmedWeek();
     const sourceMealId = (
       db
         .prepare(
@@ -726,46 +763,8 @@ describe('household planning automation worker', () => {
     });
 
     expect(result.outcome).toBe('completed');
-    const tasks = JSON.parse(
-      (
-        db
-          .prepare('SELECT tasks_json FROM household_task_weeks WHERE week_start = ?')
-          .get(TARGET_WEEK) as { tasks_json: string }
-      ).tasks_json
-    ) as Array<{ assignedMemberId: string | null }>;
+    const { tasks } = plansInInbox().household_tasks;
     expect(tasks[0]?.assignedMemberId).toBe('bob');
-  });
-
-  it('rolls back all selected scopes when a participant becomes ineligible before meal persistence', async () => {
-    addCurrentPlan();
-    configureAutomation();
-    const provider = vi.fn(async (_messages: AiMessage[], responseFormat: AiResponseFormat) => {
-      if (responseFormat.json_schema.name === 'household_task_proposal') {
-        return JSON.stringify({
-          tasks: [{ title: 'Limpiar la cocina', scheduledDate: TARGET_WEEK, spaceId: 'kitchen' }]
-        });
-      }
-      db.prepare(
-        'UPDATE household_members SET permissions = ? WHERE user_id = ? AND household_id = ?'
-      ).run(JSON.stringify({ calendar: { view: false } }), 'bob', HOUSEHOLD_ID);
-      return mealProposal();
-    });
-
-    const result = await runHouseholdPlanningAutomationOccurrence(baseInput(), {
-      provider,
-      random: () => 0.5
-    });
-
-    expect(result).toMatchObject({
-      outcome: 'review_required',
-      run: { status: 'review_required', failureCode: 'PUBLISH_CONFLICT' }
-    });
-    expect(
-      db
-        .prepare('SELECT COUNT(*) AS count FROM household_task_weeks WHERE week_start = ?')
-        .get(TARGET_WEEK)
-    ).toEqual({ count: 0 });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
   });
 
   it('fails closed on occupied destination weeks and on cancellation before provider access', async () => {
@@ -801,49 +800,97 @@ describe('household planning automation worker', () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
-  it('does not publish meals over a manual calendar event', async () => {
+  it('repeats nothing when a meal would land on a manual event', async () => {
     addCurrentPlan();
-    configureAutomation();
+    configureAutomation('repeat');
+    await addConfirmedWeek();
     db.prepare(
       `INSERT INTO calendar_events
         (id, household_id, user_id, title, kind, date, start_time, end_time, all_day)
        VALUES ('manual-appointment', ?, 'alice', 'Cita sintética', 'appointment', ?, '12:30', '14:00', 0)`
-    ).run(HOUSEHOLD_ID, addDays(TARGET_WEEK, 1));
-    const provider = providerForGeneratedPlans();
+    ).run(HOUSEHOLD_ID, TARGET_WEEK);
+    const weeks = () => [
+      db.prepare('SELECT COUNT(*) FROM household_task_weeks').pluck().get(),
+      db.prepare('SELECT COUNT(*) FROM meals').pluck().get()
+    ];
 
-    const result = await runHouseholdPlanningAutomationOccurrence(baseInput(), {
-      provider,
-      random: () => 0.5
-    });
+    const blocked = await runHouseholdPlanningAutomationOccurrence(baseInput());
+    expect(blocked.run?.failureCode).toBe('PUBLISH_CONFLICT');
+    expect(weeks()).toEqual([1, 1]);
 
-    expect(result).toMatchObject({
-      outcome: 'review_required',
-      run: { failureCode: 'PUBLISH_CONFLICT' }
-    });
-    expect(
-      db
-        .prepare('SELECT COUNT(*) AS count FROM household_task_weeks WHERE week_start = ?')
-        .get(TARGET_WEEK)
-    ).toEqual({ count: 0 });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
+    db.exec(`DELETE FROM household_planning_automation_runs;
+      UPDATE calendar_events SET start_time = '08:00', end_time = '09:00'`);
+    const clear = await runHouseholdPlanningAutomationOccurrence(baseInput());
+    expect(clear.outcome).toBe('completed');
+    expect(weeks()).toEqual([2, 2]);
+    expect(plansInInbox()).toEqual({});
   });
 
-  it('publishes when a manual event is outside the proposed meal time', async () => {
+  it('is published by whoever confirms it, even with recipes only its author can open', async () => {
     addCurrentPlan();
     configureAutomation();
-    db.prepare(
-      `INSERT INTO calendar_events
-        (id, household_id, user_id, title, kind, date, start_time, end_time, all_day)
-       VALUES ('early-appointment', ?, 'alice', 'Cita sintética', 'appointment', ?, '08:00', '09:00', 0)`
-    ).run(HOUSEHOLD_ID, addDays(TARGET_WEEK, 1));
-    const result = await runHouseholdPlanningAutomationOccurrence(baseInput(), {
+    db.prepare('UPDATE household_members SET permissions = ? WHERE user_id = ?').run(
+      JSON.stringify({ calendar: { view: true, edit: true } }),
+      'bob'
+    );
+    const inbox = () =>
+      db
+        .prepare('SELECT kind, status, resolved_by AS who FROM pending_actions ORDER BY kind')
+        .all();
+    const confirmMeals = (userId: string) => {
+      const { proposalId, weekStart, participants, recipes, events } =
+        plansInInbox().household_meals;
+      return call(userId, 'POST', '/household/meal-planning/confirm', {
+        proposalId,
+        weekStart,
+        householdMemberIds: participants.map((entry: any) => entry.householdMemberId),
+        recipes,
+        events
+      });
+    };
+
+    await runHouseholdPlanningAutomationOccurrence(baseInput(), {
       provider: providerForGeneratedPlans(),
       random: () => 0.5
     });
-    expect(result.outcome).toBe('completed');
+    const { proposalId, tasks } = plansInInbox().household_tasks;
+    const saved = await call('bob', 'PUT', '/household/tasks', {
+      baseVersion: 0,
+      weekStart: TARGET_WEEK,
+      tasks,
+      proposalId
+    });
+    expect(saved.status).toBe(200);
+    expect((await confirmMeals('alice')).status).toBe(200);
+    expect(inbox()).toEqual([
+      { kind: 'household_meals', status: 'accepted', who: 'alice' },
+      { kind: 'household_tasks', status: 'accepted', who: 'bob' }
+    ]);
+    expect(db.prepare('SELECT COUNT(*) FROM meals').pluck().get()).toBe(7);
+
+    db.exec(`DELETE FROM meals; DELETE FROM household_task_weeks; DELETE FROM pending_actions;
+      DELETE FROM household_planning_automation_runs`);
+    const { readHouseholdMealRecipeCatalog } = await import('./household-meal-recipe-catalog.js');
+    const own = readHouseholdMealRecipeCatalog(db, 'alice').recipes.find(({ recipeId }) =>
+      recipeId?.startsWith('ai_')
+    )!;
+    const reused = JSON.parse(mealProposal());
+    reused.newRecipes = [];
+    reused.events = reused.events.map((event: object) => ({ ...event, recipeAlias: own.alias }));
+    const tasksProvider = providerForGeneratedPlans();
+    await runHouseholdPlanningAutomationOccurrence(baseInput(), {
+      provider: async (messages, format) =>
+        format.json_schema.name === 'household_task_proposal'
+          ? tasksProvider(messages, format)
+          : JSON.stringify(reused),
+      random: () => 0.5
+    });
+    expect(plansInInbox().household_meals.recipes[0]).toMatchObject({ source: 'catalog' });
+    expect((await confirmMeals('bob')).status).toBe(200);
+    expect(db.prepare('SELECT COUNT(*) FROM meals').pluck().get()).toBe(7);
   });
 
-  it('leaves unresolved meals for review and never publishes another selected scope', async () => {
+  it('shows the meals it could not solve in the review, unless it solved none', async () => {
     addCurrentPlan();
     configureAutomation();
     const provider = vi.fn(async (_messages: AiMessage[], responseFormat: AiResponseFormat) =>
@@ -859,14 +906,25 @@ describe('household planning automation worker', () => {
       random: () => 0.5
     });
 
-    expect(result).toMatchObject({
+    expect(result.outcome).toBe('completed');
+    expect(plansInInbox().household_meals.events[0]).toMatchObject({ status: 'unresolved' });
+
+    db.exec('DELETE FROM household_planning_automation_runs; DELETE FROM pending_actions');
+    const empty = JSON.parse(unresolvedMealProposal());
+    empty.newRecipes = [];
+    empty.events = empty.events.map((event: object) => ({ ...event, ...UNRESOLVED }));
+    const unsolved = await runHouseholdPlanningAutomationOccurrence(baseInput(), {
+      provider: async (messages, format) =>
+        format.json_schema.name === 'household_task_proposal'
+          ? provider(messages, format)
+          : JSON.stringify(empty),
+      random: () => 0.5
+    });
+    expect(unsolved).toMatchObject({
       outcome: 'review_required',
       run: { failureCode: 'INVALID_PROPOSAL' }
     });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM household_task_weeks').get()).toEqual({
-      count: 0
-    });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM meals').get()).toEqual({ count: 0 });
+    expect(plansInInbox()).toEqual({});
   });
 
   it('fails repeat mode when no confirmed task week exists', async () => {

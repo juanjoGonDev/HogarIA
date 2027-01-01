@@ -23,6 +23,7 @@ import {
   readHouseholdTaskWeek,
   saveHouseholdTaskWeek
 } from '../utils/household-task.store.js';
+import { acceptPlan } from '../utils/plan-actions.js';
 
 export const householdTasksRoutes = new Hono<AppEnv>();
 householdTasksRoutes.use('*', authMiddleware);
@@ -175,6 +176,9 @@ householdTasksRoutes.put('/tasks', async (c) => {
             status: 409,
             record: false
           };
+        }
+        if (parsed.data.proposalId) {
+          acceptPlan(db, userId, householdId, 'household_tasks', parsed.data.proposalId);
         }
         return { body: { success: true, data: saved.snapshot }, status: 200 };
       } catch (error) {

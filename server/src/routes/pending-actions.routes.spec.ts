@@ -553,3 +553,83 @@ describe('the inbox of suggested changes', () => {
     });
   });
 });
+
+describe('plans waiting to be confirmed', () => {
+  const allow = (userId: string, pantry: boolean, calendar: boolean) =>
+    db.prepare('UPDATE household_members SET permissions = ? WHERE user_id = ?').run(
+      JSON.stringify({
+        pantry: { view: pantry, edit: pantry },
+        calendar: { view: true, edit: calendar }
+      }),
+      userId
+    );
+  const plan = (proposalId: string, weekStart = '2999-01-07') => ({
+    proposalId,
+    weekStart,
+    tasks: []
+  });
+  const list = async (userId: string) =>
+    (await call(userId, 'GET', '/pending-actions?state=pending')).body.data;
+
+  afterEach(() => {
+    db.prepare('UPDATE household_members SET permissions = NULL').run();
+  });
+
+  it('are only for who can edit the calendar, with or without the pantry', async () => {
+    const { proposePlan } = await import('../utils/plan-actions.js');
+    proposePlan(db, 'casa', 'household_tasks', plan('week-1'));
+    await call('ana', 'POST', '/pantry/ingredients', {
+      name: 'Yogur',
+      category: 'other',
+      quantity: 1,
+      unit: 'unit',
+      location: 'fridge',
+      expirationDate: '2020-01-01'
+    });
+
+    const [both] = (await list('ana')).actions.filter((one: any) => one.kind === 'household_tasks');
+    expect(both).toMatchObject({
+      source: 'automation',
+      payload: { weekStart: '2999-01-07', count: 0 }
+    });
+    expect((await list('ana')).kinds).toMatchObject({ expired_item: 1, household_tasks: 1 });
+    const detail = await call('ana', 'GET', `/pending-actions/${both.id}`);
+    expect(detail.body.data.payload).toEqual(plan('week-1'));
+
+    allow('leo', true, false);
+    expect((await list('leo')).kinds).toEqual({ expired_item: 1 });
+    expect((await call('leo', 'GET', `/pending-actions/${both.id}`)).status).toBe(404);
+    const review = { ids: [both.id], decision: 'review' };
+    expect((await call('leo', 'POST', '/pending-actions/resolve', review)).body.data.resolved).toBe(
+      0
+    );
+
+    allow('leo', false, true);
+    expect(await list('leo')).toMatchObject({ kinds: { household_tasks: 1 }, pending: 1 });
+    expect((await call('leo', 'POST', '/pending-actions/scan-products', {})).status).toBe(403);
+    expect((await call('bea', 'GET', `/pending-actions/${both.id}`)).status).toBe(404);
+
+    const accept = { ids: [both.id], decision: 'accept' };
+    expect((await call('leo', 'POST', '/pending-actions/resolve', accept)).body.data.resolved).toBe(
+      0
+    );
+    expect((await call('leo', 'POST', '/pending-actions/resolve', review)).body.data).toEqual({
+      resolved: 1,
+      pending: 0
+    });
+
+    allow('leo', false, false);
+    expect((await call('leo', 'GET', '/pending-actions')).status).toBe(403);
+  });
+
+  it('are replaced by the next one and leave once their week is over', async () => {
+    const { proposePlan } = await import('../utils/plan-actions.js');
+    proposePlan(db, 'casa', 'household_tasks', plan('week-1'));
+    proposePlan(db, 'casa', 'household_tasks', plan('week-2', '2999-01-14'));
+    expect((await list('ana')).actions.map(({ payload }: any) => payload.weekStart)).toEqual([
+      '2999-01-14'
+    ]);
+    proposePlan(db, 'casa', 'household_tasks', plan('old', '2020-01-06'));
+    expect((await list('ana')).actions).toEqual([]);
+  });
+});

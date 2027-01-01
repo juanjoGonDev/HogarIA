@@ -39,6 +39,7 @@ import {
   SharedMealPersistenceError,
   type SharedMealEventInput
 } from '../utils/shared-meal-calendar.store.js';
+import { acceptPlan, planAuthor } from '../utils/plan-actions.js';
 import {
   createHouseholdMealRecipeId,
   createHouseholdMealRecipeSnapshot
@@ -212,6 +213,35 @@ export async function generateAutomatedHouseholdMealProposal(
   };
 }
 
+/** The shape both the manual and the scheduled plan are reviewed and confirmed in. */
+export function toReviewableMealProposal(
+  plan: AutomatedHouseholdMealProposal,
+  weekStart: string,
+  proposalId: string
+) {
+  return {
+    proposalId,
+    weekStart,
+    participants: plan.participants.map(({ alias, householdMemberId }) => ({
+      alias,
+      householdMemberId
+    })),
+    recipes: plan.recipes.map(({ alias, source, recipeId, recipe }) => ({
+      alias,
+      source,
+      recipeId,
+      recipe
+    })),
+    events: plan.events.map((event) => ({
+      id: nanoid(),
+      ...event,
+      participantIds: event.participantAliases.map(
+        (alias) => plan.participants.find((member) => member.alias === alias)!.userId
+      )
+    }))
+  };
+}
+
 export const householdMealProposalRoutes = new Hono<AppEnv>();
 householdMealProposalRoutes.use('*', authMiddleware);
 
@@ -266,27 +296,7 @@ householdMealProposalRoutes.post('/meal-planning/proposal', async (c) => {
     c.header('Cache-Control', 'no-store');
     return c.json({
       success: true,
-      data: {
-        proposalId: nanoid(),
-        weekStart: request.data.weekStart,
-        participants: plan.participants.map(({ alias, householdMemberId }) => ({
-          alias,
-          householdMemberId
-        })),
-        recipes: plan.recipes.map(({ alias, source, recipeId, recipe }) => ({
-          alias,
-          source,
-          recipeId,
-          recipe
-        })),
-        events: plan.events.map((event) => ({
-          id: nanoid(),
-          ...event,
-          participantIds: event.participantAliases.map(
-            (alias) => plan.participants.find((member) => member.alias === alias)!.userId
-          )
-        }))
-      }
+      data: toReviewableMealProposal(plan, request.data.weekStart, nanoid())
     });
   } catch (error) {
     if (error instanceof AutomatedHouseholdMealProposalError) {
@@ -378,7 +388,10 @@ householdMealProposalRoutes.post(
       });
       let currentCatalog: ReturnType<typeof readHouseholdMealRecipeCatalog>;
       try {
-        currentCatalog = readHouseholdMealRecipeCatalog(db, userId);
+        currentCatalog = readHouseholdMealRecipeCatalog(
+          db,
+          planAuthor(db, householdId, request.data.proposalId) ?? userId
+        );
       } catch (error) {
         if (error instanceof HouseholdMealRecipeCatalogReadError) {
           return c.json({ success: false, code: error.code }, 409);
@@ -495,6 +508,7 @@ householdMealProposalRoutes.post(
         events: persistEvents,
         expectedHouseholdId: householdId
       });
+      acceptPlan(db, userId, householdId, 'household_meals', request.data.proposalId);
       const persistedEvents = result.meals.map((meal) => {
         const eventId = meal.source_proposal_id.slice(request.data.proposalId.length + 1);
         const persisted = persistEvents.find((event) => event.eventId === eventId);

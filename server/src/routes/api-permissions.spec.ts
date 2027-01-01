@@ -112,16 +112,13 @@ describe('pantry permissions', () => {
 
   it('hides stock, receipts and suggestions from someone without view', async () => {
     permit('leo', { pantry: { view: false, edit: false } });
-    for (const path of [
-      '/pantry/ingredients',
-      '/shopping/suggested',
-      '/receipts',
-      '/products',
-      '/pending-actions'
-    ]) {
+    for (const path of ['/pantry/ingredients', '/shopping/suggested', '/receipts', '/products']) {
       expect((await call('leo', 'GET', path)).status, path).toBe(403);
     }
     expect((await call('leo', 'GET', '/shopping/lists')).status).toBe(200);
+    expect((await call('leo', 'GET', '/pending-actions')).status).toBe(200);
+    permit('leo', { pantry: { view: false, edit: false }, calendar: { view: true, edit: false } });
+    expect((await call('leo', 'GET', '/pending-actions')).status).toBe(403);
   });
 
   it('keeps what a member and an administrator could already do', async () => {

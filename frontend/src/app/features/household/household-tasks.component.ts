@@ -4,8 +4,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  EventEmitter,
   Input,
   OnChanges,
+  Output,
   SimpleChanges,
   ViewEncapsulation,
   computed,
@@ -51,6 +53,12 @@ import {
   polygonMinimumSpan
 } from './household-plan-editor.utils';
 
+export interface HouseholdTasksProposal {
+  proposalId: string;
+  weekStart: string;
+  tasks: HouseholdTaskOccurrence[];
+}
+
 interface WeekDay {
   date: string;
   label: string;
@@ -81,6 +89,10 @@ export class HouseholdTasksComponent implements OnChanges {
   @Input() refreshToken = 0;
   @Input() showMealSettings = false;
   @Input() canEditMealSettings = false;
+  /** A week the server planned on its own; it enters as a draft until someone saves it. */
+  @Input() planProposal: HouseholdTasksProposal | null = null;
+  @Output() planConfirmed = new EventEmitter<void>();
+  @Output() planDiscarded = new EventEmitter<void>();
 
   private readonly tasksService = inject(HouseholdTasksService);
   private readonly planService = inject(HouseholdPlanService);
@@ -226,6 +238,16 @@ export class HouseholdTasksComponent implements OnChanges {
         this.newSpaceId.set(this.selectedSpaceId);
       }
     }
+    if (changes['planProposal']) {
+      if (this.planProposal) {
+        this.weekStart.set(this.planProposal.weekStart);
+        this.newDate.set(this.weekStart());
+        this.loadWeek();
+        if (!changes['householdId']) return;
+      } else if (this.isDirty()) {
+        this.draftTasks.set(structuredClone(this.snapshot().tasks));
+      }
+    }
     if (changes['householdId'] && this.householdId) {
       this.loadWeek();
       this.loadSpaces();
@@ -261,7 +283,7 @@ export class HouseholdTasksComponent implements OnChanges {
         next: (snapshot) => {
           if (!this.isCurrentRequest(generation, requestedHouseholdId, requestedWeek)) return;
           this.snapshot.set(snapshot);
-          this.draftTasks.set(structuredClone(snapshot.tasks));
+          this.draftTasks.set(this.withProposal(snapshot));
           this.loadedWeekKey.set(requestedKey);
           this.loading.set(false);
         },
@@ -271,6 +293,12 @@ export class HouseholdTasksComponent implements OnChanges {
           this.errorKey.set('household.tasks_load_error');
         }
       });
+  }
+
+  /** Whatever the week already had stays: the proposal only adds to it. */
+  private withProposal({ weekStart, tasks }: VersionedHouseholdTaskWeek) {
+    const proposed = this.planProposal?.weekStart === weekStart ? this.planProposal.tasks : [];
+    return structuredClone([...tasks, ...proposed]);
   }
 
   async confirmDiscard(): Promise<boolean> {
@@ -380,34 +408,37 @@ export class HouseholdTasksComponent implements OnChanges {
     const requestedHouseholdId = this.householdId;
     const requestedWeek = this.weekStart();
     const tasks = structuredClone(this.draftTasks());
+    const { version } = this.snapshot();
+    const plan = this.planProposal?.weekStart === requestedWeek ? this.planProposal : null;
     this.saving.set(true);
     this.errorKey.set(null);
     this.noticeKey.set(null);
-    this.tasksService
-      .save(requestedHouseholdId, requestedWeek, this.snapshot().version, tasks)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (snapshot) => {
-          if (!this.isCurrentRequest(generation, requestedHouseholdId, requestedWeek)) return;
-          this.snapshot.set(snapshot);
-          this.draftTasks.set(structuredClone(snapshot.tasks));
-          this.saving.set(false);
-          this.noticeKey.set('household.tasks_saved');
-        },
-        error: (error: HttpErrorResponse) => {
-          if (!this.isCurrentRequest(generation, requestedHouseholdId, requestedWeek)) return;
-          this.saving.set(false);
-          this.errorKey.set(
-            error.status === 409
-              ? 'household.tasks_conflict'
-              : error.error?.code === 'TASK_MEMBER_NOT_ACTIVE'
-                ? 'household.tasks_member_unavailable'
-                : error.error?.code === 'TASK_SPACE_NOT_FOUND'
-                  ? 'household.tasks_space_unavailable'
-                  : 'household.tasks_save_error'
-          );
-        }
-      });
+    const request = plan
+      ? this.tasksService.acceptPlan(requestedHouseholdId, plan, version, tasks)
+      : this.tasksService.save(requestedHouseholdId, requestedWeek, version, tasks);
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (snapshot) => {
+        if (!this.isCurrentRequest(generation, requestedHouseholdId, requestedWeek)) return;
+        this.snapshot.set(snapshot);
+        this.draftTasks.set(structuredClone(snapshot.tasks));
+        this.saving.set(false);
+        this.noticeKey.set('household.tasks_saved');
+        if (plan) this.planConfirmed.emit();
+      },
+      error: (error: HttpErrorResponse) => {
+        if (!this.isCurrentRequest(generation, requestedHouseholdId, requestedWeek)) return;
+        this.saving.set(false);
+        this.errorKey.set(
+          error.status === 409
+            ? 'household.tasks_conflict'
+            : error.error?.code === 'TASK_MEMBER_NOT_ACTIVE'
+              ? 'household.tasks_member_unavailable'
+              : error.error?.code === 'TASK_SPACE_NOT_FOUND'
+                ? 'household.tasks_space_unavailable'
+                : 'household.tasks_save_error'
+        );
+      }
+    });
   }
 
   discardChanges(): void {

@@ -49,6 +49,8 @@ export const householdTaskWeekWriteSchema = z
     baseVersion: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
     weekStart: weekStartSchema,
     tasks: householdTaskOccurrencesSchema,
+    /** The scheduled plan these tasks come from, which this save answers. */
+    proposalId: z.string().max(100).nullish(),
     assistantAction: z
       .object({
         operation: z.literal('update_task'),

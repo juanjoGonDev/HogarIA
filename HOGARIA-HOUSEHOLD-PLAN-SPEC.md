@@ -951,9 +951,9 @@ una alergia obliga a separar o a dejar el turno sin resolver aunque el objetivo 
   es cerrado (`additionalProperties: false`) y exige todos los campos; el servidor vuelve a validar el
   JSON, miembros pertenecientes al hogar, recetas, horarios, raciones, restricciones y duplicados antes de
   mostrar una vista previa. En el flujo manual, la IA no escribe directamente en el calendario ni en el
-  inventario: la persona revisa y confirma la propuesta. La excepción es la automatización semanal de
-  comidas que el hogar ha activado explícitamente: después de la misma validación, publica automáticamente
-  la propuesta en el calendario, sin un paso de confirmación adicional; nunca escribe directamente en
+  inventario: la persona revisa y confirma la propuesta. La automatización semanal con IA
+  prepara la misma propuesta a su hora y la deja en «Acciones pendientes» para que alguien la confirme
+  (`PLAN-APPROVAL-SPEC.md`); solo el modo «repetir» publica sin preguntar. Nunca escribe directamente en
   inventario ni aprueba una lista de compra.
 - Cada comida futura tiene estado de planificación independiente del consumo. Al llegar el momento, se
   puede confirmar **realizada** e indicar las raciones realmente cocinadas/servidas, o marcar **no

@@ -1047,4 +1047,51 @@ describe('HouseholdMealPlannerComponent', () => {
     expect(component.memberName('user-1')).toBe('Alicia');
     expect(component.memberName('unknown-user')).toBe('');
   });
+
+  it('opens an automatic plan in the review and says when it is confirmed or discarded', () => {
+    const confirmed = jasmine.createSpy('confirmed');
+    const discarded = jasmine.createSpy('discarded');
+    component.planConfirmed.subscribe(confirmed);
+    component.planDiscarded.subscribe(discarded);
+    component.setWeekFromInput('2026-11-02');
+    fixture.componentRef.setInput('planProposal', proposal());
+    fixture.detectChanges();
+
+    expect(component.activeMealStep()).toBe('review');
+    expect(component.weekStart()).toBe('2026-10-12');
+    expect(component.canConfirm()).toBeTrue();
+    fixture.nativeElement.querySelector('[data-test="plan-proposal-discard"] button').click();
+    expect(discarded).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('planProposal', null);
+    fixture.detectChanges();
+    expect(component.proposal()).toBeNull();
+    expect(component.activeMealStep()).toBe('prepare');
+
+    fixture.componentRef.setInput('planProposal', proposal());
+    service.confirmProposal.and.returnValue(
+      of({
+        proposalId: 'proposal-synthetic',
+        weekStart: '2026-10-12',
+        idempotent: false,
+        events: [],
+        unresolvedEvents: []
+      })
+    );
+    fixture.detectChanges();
+    component.confirmProposal();
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    fixture.componentRef.setInput('planProposal', null);
+    fixture.detectChanges();
+    expect(component.confirmed()).toBeTrue();
+    expect(component.activeMealStep()).toBe('review');
+  });
+
+  it('explains an automatic plan that no longer fits the household', () => {
+    fixture.componentRef.setInput('members', members.slice(0, 1));
+    fixture.componentRef.setInput('planProposal', proposal());
+    fixture.detectChanges();
+    expect(component.proposal()).toBeNull();
+    expect(component.errorKey()).toBe('household.meal_proposal_invalid_response');
+  });
 });

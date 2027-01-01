@@ -4,7 +4,12 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import { expect, test } from './fixtures';
-import { responsesCompleted, userInputText, type ResponsesRequest } from './helpers/ai-responses';
+import {
+  responsesCompleted,
+  userInput,
+  userInputText,
+  type ResponsesRequest
+} from './helpers/ai-responses';
 import { registerWithHousehold } from './helpers/auth';
 
 interface AutomationSnapshot {
@@ -33,6 +38,79 @@ type SyntheticResponsesRequest = ResponsesRequest & { model?: string };
 
 const screenshotsDirectory = resolve('.e2e-screenshots/household-planning-automation');
 const weekdayLabels = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+function mealPlanAnswer(payload: SyntheticResponsesRequest): string {
+  const files = userInput(payload)?.content;
+  const file = Array.isArray(files)
+    ? files.find((part) => part.filename === 'meal-planning-context.json')?.file_data
+    : undefined;
+  const context = JSON.parse(Buffer.from(file!.split(',')[1]!, 'base64').toString('utf8'));
+  const instruction = {
+    stepNumber: 1,
+    instruction: 'Cocina el ingrediente sintético hasta que esté tierno.',
+    duration: null,
+    temperature: null,
+    timerRequired: false,
+    timerDuration: null,
+    tips: null,
+    warning: null,
+    illustration: null
+  };
+  const recipe = {
+    name: 'Comida automática E2E',
+    description: 'Receta sintética para la planificación automática.',
+    difficulty: 'easy',
+    cuisine: 'casera',
+    totalTime: 30,
+    prepTime: 10,
+    cookTime: 20,
+    restTime: null,
+    baseServings: 1,
+    calories: null,
+    ingredients: [
+      {
+        name: 'Calabacín',
+        quantity: 100,
+        unit: 'g',
+        preparation: null,
+        isOptional: false,
+        substitutes: [],
+        notes: null
+      }
+    ],
+    utensils: ['cacerola'],
+    guidance: {
+      appliances: [],
+      parallelTasks: [],
+      tipsAndVariations: [],
+      batchCookingWarning: null
+    },
+    instructionsByLevel: {
+      basic: [instruction],
+      intermediate: [instruction],
+      expert: [instruction]
+    },
+    nutrition: null,
+    storage: null,
+    tags: ['synthetic-e2e']
+  };
+  return JSON.stringify({
+    newRecipes: [{ alias: 'N1', recipe }],
+    events: context.requiredTurns.map(
+      (turn: { date: string; mealType: string; time: string; eligibleParticipants: string[] }) => ({
+        date: turn.date,
+        mealType: turn.mealType,
+        time: turn.time,
+        recipeAlias: 'N1',
+        participantAliases: turn.eligibleParticipants,
+        servings: turn.eligibleParticipants.length,
+        objectiveSummary: 'Comida equilibrada de prueba.',
+        status: 'scheduled',
+        reason: null
+      })
+    )
+  });
+}
 
 function madridScheduleDay(offsetDays: number): { weekday: number; date: string } {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -437,9 +515,9 @@ test('configura la planificación automática con API real y controles accesible
   expect(patchBodies.some((body) => JSON.parse(body).enabled === false)).toBe(true);
 });
 
-test('publica una propuesta desde el editor pasando por el scheduler y worker reales', async ({
+test('publica una propuesta del scheduler real solo cuando alguien la acepta', async ({
   page
-}) => {
+}, testInfo) => {
   test.skip(
     process.env.HOGARIA_E2E_AUTOMATION_CLOCK_OFFSET_DAYS !== '4' ||
       process.env.HOGARIA_E2E_AUTOMATION_POLL_INTERVAL_MS !== '1000',
@@ -459,6 +537,11 @@ test('publica una propuesta desde el editor pasando por el scheduler y worker re
       }
       const payload = JSON.parse(body) as SyntheticResponsesRequest;
       providerRequests.push(payload);
+      if (payload.text?.format?.name !== 'household_task_proposal') {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify(responsesCompleted(mealPlanAnswer(payload))));
+        return;
+      }
       const weekStart = userInputText(payload).match(/"weekStart":"(\d{4}-\d{2}-\d{2})"/)?.[1];
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(
@@ -517,6 +600,7 @@ test('publica una propuesta desde el editor pasando por el scheduler y worker re
     const generate = panel.locator('[data-test="planning-automation-mode-generate"]');
     await generate.check();
     await panel.locator('[data-test="planning-automation-scope-tasks"]').check();
+    await panel.locator('[data-test="planning-automation-scope-meals"]').check();
 
     const target = dueMadridSchedule();
     const weekdayPicker = panel.locator('[data-test="planning-automation-weekday"] button');
@@ -569,26 +653,92 @@ test('publica una propuesta desde el editor pasando por el scheduler y worker re
     expect(completed.enabled).toBe(true);
 
     const headers = { ...authHeaders, 'x-household-id': householdId };
-    const taskResponse = await page.request.get(
-      `/api/household/tasks?weekStart=${targetWeekStart}`,
-      { headers }
-    );
-    const taskText = await taskResponse.text();
-    expect(taskResponse.status(), taskText).toBe(200);
-    const taskWeek = JSON.parse(taskText) as {
-      data: {
-        weekStart: string;
-        version: number;
-        tasks: Array<{
-          title: string;
-          scheduledDate: string;
-          assignedMemberId: string | null;
-          spaceId: string | null;
-        }>;
-      };
+    const readTasks = async () => {
+      const response = await page.request.get(`/api/household/tasks?weekStart=${targetWeekStart}`, {
+        headers
+      });
+      return (await response.json()).data as { version: number; tasks: Array<{ title: string }> };
     };
-    expect(taskWeek.data).toMatchObject({
-      weekStart: targetWeekStart,
+    const weekEnd = new Date(Date.parse(targetWeekStart) + 6 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const readMeals = async () => {
+      const response = await page.request.get(
+        `/api/calendar/range?startDate=${targetWeekStart}&endDate=${weekEnd}`,
+        {
+          headers
+        }
+      );
+      return JSON.stringify(await response.json()).split('Comida automática E2E').length - 1;
+    };
+    const capture = async (name: string) => {
+      const [content, viewport] = await page.evaluate(() => [
+        document.documentElement.scrollWidth,
+        window.innerWidth
+      ]);
+      expect(content).toBeLessThanOrEqual(viewport);
+      const directory = resolve('.e2e-screenshots/plan-approval', testInfo.project.name);
+      await mkdir(directory, { recursive: true });
+      await page.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled' });
+    };
+    expect(providerRequests).toHaveLength(2);
+    expect(await readTasks()).toMatchObject({ version: 0, tasks: [] });
+    expect(await readMeals()).toBe(0);
+
+    const pollCount = await readSchedulerPollCount();
+    await expect
+      .poll(readSchedulerPollCount, { timeout: 5_000, intervals: [100, 250, 500] })
+      .toBeGreaterThanOrEqual(pollCount + 2);
+    expect(providerRequests).toHaveLength(2);
+
+    const rows = page.locator('[data-test="action-row"]');
+    const meals = rows.filter({ hasText: 'Revisar las comidas' });
+    const tasks = rows.filter({ hasText: 'Revisar las tareas' });
+    await page.goto('/pending-actions');
+    await expect(rows).toHaveCount(2);
+    await capture('inbox');
+
+    await meals.getByRole('button').click();
+    await expect(page.locator('[data-test="meal-proposal-review"]')).toBeVisible();
+    await expect(page.locator('[data-test="meal-proposal-selected-day"]')).toContainText(
+      'Comida automática E2E'
+    );
+    await capture('meals');
+    const discard = page.locator('[data-test="plan-proposal-discard"]');
+    await discard.scrollIntoViewIfNeeded();
+    await page.keyboard.press('End');
+    await expect(discard.getByRole('button')).toBeInViewport({ ratio: 1 });
+    const notice = await page.locator('[data-test="planning-automation-notice"]').boundingBox();
+    const lastAction = await page.locator('[data-test="meal-shopping-open-review"]').boundingBox();
+    expect(lastAction!.y + lastAction!.height).toBeLessThan(notice!.y);
+    await capture('meals-footer');
+    await discard.getByRole('button').click();
+    await expect(page).not.toHaveURL(/proposal=/);
+
+    await page.goto('/pending-actions?tab=resolved');
+    await expect(rows).toHaveCount(1);
+    await meals.getByRole('button').click();
+    await capture('history');
+    await page.getByRole('dialog').getByRole('button', { name: 'Volver a pendientes' }).click();
+    await expect(rows).toHaveCount(0);
+    expect(await readMeals()).toBe(0);
+
+    await page.goto('/pending-actions');
+    await meals.getByRole('button').click();
+    await page.locator('[data-test="meal-proposal-confirm"] button').click();
+    await expect(page.locator('.meal-planner__success')).toBeVisible();
+    expect(await readMeals()).toBeGreaterThan(0);
+
+    await page.goto('/pending-actions');
+    await expect(rows).toHaveCount(1);
+    await tasks.getByRole('button').click();
+    const proposal = page.locator('[data-test="tasks-proposal"]');
+    await expect(proposal).toBeVisible();
+    await proposal.scrollIntoViewIfNeeded();
+    await capture('tasks');
+    await page.locator('[data-test="tasks-save"]').click();
+    await expect(proposal).toBeHidden();
+    expect(await readTasks()).toMatchObject({
       version: 1,
       tasks: [
         {
@@ -599,27 +749,12 @@ test('publica una propuesta desde el editor pasando por el scheduler y worker re
         }
       ]
     });
-    expect(providerRequests).toHaveLength(1);
-    expect(providerRequests[0]).toMatchObject({
-      model: 'synthetic-task-planner',
-      background: true,
-      store: true,
-      text: { format: { type: 'json_schema', name: 'household_task_proposal', strict: true } }
-    });
 
-    const pollCountAfterPublication = await readSchedulerPollCount();
-    expect(pollCountAfterPublication).toBeGreaterThan(0);
-    await expect
-      .poll(readSchedulerPollCount, { timeout: 5_000, intervals: [100, 250, 500] })
-      .toBeGreaterThanOrEqual(pollCountAfterPublication + 2);
-    const repeatedPollTaskResponse = await page.request.get(
-      `/api/household/tasks?weekStart=${targetWeekStart}`,
-      { headers }
-    );
-    const repeatedPollTaskWeek = (await repeatedPollTaskResponse.json()) as typeof taskWeek;
-    expect(repeatedPollTaskWeek.data.version).toBe(1);
-    expect(repeatedPollTaskWeek.data.tasks).toHaveLength(1);
-    expect(providerRequests).toHaveLength(1);
+    await page.goto('/pending-actions');
+    await expect(page.locator('[data-test="actions-empty"]')).toBeVisible();
+    await page.goto('/household?tab=tasks&proposal=missing');
+    await expect(page.getByText('Esta propuesta ya no está pendiente.')).toBeVisible();
+    await expect(page).not.toHaveURL(/proposal=/);
   } finally {
     try {
       if (automationContext) {

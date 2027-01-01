@@ -3,9 +3,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  EventEmitter,
   Input,
   OnChanges,
   OnDestroy,
+  Output,
   SimpleChanges,
   computed,
   inject,
@@ -104,6 +106,10 @@ export class HouseholdMealPlannerComponent implements OnChanges, OnDestroy {
   @Input() canEdit = false;
   @Input() canViewShopping = true;
   @Input() members: HouseholdMember[] = [];
+  /** A week the server planned on its own, opened straight in the review. */
+  @Input() planProposal: HouseholdMealProposal | null = null;
+  @Output() planConfirmed = new EventEmitter<void>();
+  @Output() planDiscarded = new EventEmitter<void>();
 
   private readonly service = inject(HouseholdMealProposalService);
   private readonly shoppingService = inject(HouseholdMealShoppingService);
@@ -244,6 +250,42 @@ export class HouseholdMealPlannerComponent implements OnChanges, OnDestroy {
         if (!householdChanged) this.invalidateProposalState();
       }
     }
+
+    if (changes['planProposal']) {
+      if (this.planProposal) this.reviewPlan(this.planProposal);
+      else if (!changes['planProposal'].firstChange && !this.confirmed()) {
+        this.proposal.set(null);
+        this.invalidateProposalState();
+      }
+    }
+  }
+
+  private reviewPlan(plan: HouseholdMealProposal): void {
+    const memberIds = plan.participants.map((participant) => participant.householdMemberId);
+    this.request?.unsubscribe();
+    this.generation += 1;
+    this.weekStart.set(plan.weekStart);
+    this.selectedMemberIds.set(memberIds);
+    this.invalidateProposalState();
+    this.recipeLevelByEvent.set({});
+    this.showProposal(plan, {
+      householdId: this.householdId,
+      weekStart: plan.weekStart,
+      memberIds
+    });
+  }
+
+  private showProposal(proposal: HouseholdMealProposal, context: ProposalContext): void {
+    const { weekStart, memberIds } = context;
+    if (!validateHouseholdMealProposal(proposal, weekStart, memberIds, this.membersState())) {
+      this.errorKey.set('household.meal_proposal_invalid_response');
+      return;
+    }
+    this.proposal.set(proposal);
+    this.proposalContext.set(context);
+    this.selectedProposalDate.set(this.proposalDays()[0]?.date ?? '');
+    this.activeMealStep.set('review');
+    if (!proposal.events.length) this.errorKey.set('household.meal_proposal_empty');
   }
 
   ngOnDestroy(): void {
@@ -307,22 +349,7 @@ export class HouseholdMealPlannerComponent implements OnChanges, OnDestroy {
       .subscribe({
         next: (response) => {
           if (requestId !== this.generation || !this.isContextCurrent(context)) return;
-          if (
-            !validateHouseholdMealProposal(
-              response,
-              context.weekStart,
-              context.memberIds,
-              this.membersState()
-            )
-          ) {
-            this.errorKey.set('household.meal_proposal_invalid_response');
-            return;
-          }
-          this.proposal.set(response);
-          this.proposalContext.set(context);
-          this.selectedProposalDate.set(this.proposalDays()[0]?.date ?? '');
-          this.activeMealStep.set('review');
-          if (!response.events.length) this.errorKey.set('household.meal_proposal_empty');
+          this.showProposal(response, context);
         },
         error: (error: unknown) => {
           if (requestId !== this.generation || !this.isContextCurrent(context)) return;
@@ -365,6 +392,7 @@ export class HouseholdMealPlannerComponent implements OnChanges, OnDestroy {
               ? 'household.meal_proposal_saved_with_unresolved'
               : 'household.meal_proposal_saved'
           );
+          if (proposal.proposalId === this.planProposal?.proposalId) this.planConfirmed.emit();
         },
         error: (error: unknown) => {
           if (requestId !== this.generation || !this.isContextCurrent(context)) return;

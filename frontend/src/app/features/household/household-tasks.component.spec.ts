@@ -92,8 +92,12 @@ describe('HouseholdTasksComponent', () => {
   async function mount(canEdit = true): Promise<void> {
     tasksService = jasmine.createSpyObj<HouseholdTasksService>('HouseholdTasksService', [
       'load',
-      'save'
+      'save',
+      'acceptPlan'
     ]);
+    tasksService.acceptPlan.and.callFake((_householdId, { weekStart }, baseVersion, tasks) =>
+      of({ weekStart, version: baseVersion + 1, tasks })
+    );
     tasksService.load.and.callFake((_householdId, weekStart) =>
       of({ weekStart, version: 0, tasks: [] })
     );
@@ -733,5 +737,46 @@ describe('HouseholdTasksComponent', () => {
     expect(
       tuesdayRow.querySelector('.task-card__more-fields .task-card__title input')
     ).not.toBeNull();
+  });
+
+  it('opens an automatic plan as a draft of its week, keeping what was there', async () => {
+    await mount();
+    const task = (id: string) => ({
+      id,
+      title: id,
+      details: null,
+      spaceId: null,
+      scheduledDate: '2026-10-19',
+      assignedMemberId: 'ada',
+      priority: 'medium' as const,
+      completed: false
+    });
+    tasksService.load.and.callFake((_householdId, weekStart) =>
+      of({ weekStart, version: 3, tasks: [task('kept')] })
+    );
+    const planProposal = { proposalId: 'auto-1', weekStart: '2026-10-19', tasks: [task('new')] };
+    const confirmed = jasmine.createSpy();
+    component.planConfirmed.subscribe(confirmed);
+    const bar = () => fixture.nativeElement.querySelector('[data-test="tasks-proposal"]');
+    expect(bar()).toBeNull();
+
+    fixture.componentRef.setInput('planProposal', planProposal);
+    fixture.detectChanges();
+    expect(component.draftTasks().map(({ id }) => id)).toEqual(['kept', 'new']);
+    expect(bar()).not.toBeNull();
+
+    fixture.componentRef.setInput('planProposal', null);
+    fixture.detectChanges();
+    expect(component.draftTasks().map(({ id }) => id)).toEqual(['kept']);
+
+    fixture.componentRef.setInput('planProposal', planProposal);
+    fixture.detectChanges();
+    component.saveWeek();
+    expect(tasksService.acceptPlan).toHaveBeenCalledOnceWith('synthetic-home', planProposal, 3, [
+      task('kept'),
+      task('new')
+    ]);
+    expect(tasksService.save).not.toHaveBeenCalled();
+    expect(confirmed).toHaveBeenCalledTimes(1);
   });
 });

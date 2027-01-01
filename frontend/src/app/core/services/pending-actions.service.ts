@@ -45,6 +45,12 @@ export class PendingActionsService {
     await this.list('pending', 0, 1, null, new HttpContext().set(SILENT_TOAST, true));
   }
 
+  /** The whole proposal: the list only carries a summary of the large ones. */
+  get(id: string): Promise<PendingAction | null> {
+    const context = new HttpContext().set(SILENT_TOAST, true);
+    return this.first(this.http.get<{ data: PendingAction }>(`${this.apiUrl}/${id}`, { context }));
+  }
+
   edit(id: string, payload: ProductLink): Promise<PendingAction | null> {
     return this.first(this.http.patch<{ data: PendingAction }>(`${this.apiUrl}/${id}`, payload));
   }
