@@ -31,6 +31,7 @@ Que productos, platos y pasos de receta tengan una foto realista sin buscarla a 
 - [x] Si el proveedor avisa de que llegó a su límite de imágenes, no se insiste: se espera y se reintenta más tarde.
 - [x] Textos en español e inglés, escritorio y móvil, teclado y objetivos táctiles.
 - [x] Prueba real con webApi: producto y paso generados, revisados y guardados.
+- [x] Las recetas sugeridas del inicio y la lista de miembros enseñan la foto que reciben; sin foto queda el icono o las iniciales (`photos-on-cards.spec.ts`, móvil y escritorio).
 
 ## Límites
 

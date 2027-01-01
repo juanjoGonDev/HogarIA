@@ -21,6 +21,7 @@ import type { CalendarMeal, MealType } from '../../shared/models/calendar.model'
 import type { AIProviderConfig } from '../../shared/models/ai-config.model';
 import type { AiQueueJob } from '../../shared/models/ai-queue.model';
 import type { CaducidadRow } from '../../shared/models/caducidades.model';
+import { recipeImageUrl } from '../../shared/utils/recipe-image';
 import { formatShortDay } from '../../core/time';
 import { Subscription } from 'rxjs';
 import {
@@ -44,7 +45,7 @@ interface SuggestedRecipe {
   name: string;
   time: number;
   difficulty: string;
-  image?: string;
+  image: string | null;
 }
 
 interface DashboardAiQueueRow {
@@ -429,9 +430,17 @@ interface DashboardAiQueueRow {
             class="recipe-card"
           >
             <div class="recipe-card__image">
-              <span *ngIf="!recipe.image" class="recipe-card__placeholder">
-                <app-icon name="kitchen" [size]="36" [label]="null" />
-              </span>
+              <img
+                *ngIf="recipe.image as image; else noPhoto"
+                [src]="image"
+                alt=""
+                loading="lazy"
+              />
+              <ng-template #noPhoto>
+                <span class="recipe-card__placeholder">
+                  <app-icon name="kitchen" [size]="36" [label]="null" />
+                </span>
+              </ng-template>
             </div>
             <div class="recipe-card__content">
               <span class="recipe-card__name">{{ recipe.name }}</span>
@@ -892,6 +901,12 @@ interface DashboardAiQueueRow {
         justify-content: center;
       }
 
+      .recipe-card__image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
       .recipe-card__placeholder {
         display: inline-flex;
         color: var(--text-secondary);
@@ -1074,7 +1089,7 @@ export class DashboardComponent implements OnDestroy, OnInit {
         name: r.name,
         time: r.totalTime ?? 0,
         difficulty: r.difficulty,
-        image: r.image
+        image: recipeImageUrl(r.image)
       }))
   );
 

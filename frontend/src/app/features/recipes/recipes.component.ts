@@ -57,6 +57,7 @@ import {
   type RecipeCatalogDisplay
 } from './recipe-catalog-results.component';
 import { AiParticipantsComponent } from '../../shared/components/ai-participants.component';
+import { recipeImageUrl, safeExternalUrl } from '../../shared/utils/recipe-image';
 import {
   detailLevelForCookingLevel,
   recipeDetailLevelLabelKey,
@@ -1512,13 +1513,7 @@ export class RecipesComponent implements OnInit {
   }
 
   recipeImageUrl(recipe: Recipe): string | null {
-    if (
-      typeof recipe.image === 'string' &&
-      /^\/api\/recipe-images\/[a-f0-9]{24}$/.test(recipe.image)
-    ) {
-      return recipe.image;
-    }
-    return this.safeExternalUrl(recipe.image);
+    return recipeImageUrl(recipe.image);
   }
 
   displayedRecipeCalories(recipe: Recipe): number | null {
@@ -1602,7 +1597,7 @@ export class RecipesComponent implements OnInit {
   }
 
   attributionUrl(recipe: Recipe): string | null {
-    return this.safeExternalUrl(recipe.sourceAttribution?.url);
+    return safeExternalUrl(recipe.sourceAttribution?.url);
   }
 
   aiPreviewModalSize(): ModalSize {
@@ -1665,16 +1660,6 @@ export class RecipesComponent implements OnInit {
     this.aiFormExpanded.set(false);
     this.selectedGeneratedOptionIndex.set(null);
     this.focusAfterRender(`[data-test="recipe-ai-step-${this.aiGenerationStep()}"] h3`, true);
-  }
-
-  private safeExternalUrl(value?: string | null): string | null {
-    if (!value) return null;
-    try {
-      const url = new URL(value);
-      return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
-    } catch {
-      return null;
-    }
   }
 
   openAiModal(): void {

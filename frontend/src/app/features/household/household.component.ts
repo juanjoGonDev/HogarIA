@@ -299,7 +299,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
 
             <div class="members-list">
               <div *ngFor="let member of household.members" class="member-card">
-                <app-avatar [name]="member.name" size="md"></app-avatar>
+                <app-avatar [name]="member.name" [src]="member.avatar" size="md"></app-avatar>
 
                 <div class="member-card__info">
                   <span class="member-card__name">{{ member.name }}</span>

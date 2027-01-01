@@ -1158,4 +1158,16 @@ describe('HouseholdComponent', () => {
     expect(toast.info).toHaveBeenCalledWith('household.plan_proposal_gone');
     expect(component.plan()).toBeNull();
   });
+
+  it('shows the profile photo of each member', () => {
+    const avatar = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    service.household.set({
+      ...HOUSEHOLD,
+      members: [{ ...HOUSEHOLD.members[0], avatar }]
+    });
+    component.activeTab.set('members');
+    fixture.detectChanges();
+    const photo = fixture.nativeElement.querySelector('.member-card app-avatar img');
+    expect(photo?.getAttribute('src')).toBe(avatar);
+  });
 });
