@@ -100,6 +100,7 @@ describe('ReceiptDetailComponent', () => {
       stopJob: jasmine.createSpy('stopJob').and.resolveTo(true),
       retryJob: jasmine.createSpy('retryJob').and.resolveTo(true),
       deleteReceipt: jasmine.createSpy('deleteReceipt').and.resolveTo(true),
+      answerDuplicate: jasmine.createSpy('answerDuplicate').and.resolveTo({}),
       confirm: jasmine.createSpy('confirm').and.resolveTo({
         pricesRecorded: 1,
         pantryMoved: 2,
@@ -931,6 +932,56 @@ describe('ReceiptDetailComponent', () => {
     await component.quitarLinea(line);
     expect(service.deleteLine).toHaveBeenCalledOnceWith(RECEIPT_ID, 'line-1');
     expect(service.loadReceipt).toHaveBeenCalledWith(RECEIPT_ID);
+  });
+
+  describe('a receipt that looks repeated', () => {
+    const duplicate = {
+      id: 'first',
+      store: 'Mercado Norte',
+      purchaseDate: '2026-12-30',
+      totalMinor: 8529,
+      similarity: 92
+    };
+    const alert = () =>
+      fixture.nativeElement.querySelector('[data-test="ticket-duplicate"]') as HTMLElement | null;
+    const show = (values: Partial<ReceiptDetail>) => {
+      service.receipt.set(makeReceipt({ status: 'review', duplicate, ...values }));
+      fixture.detectChanges();
+    };
+
+    it('points to the other one and archives it', async () => {
+      show({});
+      expect(alert()?.querySelector('a')?.getAttribute('href')).toBe('/receipts/first');
+      expect(alert()?.textContent).toContain('Mercado Norte');
+      await component.responderDuplicado(true);
+      expect(service.answerDuplicate).toHaveBeenCalledOnceWith(RECEIPT_ID, true);
+      expect(service.loadReceipt).toHaveBeenCalledWith(RECEIPT_ID);
+    });
+
+    it('asks before confirming and confirms only when it is another one', async () => {
+      show({});
+      confirm.confirm.and.resolveTo(false);
+      await component.confirmar();
+      expect(service.confirm).not.toHaveBeenCalled();
+      confirm.confirm.and.resolveTo(true);
+      await component.confirmar();
+      expect(service.answerDuplicate).toHaveBeenCalledOnceWith(RECEIPT_ID, false);
+      expect(service.confirm).toHaveBeenCalledOnceWith(RECEIPT_ID);
+    });
+
+    it('does not confirm when the answer could not be saved', async () => {
+      show({});
+      service.answerDuplicate.and.resolveTo(null);
+      await component.confirmar();
+      expect(service.confirm).not.toHaveBeenCalled();
+    });
+
+    it('can only be recovered once archived', () => {
+      show({ status: 'stopped', archivedAsDuplicate: true, duplicate: null });
+      expect(alert()?.querySelectorAll('app-button').length).toBe(1);
+      expect(alert()?.querySelector('a')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-test="confirmar-ticket"]')).toBeNull();
+    });
   });
 
   it('stops a job and retries failed work with a receipt refresh', async () => {

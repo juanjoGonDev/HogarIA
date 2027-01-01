@@ -10,6 +10,7 @@ import type {
   ReceiptQueueSnapshot,
   ReceiptStatus
 } from '../../shared/models/receipt.model';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { ReceiptsComponent } from './receipts.component';
 
 function queueSnapshot(jobs: ReceiptQueueSnapshot['jobs'] = []): ReceiptQueueSnapshot {
@@ -260,6 +261,47 @@ describe('ReceiptsComponent', () => {
     expect(component.paginas().map((pagina) => pagina.file)).toEqual([file]);
     expect(fixture.nativeElement.querySelector('[data-test="ticket-upload-error"]')).not.toBeNull();
     expect(service.loadReceipts).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a receipt that is already uploaded', () => {
+    const duplicate = {
+      id: 'first',
+      store: 'Mercado Norte',
+      purchaseDate: '2026-12-30',
+      totalMinor: 8529,
+      similarity: 100
+    };
+    const file = new File(['x'], 'ticket.png', { type: 'image/png' });
+    let confirm: jasmine.Spy;
+
+    beforeEach(() => {
+      fixture.detectChanges();
+      confirm = spyOn(TestBed.inject(ConfirmService), 'confirm');
+      service.upload.and.returnValues(
+        Promise.resolve({ alreadyUploaded: duplicate }),
+        Promise.resolve(ticket('again', 'queued'))
+      );
+      component.alSoltar({
+        preventDefault: () => undefined,
+        dataTransfer: { files: [file] }
+      } as unknown as DragEvent);
+    });
+
+    it('is dropped when it is the same one', async () => {
+      confirm.and.resolveTo(false);
+      await component.enviar();
+      expect(confirm.calls.mostRecent().args[0].message).toContain('Mercado Norte');
+      expect(service.upload).toHaveBeenCalledOnceWith([file]);
+      expect(component.paginas()).toEqual([]);
+      expect(component.errorSubida()).toBeNull();
+    });
+
+    it('is uploaded when the person insists', async () => {
+      confirm.and.resolveTo(true);
+      await component.enviar();
+      expect(service.upload.calls.allArgs()).toEqual([[[file]], [[file], true]]);
+      expect(component.paginas()).toEqual([]);
+    });
   });
 
   it('refreshes active, historical, and queue data after a successful drop upload', async () => {

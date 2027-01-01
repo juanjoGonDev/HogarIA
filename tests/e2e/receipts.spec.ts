@@ -1650,7 +1650,7 @@ test.describe('metadatos editables mientras la IA trabaja', () => {
           await page.setInputFiles('input[name="ticketFile"]', {
             name: fileName,
             mimeType: 'image/png',
-            buffer: pngDeMentira()
+            buffer: Buffer.concat([pngDeMentira(), Buffer.from(fileName)])
           });
           await page.click('[data-test="ticket-enviar"]');
           const response = await uploadResponse;

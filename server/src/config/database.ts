@@ -1159,6 +1159,8 @@ async function runMigrations(db: Database.Database): Promise<void> {
   addColumnIfMissing('receipts', 'purchase_date_manual', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing('receipt_items', 'product_proposal', 'TEXT');
   addColumnIfMissing('receipts', 'extra_files', "TEXT NOT NULL DEFAULT '[]'");
+  addColumnIfMissing('receipts', 'duplicate_of', 'TEXT');
+  addColumnIfMissing('receipts', 'duplicate_ignored', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing('price_observations', 'unit', 'TEXT');
   db.exec(`
     UPDATE price_observations

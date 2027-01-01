@@ -8,7 +8,9 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
 import { LoadingComponent } from '../../shared/components/ui/loading/loading.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
-import { ReceiptRowComponent } from './receipt-row.component';
+import { ConfirmService } from '../../core/services/confirm.service';
+import { ToastService } from '../../core/services/toast.service';
+import { ReceiptRowComponent, describeReceipt } from './receipt-row.component';
 
 /**
  * La bandeja de tickets (HOGARIA-SPEC ## 12aj).
@@ -493,7 +495,24 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
     if (this.subiendo() || this.paginas().length === 0) return;
     this.errorSubida.set(null);
     this.subiendo.set(true);
-    const subido = await this.service.upload(this.paginas().map(({ file }) => file));
+    const ficheros = this.paginas().map(({ file }) => file);
+    let subido = await this.service.upload(ficheros);
+    if (subido && 'alreadyUploaded' in subido) {
+      const insistir = await this.confirm.confirm({
+        title: this.i18n.t('receipts.duplicado_subido'),
+        message: describeReceipt(subido.alreadyUploaded, this.i18n),
+        confirmText: this.i18n.t('receipts.duplicado_subir'),
+        cancelText: this.i18n.t('receipts.duplicado_no_subir'),
+        variant: 'primary'
+      });
+      if (!insistir) {
+        this.subiendo.set(false);
+        this.vaciarPaginas();
+        this.toast.info(this.i18n.t('receipts.duplicado_descartado'));
+        return;
+      }
+      subido = await this.service.upload(ficheros, true);
+    }
     this.subiendo.set(false);
     if (subido) {
       this.vaciarPaginas();
@@ -508,4 +527,6 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
   }
 
   private readonly i18n = inject(I18nService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toast = inject(ToastService);
 }

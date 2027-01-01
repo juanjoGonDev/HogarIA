@@ -72,9 +72,11 @@ async function subirTicket(
   nombre = 'ticket.png',
   bytes: Buffer = PNG_FIRMA,
   tipo = 'image/png',
-  language = 'es'
+  language = 'es',
+  uploadAnyway = false
 ) {
   const formulario = new FormData();
+  if (uploadAnyway) formulario.append('uploadAnyway', 'true');
   formulario.append('file', new File([new Uint8Array(bytes)], nombre, { type: tipo }));
   const response = await app.request('/api/receipts', {
     method: 'POST',
@@ -808,7 +810,7 @@ describe('la cola', () => {
 
   it('GET /queue cuenta lo que hay, y stop-all deja los tickets en stopped', async () => {
     await subirTicket();
-    const b = await subirTicket();
+    const b = await subirTicket('otro.pdf', Buffer.from('%PDF-1.7 otro'), 'application/pdf');
     const cola = await call('GET', '/queue');
     expect(cola.payload.data.jobs).toHaveLength(2);
 
@@ -1091,8 +1093,8 @@ describe('buscar, filtrar y vaciar el historial', () => {
 });
 
 describe('la revision y el confirm', () => {
-  async function ticketEnRevision() {
-    const subida = await subirTicket();
+  async function ticketEnRevision(bytes = PNG_FIRMA) {
+    const subida = await subirTicket('ticket.png', bytes);
     const id = subida.payload.data.id;
     // Sin IA: el ticket falla, y la persona lo rescata a mano (que es la otra mitad del flujo).
     await esperarEstado(id, 'failed');
@@ -1692,7 +1694,7 @@ describe('la revision y el confirm', () => {
     expect(leche.quantity).toBe(2);
 
     // Otro ticket con la misma compra: la ficha ya existe, se suman las unidades.
-    const otro = await ticketEnRevision();
+    const otro = await ticketEnRevision(Buffer.concat([PNG_FIRMA, Buffer.from('otro')]));
     await call('POST', `/${otro}/confirm`);
     const despues = db
       .prepare('SELECT quantity FROM ingredients WHERE name = ?')
@@ -1715,5 +1717,162 @@ describe('la revision y el confirm', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()).toMatchObject({ n: 0 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM receipt_items').get()).toMatchObject({ n: 0 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM ai_jobs').get()).toMatchObject({ n: 0 });
+  });
+});
+
+describe('tickets duplicados', () => {
+  type Line = [name: string, price: number | null];
+  const SHOPPING: Line[] = [
+    ['Leche entera', 95],
+    ['Pan de molde', 140],
+    ['Tomate', 219],
+    ['Arroz', 130]
+  ];
+
+  function add(id: string, values: Record<string, unknown> = {}, lines: Line[] = SHOPPING) {
+    const row = {
+      user_id: alice.id,
+      household_id: null,
+      status: 'confirmed',
+      store: 'Mercado Norte',
+      purchase_date: '2026-12-30',
+      total_minor: 584,
+      file_url: '/api/uploads/receipts/x.png',
+      file_kind: 'png',
+      ...values
+    };
+    const keys = Object.keys(row);
+    db.prepare(
+      `INSERT INTO receipts (id, ${keys.join(', ')}) VALUES (?${', ?'.repeat(keys.length)})`
+    ).run(id, ...Object.values(row));
+    for (const [index, [name, price]] of lines.entries()) {
+      db.prepare(
+        `INSERT INTO receipt_items (id, receipt_id, name, quantity, category, price_minor)
+         VALUES (?, ?, ?, 1, 'other', ?)`
+      ).run(`${id}-${index}`, id, name, price);
+    }
+  }
+  const duplicateOf = async (id: string) => (await call('GET', `/${id}`)).payload.data.duplicate;
+
+  it('reconoce otra foto del mismo ticket aunque la IA lo escriba distinto', async () => {
+    add('first');
+    add('again', { status: 'review', store: 'MERCADO NORTE S.A.' }, [
+      ['Leche ent. brik', 95],
+      ['Molde blanco', 140],
+      ['Tomate', 219],
+      ['Arroz', 130]
+    ]);
+    expect(await duplicateOf('again')).toEqual({
+      id: 'first',
+      store: 'Mercado Norte',
+      purchaseDate: '2026-12-30',
+      totalMinor: 584,
+      similarity: 100
+    });
+    const listed = (await call('GET', '?scope=history')).payload.data;
+    expect(listed.find(({ id }: any) => id === 'again').duplicate.id).toBe('first');
+    expect(listed.find(({ id }: any) => id === 'first').duplicate).toBeNull();
+  });
+
+  it.each([
+    ['la misma compra otro día', { purchase_date: '2026-12-23' }, SHOPPING],
+    ['otra compra del mismo día', { total_minor: 310 }, [['Detergente', 310] as Line]],
+    ['un ticket del que casi no se sabe nada', { purchase_date: null, total_minor: null }, SHOPPING]
+  ])('no avisa por %s', async (_name, values, lines) => {
+    add('first');
+    add('other', { status: 'review', ...values }, lines);
+    expect(await duplicateOf('other')).toBeNull();
+  });
+
+  it('avisa aunque se haya leído mal el total o falte la fecha', async () => {
+    add('first');
+    add('bad-total', { status: 'review', total_minor: 999 });
+    add('no-date', { status: 'review', purchase_date: null });
+    expect((await duplicateOf('bad-total')).similarity).toBe(80);
+    expect((await duplicateOf('no-date')).similarity).toBe(100);
+  });
+
+  it('entre dos sin confirmar señala solo el que se subió después', async () => {
+    add('first', { status: 'review' });
+    add('second', { status: 'review' });
+    expect(await duplicateOf('first')).toBeNull();
+    expect((await duplicateOf('second')).id).toBe('first');
+  });
+
+  it('nunca compara con el ticket de otra persona', async () => {
+    const other = await makeUser(`other-${Date.now()}@test.local`);
+    add('foreign', { user_id: other.id });
+    add('mine', { status: 'review' });
+    expect(await duplicateOf('mine')).toBeNull();
+  });
+
+  it('no confirma sin respuesta y archivarlo no toca nada más', async () => {
+    add('first');
+    add('again', { status: 'review' });
+    const counts = () =>
+      db
+        .prepare(
+          `SELECT (SELECT COUNT(*) FROM ingredients) AS stock,
+                  (SELECT COUNT(*) FROM price_observations) AS prices`
+        )
+        .get();
+    const before = counts();
+    expect((await call('POST', '/again/confirm')).payload).toMatchObject({
+      error: 'RECEIPT_DUPLICATE',
+      data: { id: 'first' }
+    });
+    expect((await call('POST', '/again/duplicate', { same: true })).status).toBe(200);
+    expect((await call('GET', '/again')).payload.data).toMatchObject({
+      status: 'stopped',
+      archivedAsDuplicate: true,
+      duplicate: { id: 'first' }
+    });
+    expect((await call('POST', '/again/confirm')).status).toBe(409);
+    expect(counts()).toEqual(before);
+
+    expect((await call('POST', '/again/duplicate', { same: false })).status).toBe(200);
+    expect((await call('GET', '/again')).payload.data).toMatchObject({
+      status: 'review',
+      archivedAsDuplicate: false,
+      duplicate: null
+    });
+    expect((await call('POST', '/again/confirm')).status).toBe(200);
+  });
+
+  it('solo acepta respuestas a un aviso que existe', async () => {
+    add('only', { status: 'review' });
+    expect((await call('POST', '/only/duplicate', { same: true })).status).toBe(409);
+    expect((await call('POST', '/only/duplicate', { same: false })).status).toBe(409);
+    expect((await call('POST', '/only/duplicate', {})).status).toBe(400);
+    expect((await call('POST', '/missing/duplicate', { same: true })).status).toBe(404);
+  });
+
+  it('un archivo ya subido se avisa sin guardar ni leer nada, y se puede insistir', async () => {
+    const bytes = Buffer.concat([PNG_FIRMA, Buffer.from('ticket-original')]);
+    const first = (await subirTicket('uno.png', bytes)).payload.data.id;
+    await esperarEstado(first, 'failed');
+    db.prepare("UPDATE receipts SET status = 'confirmed' WHERE id = ?").run(first);
+    const files = archivosDeTickets();
+
+    const repeated = await subirTicket('dos.png', bytes);
+    expect(repeated.status).toBe(409);
+    expect(repeated.payload).toMatchObject({ error: 'RECEIPT_DUPLICATE', data: { id: first } });
+    expect(db.prepare('SELECT COUNT(*) FROM receipts').pluck().get()).toBe(1);
+    expect(archivosDeTickets()).toEqual(files);
+    const sameSize = Buffer.concat([PNG_FIRMA, Buffer.from('ticket-distinto')]);
+    expect((await subirTicket('otro.png', sameSize)).status).toBe(201);
+
+    const anyway = await subirTicket('dos.png', bytes, 'image/png', 'es', true);
+    expect(anyway.status).toBe(201);
+    const stored = db
+      .prepare('SELECT duplicate_ignored FROM receipts WHERE id = ?')
+      .pluck()
+      .get(anyway.payload.data.id);
+    expect(stored).toBe(1);
+  });
+
+  it('un archivo cuya lectura falló se vuelve a subir sin aviso', async () => {
+    await esperarEstado((await subirTicket()).payload.data.id, 'failed');
+    expect((await subirTicket()).status).toBe(201);
   });
 });

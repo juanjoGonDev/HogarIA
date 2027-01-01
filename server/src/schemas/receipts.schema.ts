@@ -154,3 +154,6 @@ export const updateReceiptSchema = formPartial(
     notes: formField(z.string().trim())
   })
 );
+
+/** Whether a receipt is the same purchase as the one the server found. */
+export const duplicateAnswerSchema = z.object({ same: z.boolean() }).strict();
