@@ -407,7 +407,11 @@ test.describe('Pantry — inventario en tabla', () => {
         await page.keyboard.press('Escape');
         await expect(page.locator('[data-test="tabla-hoja"]')).toHaveCount(0);
       } else {
-        await expect(hojaAbrir).toBeHidden();
+        // Con desplazamiento lateral las cabeceras se van de la vista: entonces, y solo entonces, hay boton.
+        const cabe = await tabla(page)
+          .locator('.tabla__lienzo')
+          .evaluate((lienzo) => lienzo.querySelector('table')!.offsetWidth <= lienzo.clientWidth);
+        await expect(hojaAbrir).toBeVisible({ visible: !cabe });
         await expect(tabla(page).locator('[data-test="tabla-filtro-name"]:visible')).toHaveCount(1);
         await expect(tabla(page).locator('thead')).toBeVisible();
       }
