@@ -497,12 +497,13 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
     this.subiendo.set(true);
     const ficheros = this.paginas().map(({ file }) => file);
     let subido = await this.service.upload(ficheros);
-    if (subido && 'duplicate' in subido) {
+    if (subido && 'alreadyUploaded' in subido) {
       const insistir = await this.confirm.confirm({
         title: this.i18n.t('receipts.duplicado_subido'),
-        message: describeReceipt(subido.duplicate, this.i18n),
+        message: describeReceipt(subido.alreadyUploaded, this.i18n),
         confirmText: this.i18n.t('receipts.duplicado_subir'),
-        cancelText: this.i18n.t('receipts.duplicado_no_subir')
+        cancelText: this.i18n.t('receipts.duplicado_no_subir'),
+        variant: 'primary'
       });
       if (!insistir) {
         this.subiendo.set(false);

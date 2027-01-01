@@ -278,7 +278,7 @@ describe('ReceiptsComponent', () => {
       fixture.detectChanges();
       confirm = spyOn(TestBed.inject(ConfirmService), 'confirm');
       service.upload.and.returnValues(
-        Promise.resolve({ duplicate }),
+        Promise.resolve({ alreadyUploaded: duplicate }),
         Promise.resolve(ticket('again', 'queued'))
       );
       component.alSoltar({

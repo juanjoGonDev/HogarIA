@@ -138,7 +138,7 @@ export class ReceiptsService {
   upload(
     files: readonly File[],
     uploadAnyway = false
-  ): Promise<Receipt | { duplicate: DuplicateReceipt } | null> {
+  ): Promise<Receipt | { alreadyUploaded: DuplicateReceipt } | null> {
     const body = new FormData();
     if (uploadAnyway) body.append('uploadAnyway', 'true');
     for (const file of files) body.append('file', file, file.name);
@@ -148,10 +148,10 @@ export class ReceiptsService {
           context: new HttpContext().set(SILENT_TOAST, true)
         })
         .pipe(
-          map((response): Receipt | { duplicate: DuplicateReceipt } => response.data),
+          map((response): Receipt | { alreadyUploaded: DuplicateReceipt } => response.data),
           catchError((error: HttpErrorResponse) => {
             if (error.error?.error !== 'RECEIPT_DUPLICATE') throw error;
-            return of({ duplicate: error.error.data as DuplicateReceipt });
+            return of({ alreadyUploaded: error.error.data as DuplicateReceipt });
           })
         )
     );

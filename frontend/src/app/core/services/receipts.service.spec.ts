@@ -174,7 +174,7 @@ describe('ReceiptsService', () => {
         { error: 'RECEIPT_DUPLICATE', data: duplicate },
         { status: 409, statusText: 'Conflict' }
       );
-    expect(await found).toEqual({ duplicate });
+    expect(await found).toEqual({ alreadyUploaded: duplicate });
 
     void service.upload([file], true);
     const body = http.expectOne('/api/receipts').request.body as FormData;

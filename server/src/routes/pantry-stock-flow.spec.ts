@@ -54,9 +54,9 @@ const paths: Record<string, (entry: Entry) => Promise<void>> = {
   receipt: async ({ name, quantity, unit }) => {
     const id = `receipt-${++sequence}`;
     db.prepare(
-      `INSERT INTO receipts (id, user_id, household_id, status, store, currency, total_minor, file_url, file_kind, file_name, file_bytes)
-       VALUES (?, ?, ?, 'review', 'Mercado', 'EUR', 100, ?, 'png', 'test.png', 8)`
-    ).run(id, user, home, `/api/uploads/receipts/${id}.png`);
+      `INSERT INTO receipts (id, user_id, household_id, status, store, currency, total_minor, file_url, file_kind, file_name, file_bytes, purchase_date)
+       VALUES (?, ?, ?, 'review', 'Mercado', 'EUR', 100, ?, 'png', 'test.png', 8, date('2025-01-01', ? || ' days'))`
+    ).run(id, user, home, `/api/uploads/receipts/${id}.png`, sequence);
     db.prepare(
       `INSERT INTO receipt_items (id, receipt_id, name, quantity, unit, price_minor, confidence, position)
        VALUES (?, ?, ?, ?, ?, 100, 0.99, 0)`

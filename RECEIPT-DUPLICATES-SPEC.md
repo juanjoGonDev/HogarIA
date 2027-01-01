@@ -39,9 +39,9 @@ Lo decide el servidor comparando datos, sin preguntar a la IA.
 
 ## Criterios
 
-- [ ] Subir el mismo archivo dos veces avisa antes de usar la IA y deja elegir.
-- [ ] Otra foto del mismo ticket se detecta tras leerla; otra compra del mismo día o de otro día, no.
-- [ ] Archivar no toca inventario, precios ni estadísticas, y se puede deshacer.
-- [ ] No se confirma un posible duplicado sin contestar al aviso.
-- [ ] Un ticket de otro hogar nunca se compara ni se menciona.
-- [ ] Usable en móvil y escritorio, en español e inglés.
+- [x] Subir el mismo archivo dos veces avisa antes de usar la IA y deja elegir.
+- [x] Otra foto del mismo ticket se detecta tras leerla; otra compra del mismo día o de otro día, no.
+- [x] Archivar no toca inventario, precios ni estadísticas, y se puede deshacer.
+- [x] No se confirma un posible duplicado sin contestar al aviso.
+- [x] Un ticket de otro hogar nunca se compara ni se menciona.
+- [x] Usable en móvil y escritorio, en español e inglés.

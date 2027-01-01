@@ -1101,6 +1101,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
 
       .ficha__duplicado-texto a {
         color: inherit;
+        text-decoration: underline;
       }
 
       .ficha__duplicado-acciones {
@@ -2299,10 +2300,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
     this.respondiendoDuplicado.set(true);
     const respondido = (await this.service.answerDuplicate(this.id, mismo)) !== null;
     this.respondiendoDuplicado.set(false);
-    if (respondido) {
-      if (mismo) this.toast.info(this.i18n.t('receipts.duplicado_archivado'));
-      this.service.loadReceipt(this.id);
-    }
+    if (respondido) this.service.loadReceipt(this.id);
     return respondido;
   }
 
@@ -2313,7 +2311,8 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
       const esOtro = await this.confirm.confirm({
         title: this.i18n.t('receipts.duplicado_aviso', { n: anterior.similarity }),
         message: this.describir(anterior),
-        confirmText: this.i18n.t('receipts.duplicado_confirmar')
+        confirmText: this.i18n.t('receipts.duplicado_confirmar'),
+        variant: 'primary'
       });
       if (!esOtro || !(await this.responderDuplicado(false))) return;
     }
