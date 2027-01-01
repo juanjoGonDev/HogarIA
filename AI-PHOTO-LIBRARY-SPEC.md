@@ -32,6 +32,7 @@ Que productos, platos y pasos de receta tengan una foto realista sin buscarla a 
 - [x] Textos en español e inglés, escritorio y móvil, teclado y objetivos táctiles.
 - [x] Prueba real con webApi: producto y paso generados, revisados y guardados.
 - [x] Las recetas sugeridas del inicio y la lista de miembros enseñan la foto que reciben; sin foto queda el icono o las iniciales (`photos-on-cards.spec.ts`, móvil y escritorio).
+- [x] La lista del inventario enseña la miniatura de cada producto junto al nombre, a 40 px como en los historiales. Sin foto, o si no carga, queda el color de la categoría en el mismo hueco. Pulsar la foto abre la ficha. Editar y borrar siguen a la vista en cualquier ancho de escritorio (`photos-on-cards.spec.ts`, de 320 a 1440 px).
 
 ## Límites
 

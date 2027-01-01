@@ -79,3 +79,87 @@ test('the home page and the members list show the photos they receive', async ({
   await expect.poll(() => face.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(600);
   await capture(page, testInfo, 'members');
 });
+
+test('the inventory shows a small photo of each product beside its name', async ({
+  page
+}, testInfo) => {
+  await registerWithHousehold(page, '/pantry', 'Ada Sintética');
+  const names = ['Plátano de Canarias muy maduro', 'Sal', 'Yogur', 'Arroz'];
+  const headers = {
+    authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('hogar:v1:auth_token'))}`
+  };
+  for (const name of names) {
+    const response = await page.request.post('/api/pantry/ingredients', {
+      headers,
+      data: { name, category: 'other', quantity: 1, unit: 'unit', location: 'pantry' }
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+  const broken = '/api/recipe-images/ffffffffffffffffffffffff';
+  const picture = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 300 });
+    const paint = canvas.getContext('2d')!;
+    paint.fillStyle = '#f2c14e';
+    paint.fillRect(0, 0, 600, 300);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.route(`**${PHOTO}`, (route) =>
+    route.fulfill({ contentType: 'image/png', body: Buffer.from(picture, 'base64') })
+  );
+  await page.route(/\/api\/pantry\/ingredients(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const text = (await response.text()).replace(/"name":"(Plátano[^"]*|Yogur|Arroz)"/g, (found) =>
+      found.includes('Arroz') ? `${found},"image":"${broken}"` : `${found},"image":"${PHOTO}"`
+    );
+    await route.fulfill({ response, body: text.replace(/"image":null,?/g, '') });
+  });
+  await page.reload();
+  const links = page.locator('[data-test^="pantry-item-"]');
+  await expect(links).toHaveCount(4);
+  const link = (name: string) => links.filter({ hasText: name });
+  const shown = link('Yogur').locator('img');
+  await expect
+    .poll(() => shown.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(600);
+  await expect(link('Arroz').locator('img')).toBeHidden();
+  await expect(link('Sal').locator('img')).toHaveCount(0);
+
+  const size = page.viewportSize()!;
+  for (const width of [320, 393, 719, 720, 1280, 1440, size.width]) {
+    await page.setViewportSize({ width, height: size.height });
+    await expect(links).toHaveCount(4);
+    await expect(async () => {
+      const tiles = await links
+        .locator('.celda-nombre__foto')
+        .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+      for (const tile of tiles) {
+        expect([tile.width, tile.height]).toEqual([40, 40]);
+        expect(Math.abs(tile.x - tiles[0].x)).toBeLessThanOrEqual(1);
+      }
+    }).toPass({ timeout: 5_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    );
+    const extra = await page
+      .locator('.tabla__lienzo')
+      .evaluate(
+        (box) =>
+          box.scrollWidth -
+          Math.max(box.clientWidth, box.querySelector<HTMLElement>('table')!.offsetWidth)
+      );
+    expect(extra).toBeLessThanOrEqual(1);
+    const remove = page.locator('[data-test^="pantry-eliminar-"]').first();
+    await remove.scrollIntoViewIfNeeded();
+    await page.locator('.tabla__lienzo').evaluate((box) => (box.scrollLeft = 0));
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    await remove.click({ trial: true });
+    if (width === 320) {
+      await links.first().scrollIntoViewIfNeeded();
+      await capture(page, testInfo, 'inventory-320');
+    }
+  }
+  await links.first().scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'inventory');
+  await link('Yogur').locator('.celda-nombre__foto').click();
+  await expect(page).toHaveURL(/\/pantry\/inventario\//);
+});
