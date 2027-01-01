@@ -296,14 +296,14 @@ export const createItemSchema = z.object({
 });
 
 /** El alta puede traer su id: un aparato sin conexion ya ha marcado esa linea antes de enviarla. */
-export const addItemSchema = createItemSchema.extend({ id: z.string().uuid().optional() });
+export const addItemSchema = createItemSchema.extend({ id: formField(z.string().uuid()) });
 
 export const updateItemSchema = z
   .object({
     name: formField(z.string().trim().min(1)),
     quantity: formField(quantity),
     /** Sumar o restar: dos personas que suman una a la vez no se pisan. */
-    quantityDelta: z.coerce.number().min(-10000).max(10000).optional(),
+    quantityDelta: formField(z.coerce.number().min(-10000).max(10000)),
     unit: formField(z.string().trim()),
     category: formField(z.string().trim().max(48)),
     checked: formField(booleanish),
@@ -320,7 +320,7 @@ export const updateItemSchema = z
      */
     productKey: formField(z.string().trim().min(2).max(80))
   })
-  .refine((value) => value.quantity === undefined || value.quantityDelta === undefined, {
+  .refine((value) => value.quantity == null || value.quantityDelta == null, {
     message: 'QuantityTwice'
   })
   .refine(

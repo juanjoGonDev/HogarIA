@@ -1268,7 +1268,7 @@ shoppingRoutes.post('/lists/:id/items', async (c) => {
           record: false
         };
       }
-      const outcome = upsertLine(db, list, body, userId, requestedId);
+      const outcome = upsertLine(db, list, body, userId, requestedId ?? undefined);
       db.prepare(
         'UPDATE shopping_lists SET version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
       ).run(list.id);
@@ -1494,7 +1494,7 @@ function updateLine(
       }
     }
   }
-  if (body.quantityDelta !== undefined) {
+  if (body.quantityDelta != null) {
     const { quantity } = db
       .prepare('SELECT quantity FROM shopping_list_items WHERE id = ?')
       .get(item.id) as { quantity: number };
