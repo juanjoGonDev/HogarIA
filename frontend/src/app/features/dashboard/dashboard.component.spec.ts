@@ -1,5 +1,6 @@
 import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
 import { AiService } from '../../core/services/ai.service';
@@ -246,6 +247,7 @@ describe('DashboardComponent', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: AuthService, useValue: { userName } },
         { provide: PantryService, useValue: pantry },
         { provide: RecipeService, useValue: recipes },
@@ -254,7 +256,7 @@ describe('DashboardComponent', () => {
         { provide: AiService, useValue: ai },
         { provide: AiQueueService, useValue: aiQueue },
         { provide: DashboardPreferencesService, useValue: preferences },
-        { provide: I18nService, useValue: { t: translate } }
+        { provide: I18nService, useValue: { changeTick: () => 0, t: translate } }
       ]
     });
   });
@@ -575,6 +577,30 @@ describe('DashboardComponent', () => {
       component.todayIso,
       true
     );
+  });
+
+  it('shows the photo of a suggested recipe and an icon when there is none to show', () => {
+    const photo = '/api/recipe-images/0123456789abcdef01234567';
+    recipes.recipes.set(
+      [photo, null, 'javascript:alert(1)'].map((image, index) => ({
+        id: String(index),
+        name: `Recipe ${index}`,
+        totalTime: 10,
+        difficulty: 'easy',
+        image
+      }))
+    );
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const covers: HTMLElement[] = [
+      ...fixture.nativeElement.querySelectorAll('.recipe-card__image')
+    ];
+    expect(covers.map((cover) => cover.querySelector('img')?.getAttribute('src') ?? null)).toEqual([
+      photo,
+      null,
+      null
+    ]);
+    expect(covers.map((cover) => !!cover.querySelector('app-icon'))).toEqual([false, true, true]);
   });
 
   it('computes summary and recipe preview data and maps meal/difficulty labels', () => {
