@@ -62,6 +62,7 @@ import {
 import { getUserScope } from '../utils/pantry-scope.js';
 import { spendingStatistics } from '../utils/pantry-statistics.js';
 import { addPantryStock, findPantryProduct } from '../utils/pantry-stock.js';
+import { convertPantryQuantity } from '../utils/pantry-unit.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
 import {
   createIngredientSchema,
@@ -341,9 +342,14 @@ pantryRoutes.post('/ingredients', async (c) => {
         }
       );
 
-      const ingredient = db.prepare('SELECT * FROM ingredients WHERE id = ?').get(id);
+      const ingredient = db
+        .prepare('SELECT * FROM ingredients WHERE id = ?')
+        .get(id) as FilaIngrediente;
       enqueueIngredientPhoto(db, userId, id, scope.householdId);
-      return { body: { success: true, data: ingredient }, status: 201 };
+      return {
+        body: { success: true, data: { ...ingredient, ...clasificacionDe(ingredient) } },
+        status: 201
+      };
     }
   );
 
@@ -351,6 +357,10 @@ pantryRoutes.post('/ingredients', async (c) => {
     return result.error === 'invalid_action_id'
       ? c.json({ success: false, code: 'ASSISTANT_ACTION_ID_INVALID' }, 400)
       : c.json({ success: false, code: 'ASSISTANT_ACTION_ID_CONFLICT' }, 409);
+  }
+  if (result.replayed) {
+    const data = findPantryProduct(db, userId, input.name);
+    return c.json({ success: true, idempotent: true, data }, result.status);
   }
   return c.json(result.body, result.status);
 });
@@ -363,6 +373,9 @@ pantryRoutes.patch('/ingredients/:id', async (c) => {
   const input = updateIngredientSchema.parse(body);
 
   const db = getDatabase();
+  if (!currentAssistantHouseholdSnapshot(c).valid) {
+    return c.json({ success: false, code: ASSISTANT_HOUSEHOLD_CONTEXT_CHANGED }, 409);
+  }
   const scope = getUserScope(userId);
 
   // Check if ingredient exists and belongs to user
@@ -435,23 +448,53 @@ pantryRoutes.patch('/ingredients/:id', async (c) => {
     values.push(input.notes);
   }
 
-  if (updates.length > 0) {
-    updates.push('updated_at = CURRENT_TIMESTAMP');
-    values.push(id, ...scope.userParams);
+  const read = () =>
+    db
+      .prepare(`SELECT * FROM ingredients WHERE id = ? AND ${scope.userClause}`)
+      .get(id, ...scope.userParams) as FilaIngrediente;
 
-    db.prepare(
-      `UPDATE ingredients SET ${updates.join(', ')} WHERE id = ? AND ${scope.userClause}`
-    ).run(...values);
+  const result = withAssistantActionIdempotency(
+    db,
+    userId,
+    c.req.header(ASSISTANT_ACTION_ID_HEADER),
+    { operation: 'pantry.patch_ingredient', householdId: scope.householdId, id, input },
+    () => {
+      if (input.quantityDelta != null) {
+        const row = read();
+        const delta = convertPantryQuantity(
+          Number(input.quantityDelta),
+          String(input.deltaUnit ?? row.unit),
+          row.unit
+        );
+        if (delta === null) {
+          return {
+            body: { success: false, code: 'PANTRY_UNIT_CHANGED' },
+            status: 400,
+            record: false
+          };
+        }
+        updates.push('quantity = MAX(0, ROUND(quantity + ?, 6))');
+        values.push(delta);
+      }
+      if (updates.length > 0) {
+        updates.push('updated_at = CURRENT_TIMESTAMP');
+        values.push(id, ...scope.userParams);
+        db.prepare(
+          `UPDATE ingredients SET ${updates.join(', ')} WHERE id = ? AND ${scope.userClause}`
+        ).run(...values);
+      }
+      return { body: { success: true }, status: 200 };
+    }
+  );
+
+  if ('error' in result) {
+    return result.error === 'invalid_action_id'
+      ? c.json({ success: false, code: 'ASSISTANT_ACTION_ID_INVALID' }, 400)
+      : c.json({ success: false, code: 'ASSISTANT_ACTION_ID_CONFLICT' }, 409);
   }
-
-  const ingredient = db
-    .prepare(`SELECT * FROM ingredients WHERE id = ? AND ${scope.userClause}`)
-    .get(id, ...scope.userParams);
-
-  return c.json({
-    success: true,
-    data: ingredient
-  });
+  if (result.status !== 200) return c.json(result.body, result.status);
+  const ingredient = read();
+  return c.json({ success: true, data: { ...ingredient, ...clasificacionDe(ingredient) } });
 });
 
 pantryRoutes.patch('/ingredients/:id/assistant-update', async (c) => {
