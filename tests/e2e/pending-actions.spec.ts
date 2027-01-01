@@ -257,3 +257,17 @@ test('logs are only for the administrators of the home @pending', async ({ page,
     await context.close();
   }
 });
+
+test('a long inbox loads the next page on the way down @pending', async ({ page }, testInfo) => {
+  const email = await registerAndGoto(page, '/dashboard', 'pending-scroll');
+  for (let index = 0; index < 54; index += 1) propose(email, `AGUA ${index}`, 'Consum', 1);
+  await page.goto('/pending-actions');
+  const rows = page.locator('[data-test="action-row"]');
+  await expect(rows).toHaveCount(50);
+  await rows.nth(45).scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(54);
+  await expect(page.getByRole('button', { name: 'Cargar más' })).toHaveCount(0);
+  const names = await rows.locator('.actions__text').allInnerTexts();
+  expect(new Set(names.filter((name) => name.includes('AGUA'))).size).toBe(54);
+  await capture(page, testInfo, 'long-inbox');
+});

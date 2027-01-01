@@ -379,10 +379,9 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     const history = page.locator('[data-test="history-list"]');
     const rows = history.locator('[data-test="ticket-history-item"]');
     await expect(rows).toHaveCount(50);
-    await expect(history.getByRole('button', { name: 'Cargar más' })).toBeVisible();
-    await history.getByRole('button', { name: 'Cargar más' }).click();
+    await rows.last().scrollIntoViewIfNeeded();
     await expect(rows).toHaveCount(100);
-    await history.getByRole('button', { name: 'Cargar más' }).click();
+    await rows.last().scrollIntoViewIfNeeded();
     await expect(rows).toHaveCount(105);
     for (const statusLabel of ['A revisar', 'Confirmado', 'Falló', 'Parado']) {
       await expect(rows.filter({ hasText: statusLabel }).first()).toBeVisible();
@@ -427,9 +426,9 @@ test.describe('tickets: la cola de lectura (## 12aj)', () => {
     const reopenedHistory = page.locator('[data-test="history-list"]');
     const reopenedRows = reopenedHistory.locator('[data-test="ticket-history-item"]');
     await expect(reopenedRows).toHaveCount(50);
-    await reopenedHistory.getByRole('button', { name: 'Cargar más' }).click();
+    await reopenedRows.last().scrollIntoViewIfNeeded();
     await expect(reopenedRows).toHaveCount(100);
-    await reopenedHistory.getByRole('button', { name: 'Cargar más' }).click();
+    await reopenedRows.last().scrollIntoViewIfNeeded();
     await expect(reopenedRows).toHaveCount(105);
     await expect(reopenedRows.filter({ hasText: 'Tienda parada editada' })).toContainText('Parado');
 

@@ -22,6 +22,7 @@ import {
   type PendingAction,
   type ProductLink
 } from '../../shared/models/product-catalog.model';
+import { NearEndDirective } from '../../shared/directives/near-end.directive';
 import { ProductSizePipe } from '../../shared/pipes/product-size.pipe';
 
 type ActionsTab = 'pending' | 'resolved';
@@ -57,7 +58,8 @@ const PLAN_SCREENS: Record<string, string | null> = {
     CheckboxComponent,
     LoadErrorComponent,
     LoadingComponent,
-    ModalComponent
+    ModalComponent,
+    NearEndDirective
   ],
   template: `
     <div class="actions">
@@ -220,6 +222,8 @@ const PLAN_SCREENS: Record<string, string | null> = {
             [touchTarget]="true"
             [loading]="loading()"
             (onClick)="load(true)"
+            [appNearEnd]="actions().length"
+            (nearEnd)="load(true)"
             >{{ 'pending_actions.cargar_mas' | t }}</app-button
           >
         }
@@ -542,6 +546,7 @@ export class PendingActionsComponent {
   }
 
   async load(more = false): Promise<void> {
+    if (more && this.loading()) return;
     const request = ++this.request;
     this.loading.set(true);
     const offset = more ? this.actions().length : 0;
