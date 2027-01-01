@@ -548,7 +548,7 @@ type FilaProducto = PantryProduct & { listLines: number };
           border-radius: 0;
         }
         .gestor__vistas {
-          flex: 1 1 100%;
+          flex: 1 1 0;
           flex-wrap: nowrap;
           min-width: 0;
           padding: 0;
@@ -559,11 +559,6 @@ type FilaProducto = PantryProduct & { listLines: number };
         }
         .gestor__vistas > * {
           flex: none;
-        }
-        .gestor__nueva {
-          justify-content: center;
-          width: 100%;
-          min-height: 44px;
         }
       }
       .gestor__nueva {
@@ -577,7 +572,8 @@ type FilaProducto = PantryProduct & { listLines: number };
         color: var(--white);
         background: var(--primary-fill);
         border: 1px solid transparent;
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-lg);
+        min-height: var(--button-control-height);
         cursor: pointer;
         transition: var(--transition-fast);
       }
@@ -587,6 +583,36 @@ type FilaProducto = PantryProduct & { listLines: number };
       .gestor__nueva:focus-visible {
         outline: 2px solid var(--primary);
         outline-offset: 2px;
+      }
+      @media (max-width: 719px) {
+        .gestor {
+          gap: var(--space-3);
+        }
+        /* The phone header already shows the title and the way back. */
+        .gestor__header {
+          display: contents;
+        }
+        .gestor__ayuda {
+          display: none;
+        }
+        .gestor__toolbar {
+          flex-wrap: nowrap;
+          align-items: center;
+        }
+        .gestor__nueva {
+          flex: none;
+          justify-content: center;
+          width: 44px;
+          height: 44px;
+          padding: 0;
+        }
+        .gestor__nueva > span {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
       }
 
       .gestor__estado {
@@ -726,7 +752,7 @@ type FilaProducto = PantryProduct & { listLines: number };
         line-height: var(--leading-none);
         font-weight: var(--font-medium);
         color: var(--text-primary);
-        background: var(--bg-tertiary);
+        background: var(--bg-secondary);
         border: 1px solid var(--border-default);
         border-radius: var(--radius-lg);
         cursor: pointer;

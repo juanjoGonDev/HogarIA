@@ -117,8 +117,10 @@ test('receipts are searched, filtered and cleared from their own page', async ({
   await search.fill('');
   await expect(rows).toHaveCount(4);
 
+  await page.getByRole('button', { name: 'Filtros' }).click();
   await page.getByRole('button', { name: /^Estado/ }).click();
   await page.getByRole('option', { name: 'Falló' }).click();
+  await expect(page.getByRole('button', { name: 'Filtros (1)' })).toBeVisible();
   await expect(rows).toHaveCount(1);
   await page.getByRole('button', { name: /^Estado/ }).click();
   await page.getByRole('option', { name: 'Todos los estados' }).click();
@@ -140,6 +142,7 @@ test('receipts are searched, filtered and cleared from their own page', async ({
   await expect(rows).toHaveCount(4);
   await page.reload();
   await expect(retention.locator('summary')).toContainText('A los 180 días');
+  await page.getByRole('button', { name: 'Filtros' }).click();
   await retention.locator('summary').click();
   await toggle.click();
   await expect(retention.locator('summary')).toContainText('Apagado');
@@ -211,6 +214,7 @@ test('the AI page tells what runs now from what it did', async ({ page }, testIn
   await page.getByLabel('Buscar', { exact: true }).fill('producto 52');
   await expect(rows).toHaveCount(1);
   await page.getByLabel('Buscar', { exact: true }).fill('');
+  await page.getByRole('button', { name: 'Filtros' }).click();
   await page.getByRole('button', { name: /^Tipo/ }).click();
   await page.getByRole('option', { name: 'Plan semanal' }).click();
   await expect(rows).toHaveCount(1);

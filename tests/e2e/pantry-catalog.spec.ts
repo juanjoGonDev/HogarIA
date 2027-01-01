@@ -229,11 +229,12 @@ test.describe('El catálogo del supermercado', () => {
       .locator('.tabla__buscar')
       .first()
       .evaluate((el) => {
-        const s = getComputedStyle(el);
-        return { arriba: s.paddingTop, abajo: s.paddingBottom };
+        const campo = el.getBoundingClientRect();
+        const barra = el.closest('.tabla__cab')!.getBoundingClientRect();
+        return { arriba: campo.top - barra.top, abajo: barra.bottom - campo.bottom };
       });
-    expect(parseFloat(holgura.abajo)).toBeGreaterThan(0);
-    expect(holgura.abajo).toBe(holgura.arriba);
+    expect(holgura.abajo).toBeGreaterThan(0);
+    expect(Math.abs(holgura.abajo - holgura.arriba)).toBeLessThanOrEqual(1);
 
     // ## 12af B: el icono sin texto lleva popover propio, no el title nativo que tarda un segundo.
     await filaDe(page, /espinaca/i)

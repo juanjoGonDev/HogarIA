@@ -622,7 +622,7 @@ const MAX_CHAT_MEALS = 28;
       .weekly-planning {
         width: min(100%, 1120px);
         margin: 0 auto;
-        padding: 20px 24px 48px;
+        padding-block: var(--container-padding);
         color: var(--text-primary);
       }
       .weekly-planning__header {
@@ -660,6 +660,11 @@ const MAX_CHAT_MEALS = 28;
         max-width: 68ch;
         margin: 8px 0 0;
         color: var(--text-secondary);
+      }
+      @media (max-width: 1023px) {
+        .planning-lede {
+          margin-top: 0;
+        }
       }
       .planning-tabs {
         display: flex;
@@ -800,7 +805,7 @@ const MAX_CHAT_MEALS = 28;
       .planning-field textarea {
         width: 100%;
         min-width: 0;
-        min-height: 42px;
+        min-height: var(--button-control-height);
         box-sizing: border-box;
         padding: 9px 11px;
         border: 1px solid var(--border-default);
@@ -869,7 +874,7 @@ const MAX_CHAT_MEALS = 28;
         align-items: center;
         gap: 9px;
         min-width: 0;
-        min-height: 42px;
+        min-height: var(--button-control-height);
         padding: 8px 10px;
         border: 1px solid var(--border-default);
         border-radius: 9px;
@@ -1098,14 +1103,11 @@ const MAX_CHAT_MEALS = 28;
         bottom: 0;
         justify-content: flex-end;
         margin: 0 -22px -22px;
-        padding: 14px 22px;
+        padding: 14px max(22px, var(--assistant-clearance)) 14px 22px;
         border-top: 1px solid var(--border-default);
         background: color-mix(in srgb, var(--bg-secondary) 93%, transparent);
       }
       @media (max-width: 760px) {
-        .weekly-planning {
-          padding: 14px 14px 32px;
-        }
         .planning-steps {
           gap: 5px;
         }
@@ -1193,9 +1195,6 @@ const MAX_CHAT_MEALS = 28;
         }
       }
       @media (max-width: 389px) {
-        .weekly-planning {
-          padding-inline: 10px;
-        }
         .planning-week-controls {
           width: 100%;
         }

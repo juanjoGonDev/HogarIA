@@ -186,6 +186,18 @@ function isRecipeDetailLevel(value: string | null): value is DetailLevel {
         </div>
 
         <div class="recipes__filter-row">
+          <!-- Quick Filters -->
+          <div class="recipes__quick-filters">
+            <app-filter-tag
+              *ngFor="let filter of quickFilters"
+              [selected]="activeFilter() === filter.value"
+              [touchTarget]="true"
+              (onClick)="setFilter(filter.value)"
+            >
+              <app-icon [name]="filter.icon" [size]="16" [label]="null" />
+              {{ filter.labelKey | t }}
+            </app-filter-tag>
+          </div>
           <div
             class="recipes__browse-toolbar"
             [class.recipes__browse-toolbar--with-clear]="
@@ -254,19 +266,6 @@ function isRecipeDetailLevel(value: string | null): value is DetailLevel {
                 </button>
               </div>
             </div>
-          </div>
-
-          <!-- Quick Filters -->
-          <div class="recipes__quick-filters">
-            <app-filter-tag
-              *ngFor="let filter of quickFilters"
-              [selected]="activeFilter() === filter.value"
-              [touchTarget]="true"
-              (onClick)="setFilter(filter.value)"
-            >
-              <app-icon [name]="filter.icon" [size]="16" [label]="null" />
-              {{ filter.labelKey | t }}
-            </app-filter-tag>
           </div>
         </div>
 

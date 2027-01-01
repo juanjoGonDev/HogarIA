@@ -368,7 +368,7 @@
 .plan-setup__dwelling-icon {
   display: grid;
   width: 42px;
-  height: 42px;
+  height: var(--button-control-height);
   place-items: center;
   color: var(--text-primary);
   line-height: 1;

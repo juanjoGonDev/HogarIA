@@ -164,6 +164,8 @@
   --button-control-padding-inline: var(--space-4);
   --button-control-font-size: var(--text-sm);
   --calendar-action-width: 96px;
+  /* Room a bar pinned to the bottom leaves for the floating assistant button. */
+  --assistant-clearance: 0px;
 
   /* ─── Border Radius ─── */
   --radius-none: 0;
@@ -795,6 +797,66 @@ html {
   overflow-x: clip;
 }
 
+/* Where a sticky bar must stop: below the phone header. */
+:root {
+  --sticky-top: calc(56px + var(--hogaria-safe-area-top));
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --sticky-top: var(--hogaria-safe-area-top);
+  }
+}
+
+/* The interface answers to the finger like a native app: only what is read or written can be selected. */
+button,
+summary,
+label,
+[role='button'],
+[role='tab'],
+[role='switch'],
+[role='option'] {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable],
+  pre,
+  code,
+  p:not(button *, a *, label *, summary *) {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  button:active:not(:disabled),
+  summary:active,
+  a:active {
+    opacity: 0.7;
+  }
+}
+
+/* An installed app must not reload, and lose a half-written form, by pulling the page down. */
+@media (display-mode: standalone) {
+  html {
+    overscroll-behavior-y: none;
+  }
+}
+
 app-main-layout .layout > .sidebar .sidebar__header,
 app-main-layout .layout > .sidebar .sidebar__nav,
 app-main-layout .layout > .sidebar .sidebar__footer {
@@ -1182,6 +1244,12 @@ app-main-layout .main [data-form-bar] {
   }
 }
 
+@media (min-width: 1024px) {
+  :root {
+    --assistant-clearance: 72px;
+  }
+}
+
 /*
  * En movil el titulo y el «volver» viven en la barra superior (`main-layout`). La pantalla conserva los suyos
  * para escritorio y lectores de pantalla: `app-bar-title` se oculta solo a la vista y `data-app-bar="back"` lo pulsa
@@ -1197,6 +1265,11 @@ app-main-layout .main [data-form-bar] {
     overflow: hidden !important;
     clip-path: inset(50%) !important;
     white-space: nowrap !important;
+  }
+
+  /* Once its title moves to the header, an empty wrapper must not leave a gap. */
+  :has(> .app-bar-title:only-child) {
+    display: contents !important;
   }
 
   [data-app-bar='back'] {

@@ -93,7 +93,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
           <app-icon-button
             icon="refresh"
             [label]="'shopping_lists.actualizar' | t"
-            size="sm"
+            size="md"
             variant="ghost"
             [spin]="refreshing()"
             (onClick)="refresh()"
@@ -101,7 +101,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
           <app-icon-button
             [icon]="creating() ? 'close' : 'add'"
             [label]="creating() ? ('common.cancel' | t) : ('shopping_lists.nueva_lista' | t)"
-            size="sm"
+            size="md"
             variant="soft"
             (onClick)="creating.set(!creating())"
             data-test="new-list"
@@ -576,7 +576,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
       .tray__head-actions {
         display: flex;
         align-items: center;
-        gap: var(--space-1);
+        gap: var(--space-2);
       }
       .tray__new {
         display: inline-flex;
@@ -590,7 +590,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         font-weight: var(--font-semibold);
         font-family: inherit;
         padding: var(--space-2) var(--space-3);
-        min-height: 40px;
+        min-height: var(--button-control-height);
         cursor: pointer;
       }
       /* En el movil el boton de texto sobra: el icono de mas ya dice lo mismo y deja
@@ -601,7 +601,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         }
         .tray__new,
         .tray__head-actions app-shopping-suggested {
-          flex: 1 1 0;
+          flex: 1 1 auto;
           min-width: 0;
           min-height: 44px;
           justify-content: center;
@@ -634,7 +634,7 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
       .tray__field input,
       .tray__edit-input {
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         padding: var(--space-2) var(--space-3);
@@ -960,6 +960,9 @@ const PAGE_SIZES: { value: string; labelKey: TranslationKey }[] = [
         .tray__tab,
         .tray__filter-toggle {
           min-height: 44px;
+        }
+        .tray__head > :first-child {
+          display: contents;
         }
         .tray__subtitle,
         .tray__row--head,

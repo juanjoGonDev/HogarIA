@@ -65,7 +65,7 @@ const FINISHED = ['review', 'confirmed', 'failed', 'stopped'] as const;
         display: inline-flex;
         align-items: center;
         justify-self: start;
-        min-height: 44px;
+        padding-block: var(--space-1);
         color: var(--text-secondary);
         font-size: var(--text-sm);
         text-decoration: none;

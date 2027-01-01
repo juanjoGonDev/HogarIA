@@ -1,6 +1,8 @@
 // Los dos historiales: tickets y actividad de la IA.
 export const historyEs = {
   'history.buscar': 'Buscar',
+  'history.filtros': 'Filtros',
+  'history.filtros_n': 'Filtros ({n})',
   'history.buscar_ticket': 'Tienda, producto o archivo',
   'history.buscar_ia': 'Producto o tienda',
   'history.desde': 'Desde',
@@ -62,6 +64,8 @@ export const historyEs = {
 
 export const historyEn: Record<keyof typeof historyEs, string> = {
   'history.buscar': 'Search',
+  'history.filtros': 'Filters',
+  'history.filtros_n': 'Filters ({n})',
   'history.buscar_ticket': 'Store, product or file',
   'history.buscar_ia': 'Product or store',
   'history.desde': 'From',

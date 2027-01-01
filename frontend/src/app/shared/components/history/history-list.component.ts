@@ -1,4 +1,12 @@
-import { Component, OnDestroy, TemplateRef, computed, contentChild, input } from '@angular/core';
+import {
+  Component,
+  OnDestroy,
+  TemplateRef,
+  computed,
+  contentChild,
+  input,
+  signal
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '../../../core/pipes/translate.pipe';
@@ -41,16 +49,32 @@ export interface HistoryField {
   ],
   template: `
     <div class="history" data-test="history-list">
-      <div class="history__filters" role="search">
+      <div class="history__bar" role="search">
+        <label class="visually-hidden" for="history-search">{{ 'history.buscar' | t }}</label>
         <app-input
           class="history__search"
           id="history-search"
           type="search"
-          [label]="'history.buscar' | t"
           [placeholder]="searchHint()"
           [ngModel]="history().filters()['q'] ?? ''"
           (ngModelChange)="search($event)"
         />
+        <app-button
+          variant="outline"
+          type="button"
+          [touchTarget]="true"
+          [expanded]="open()"
+          (onClick)="open.set(!open())"
+          data-test="history-filters-toggle"
+        >
+          <app-icon name="filter_list" [size]="18" [label]="null" />
+          {{
+            active() === 0 ? ('history.filtros' | t) : ('history.filtros_n' | t: { n: active() })
+          }}
+        </app-button>
+      </div>
+
+      <div class="history__filters" [hidden]="!open()">
         @for (field of fields(); track field.id) {
           @if (field.options; as options) {
             <app-picker
@@ -70,38 +94,37 @@ export interface HistoryField {
             />
           }
         }
+        <details class="history__retention" data-test="history-retention">
+          <summary>
+            <span>{{ 'history.borrado' | t }}</span>
+            <span class="history__hint">{{
+              history().retentionDays() === null
+                ? ('history.borrado_apagado' | t)
+                : ('history.borrado_dias' | t: { n: history().retentionDays() })
+            }}</span>
+            <app-icon class="history__caret" name="expand_more" [size]="20" [label]="null" />
+          </summary>
+          <p class="history__hint" id="history-retention-hint">{{ retentionHint() }}</p>
+          <div class="history__setting">
+            <span id="history-retention-label">{{ 'history.borrado_activar' | t }}</span>
+            <app-switch
+              labelledBy="history-retention-label"
+              describedBy="history-retention-hint"
+              [checked]="history().retentionDays() !== null"
+              (checkedChange)="history().saveRetention($event ? defaultDays : null)"
+            />
+          </div>
+          @if (history().retentionDays() !== null) {
+            <app-picker
+              id="history-retention-days"
+              [label]="'history.borrado_plazo' | t"
+              [options]="dayOptions()"
+              [value]="'' + history().retentionDays()"
+              (valueChange)="saveDays($event)"
+            />
+          }
+        </details>
       </div>
-
-      <details class="history__retention" data-test="history-retention">
-        <summary>
-          <span>{{ 'history.borrado' | t }}</span>
-          <span class="history__hint">{{
-            history().retentionDays() === null
-              ? ('history.borrado_apagado' | t)
-              : ('history.borrado_dias' | t: { n: history().retentionDays() })
-          }}</span>
-          <app-icon class="history__caret" name="expand_more" [size]="20" [label]="null" />
-        </summary>
-        <p class="history__hint" id="history-retention-hint">{{ retentionHint() }}</p>
-        <div class="history__setting">
-          <span id="history-retention-label">{{ 'history.borrado_activar' | t }}</span>
-          <app-switch
-            labelledBy="history-retention-label"
-            describedBy="history-retention-hint"
-            [checked]="history().retentionDays() !== null"
-            (checkedChange)="history().saveRetention($event ? defaultDays : null)"
-          />
-        </div>
-        @if (history().retentionDays() !== null) {
-          <app-picker
-            id="history-retention-days"
-            [label]="'history.borrado_plazo' | t"
-            [options]="dayOptions()"
-            [value]="'' + history().retentionDays()"
-            (valueChange)="saveDays($event)"
-          />
-        }
-      </details>
 
       @if (history().items().length > 0) {
         <p class="history__hint" role="status" data-test="history-total">
@@ -166,7 +189,22 @@ export interface HistoryField {
         gap: var(--space-3);
       }
 
+      .history__filters[hidden] {
+        display: none;
+      }
+
+      .history__bar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
       .history__search {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .history__retention {
         grid-column: 1 / -1;
       }
 
@@ -183,7 +221,7 @@ export interface HistoryField {
       .history__retention {
         padding-inline: var(--space-3);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         font-size: var(--text-sm);
       }
 
@@ -219,16 +257,7 @@ export interface HistoryField {
 
       @media (min-width: 768px) {
         .history__filters {
-          display: flex;
-        }
-
-        .history__filters > * {
-          flex: 1 1 0;
-          min-width: 0;
-        }
-
-        .history__filters > .history__search {
-          flex-grow: 2;
+          grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
         }
       }
     `
@@ -243,6 +272,10 @@ export class HistoryListComponent<T extends { id: string }> implements OnDestroy
   readonly row = contentChild.required<TemplateRef<{ $implicit: T }>>(TemplateRef);
 
   readonly defaultDays = DEFAULT_DAYS;
+  readonly open = signal(false);
+  readonly active = computed(
+    () => this.fields().filter(({ id }) => this.history().filters()[id]).length
+  );
   readonly filtered = computed(() => Object.values(this.history().filters()).some(Boolean));
   readonly dayOptions = computed<PickerOption[]>(() => {
     this.i18n.changeTick();

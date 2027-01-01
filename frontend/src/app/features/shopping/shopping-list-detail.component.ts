@@ -367,7 +367,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         <app-icon-button
           icon="tune"
           [label]="'shopping_list_detail.vista' | t"
-          size="sm"
+          size="md"
           variant="soft"
           data-test="shopping-view-open"
           (onClick)="viewOpen.set(true)"
@@ -379,7 +379,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
               ? ('shopping_list_detail.quitar_la_seleccion' | t)
               : ('shopping_list_detail.seleccionar_todo' | t)
           "
-          size="sm"
+          size="md"
           variant="soft"
           data-test="select-all"
           (onClick)="toggleSelectAll()"
@@ -1764,6 +1764,14 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       .detail__tabs-spacer {
         flex: 1 1 auto;
       }
+      @media (max-width: 720px) {
+        .detail__tabs-spacer {
+          margin-left: calc(-1 * var(--space-2));
+        }
+        .detail__tabs .detail__tab {
+          padding-inline: var(--space-2);
+        }
+      }
       .detail__tab {
         display: inline-flex;
         align-items: center;
@@ -1848,7 +1856,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         width: 62px;
         text-align: center;
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         min-height: 36px;
@@ -1862,8 +1870,9 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         border: 1px dashed var(--primary);
         background: transparent;
         color: var(--primary-dark);
-        border-radius: var(--radius-full);
-        padding: 3px var(--space-2);
+        min-height: var(--button-control-height);
+        border-radius: var(--radius-lg);
+        padding: 3px var(--space-3);
         font-size: var(--text-xs);
         font-family: inherit;
         cursor: pointer;
@@ -2143,9 +2152,9 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         border-radius: var(--radius-lg);
         background: var(--bg-secondary);
         color: var(--text-primary);
-        padding: var(--space-3);
+        padding: var(--space-2) var(--space-3);
         font-size: var(--text-base);
-        min-height: 48px;
+        height: var(--button-control-height);
       }
       .detail__ghost {
         border: 1px solid var(--border-default);
@@ -2174,7 +2183,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
       .detail__paste textarea {
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         padding: var(--space-2);
@@ -2203,7 +2212,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         border: 1px solid var(--border-default);
         background: var(--bg-secondary);
         color: var(--text-secondary);
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-lg);
         padding: var(--space-2) var(--space-3);
         font-size: var(--text-sm);
         cursor: pointer;
@@ -2259,7 +2268,9 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
       .detail__rail {
         position: absolute;
-        inset: 0 0 0 auto;
+        inset: 1px 1px 1px auto;
+        overflow: hidden;
+        border-radius: inherit;
         display: flex;
         align-items: stretch;
       }
@@ -2368,7 +2379,8 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         justify-content: space-between;
         gap: var(--space-3);
         flex-wrap: wrap;
-        padding: var(--space-3);
+        padding: var(--space-3) max(var(--space-3), var(--assistant-clearance)) var(--space-3)
+          var(--space-3);
         background: var(--bg-secondary);
         border: 1px solid var(--border-default);
         border-radius: var(--radius-xl);
@@ -2407,7 +2419,9 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         }
         .detail__bar-actions {
           flex: 1 1 100%;
-          gap: var(--space-1);
+        }
+        .detail__discount {
+          padding-inline: var(--space-2);
         }
         .detail__bar-actions app-button {
           margin-left: auto;
@@ -2537,7 +2551,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       .detail__field input,
       .detail__field select {
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         padding: var(--space-3);
@@ -2809,7 +2823,7 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       .detail__tab {
         padding: var(--space-2) var(--space-3);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-lg);
         background: var(--bg-secondary);
         color: var(--text-secondary);
         font-size: var(--text-sm);

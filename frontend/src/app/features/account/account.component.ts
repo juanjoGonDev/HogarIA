@@ -655,6 +655,7 @@ const ACCOUNT_TABS = ['account', 'security', 'info'] as const;
       }
       .account__input {
         width: 100%;
+        height: var(--button-control-height);
         padding: var(--space-2) var(--space-3);
         border: 1px solid var(--border-default);
         border-radius: var(--radius-lg);

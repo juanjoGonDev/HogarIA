@@ -25,7 +25,7 @@ test.describe('Pestañas y URL', () => {
 
     // Volver a la pestaña por defecto limpia el parametro
     await page.locator('.tab', { hasText: 'Ingredientes' }).click();
-    await expect(page.locator('.suggestions__title')).toBeVisible();
+    await expect(page.locator('input#search, .empty-state').first()).toBeVisible();
     await expect(page).not.toHaveURL(/[?&]tab=/);
   });
 
@@ -106,7 +106,7 @@ test.describe('Pestañas y URL', () => {
     // Quitar los dos filtros deja la URL limpia: el estado vacio no se inventa un parametro.
     await page.fill('input#search', '');
     await picker.locator('.picker__trigger').click();
-    await picker.locator('.picker__option').filter({ hasText: 'Todos' }).first().click();
+    await picker.locator('.picker__option').filter({ hasText: 'Categorías' }).first().click();
     await expect(page).not.toHaveURL(/buscar=/);
     await expect(page).not.toHaveURL(/category=/);
 

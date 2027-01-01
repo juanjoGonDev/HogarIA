@@ -163,6 +163,7 @@ export type InputSize = 'sm' | 'md' | 'lg';
       }
 
       .input--md {
+        height: var(--button-control-height);
         padding: var(--space-2) var(--space-3);
       }
 

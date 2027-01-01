@@ -1973,7 +1973,7 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
         width: 100%;
         min-height: var(--button-control-height);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         padding: var(--space-3);
@@ -2326,7 +2326,7 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
         min-height: var(--button-control-height);
         padding: var(--space-2) var(--space-3);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         font: inherit;
@@ -2397,7 +2397,7 @@ const DIFFICULTIES: Array<{ value: string; labelKey: TranslationKey }> = [
         min-height: 76px;
         padding: var(--space-3);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         font: inherit;

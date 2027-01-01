@@ -38,7 +38,8 @@ async function seed(page: Page) {
     'Calabacín',
     'Huevos',
     'Pan integral',
-    'Queso fresco'
+    'Queso fresco',
+    ...Array.from({ length: 24 }, (_, index) => `Producto ${index + 1}`)
   ].entries())
     items.push(
       await post('/api/pantry/ingredients', {
@@ -51,7 +52,15 @@ async function seed(page: Page) {
       })
     );
   const list = await post('/api/shopping/lists', { name: 'Compra semanal', store: 'Mercado' });
-  for (const name of ['Tomates', 'Leche', 'Pan de molde', 'Pollo', 'Aceite de oliva', 'Manzanas'])
+  for (const name of [
+    'Tomates',
+    'Leche',
+    'Pan de molde',
+    'Pollo',
+    'Aceite de oliva',
+    'Manzanas',
+    ...Array.from({ length: 14 }, (_, index) => `Artículo ${index + 1}`)
+  ])
     await post(`/api/shopping/lists/${list.id}/items`, { name, quantity: 2, unit: 'unit' });
   await post('/api/shopping/lists', { name: 'Fiesta de cumpleaños' });
   const recipes = [];
@@ -162,6 +171,10 @@ test('captura y mide todas las pantallas', async ({ page }, testInfo) => {
     await page.screenshot({
       path: join(OUTPUT, `${name}-${width}.png`),
       fullPage: true,
+      animations: 'disabled'
+    });
+    await page.screenshot({
+      path: join(OUTPUT, `${name}-${width}-fold.png`),
       animations: 'disabled'
     });
     shots.push({ name, width, ...metrics });
@@ -312,5 +325,270 @@ test('cada pantalla cabe y se toca bien en movil y tableta, en claro y oscuro', 
       });
     }
   }
+  expect(problems).toEqual([]);
+});
+
+test('las tablas dejan a la vista buscar, filtrar y paginar mientras se recorren', async ({
+  page
+}) => {
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  await seed(page);
+  const phone = page.viewportSize()!.width < 720;
+  for (const path of ['/pantry', '/pantry/catalogo', '/pantry/categories', '/pantry/products']) {
+    await page.goto(path);
+    const table = page.locator('app-data-table');
+    const rows = table.locator('.tabla__fila');
+    await expect(rows.nth(12)).toBeAttached();
+    const first = await rows.first().boundingBox();
+    if (phone)
+      expect(first!.y, `${path}: primera fila`).toBeLessThan(page.viewportSize()!.height * 0.55);
+    await rows.nth(12).evaluate((row) => row.scrollIntoView({ block: 'center' }));
+    for (const control of [
+      table.locator('input[type="search"]'),
+      table.locator('[data-test="tabla-siguiente"]'),
+      table.locator('[data-test="tabla-rango"]'),
+      table.locator('[data-test="tabla-tamano"]'),
+      (await table.locator('[data-test="tabla-hoja-abrir"]').isVisible())
+        ? table.locator('[data-test="tabla-hoja-abrir"]')
+        : table.locator('[data-test^="tabla-filtro-"]').first()
+    ]) {
+      const reachable = await control.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return element.contains(top) || !!top?.contains(element);
+      });
+      expect(reachable, `${path}: ${control}`).toBe(true);
+    }
+  }
+});
+
+test('ninguna tabla deja un boton de fila fuera de alcance en escritorio', async ({
+  page
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Mide anchos de escritorio.');
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  await seed(page);
+  const hidden: string[] = [];
+  for (const width of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/pantry', '/pantry/catalogo', '/pantry/categories', '/pantry/products']) {
+      await page.goto(path);
+      const last = page.locator('.tabla__fila').nth(2).locator('button').last();
+      // The page transition covers everything for a moment.
+      const reachable = await expect
+        .poll(
+          () =>
+            last.evaluate((element) => {
+              element.scrollIntoView({ block: 'center', inline: 'nearest' });
+              const box = element.getBoundingClientRect();
+              return element.contains(
+                document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+              );
+            }),
+          { timeout: 3_000 }
+        )
+        .toBe(true)
+        .then(
+          () => true,
+          () => false
+        );
+      if (!reachable) hidden.push(`${path}@${width}`);
+    }
+  }
+  expect(hidden).toEqual([]);
+});
+
+test('en tactil la interfaz no se selecciona y lo que se lee o escribe si', async ({
+  page
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chrome', 'Necesita puntero tactil.');
+  await registerWithHousehold(page, '/receipts', 'Marta');
+  const selection = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element) => getComputedStyle(element).userSelect);
+  expect(await selection('main h2')).not.toBe('text');
+  expect(await selection('button span')).not.toBe('text');
+  expect(await selection('main p')).toBe('text');
+  await page.goto('/receipts/history');
+  expect(await selection('input[type="search"]')).toBe('text');
+  const heading = page.locator('button', { hasText: 'Filtros' });
+  await heading.dblclick();
+  expect(await page.evaluate(() => getSelection()?.toString() ?? '')).toBe('');
+});
+
+test('el tabulador sigue el orden de lectura', async ({ page }) => {
+  test.setTimeout(180_000);
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  const problems: string[] = [];
+  for (const [name, path] of appRoutes(await seed(page))) {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await page.waitForLoadState('networkidle', { timeout: 2_000 }).catch(() => undefined);
+    const jumps = await page.evaluate(() => {
+      // A bar pinned to the screen is read where it was written, not where it floats.
+      const pinned = (element: Element | null): boolean =>
+        !!element &&
+        (['fixed', 'sticky'].includes(getComputedStyle(element).position) ||
+          pinned(element.parentElement));
+      const stops = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          'main button, main a[href], main input, main select, main textarea, main summary, main [tabindex]'
+        )
+      ).filter(
+        (element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(':disabled') &&
+          element.getClientRects().length > 0 &&
+          !element.closest('.tl') &&
+          !pinned(element)
+      );
+      const found = stops.filter(({ tabIndex }) => tabIndex > 0).map(() => 'tabindex positivo');
+      for (let index = 1; index < stops.length; index++) {
+        const before = stops[index - 1].getBoundingClientRect();
+        const next = stops[index].getBoundingClientRect();
+        // Going up is only right when the next stop starts another column.
+        if (next.bottom <= before.top && next.left < before.right) {
+          const label = (element: HTMLElement) =>
+            (element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 24) ||
+            element.id ||
+            element.className;
+          found.push(`${label(stops[index - 1])} -> ${label(stops[index])}`);
+        }
+      }
+      return found;
+    });
+    problems.push(...jumps.map((jump) => `${name}: ${jump}`));
+  }
+  expect(problems).toEqual([]);
+});
+
+test('los margenes coinciden y los controles vecinos miden lo mismo', async ({ page }) => {
+  test.setTimeout(240_000);
+  await registerWithHousehold(page, '/dashboard', 'Marta');
+  const routes = appRoutes(await seed(page));
+  const problems: string[] = [];
+  const edges: string[] = [];
+  const phone = page.viewportSize()!.width < 720;
+
+  for (const [name, path] of routes) {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await page.waitForLoadState('networkidle', { timeout: 2_000 }).catch(() => undefined);
+    const found = await page.evaluate(() => {
+      const main = document.querySelector('main')!;
+      const pinnedBar = (element: Element | null): Element | null =>
+        !element || ['fixed', 'sticky'].includes(getComputedStyle(element).position)
+          ? element
+          : pinnedBar(element.parentElement);
+      const painted = (element: Element) => {
+        const style = getComputedStyle(element);
+        return (
+          parseFloat(style.borderTopWidth) > 0 || !/, 0\)$|transparent/.test(style.backgroundColor)
+        );
+      };
+      const shown = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return (
+          box.width > 2 &&
+          box.height > 2 &&
+          style.visibility !== 'hidden' &&
+          style.opacity !== '0' &&
+          style.clipPath === 'none' &&
+          !element.closest('.tl')
+        );
+      };
+      const name = (element: Element) =>
+        (
+          element.getAttribute('data-test') ??
+          element.getAttribute('aria-label') ??
+          (element.textContent?.trim() || element.id || element.className)
+        ).slice(0, 30);
+      const controls = Array.from(
+        main.querySelectorAll('button, a, select, input:not([type="checkbox"], [type="radio"])')
+      ).filter((element) => shown(element) && painted(element));
+      const problems: string[] = [];
+      for (const [index, left] of controls.entries()) {
+        for (const right of controls.slice(index + 1)) {
+          if (left.contains(right) || right.contains(left)) continue;
+          // A pinned bar passes over what scrolls: they are not neighbours.
+          if (pinnedBar(left) !== pinnedBar(right)) continue;
+          const a = left.getBoundingClientRect();
+          const b = right.getBoundingClientRect();
+          const gap = Math.max(b.left - a.right, a.left - b.right);
+          const shared = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (gap < 0 || gap > 24 || shared < Math.min(a.height, b.height) / 2) continue;
+          const radius = [left, right].map((element) =>
+            Math.min(
+              parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0,
+              element.getBoundingClientRect().height / 2
+            )
+          );
+          const differences = [
+            Math.abs(a.height - b.height) > 1 &&
+              `alto ${a.height.toFixed(1)}/${b.height.toFixed(1)}`,
+            Math.abs(a.top + a.bottom - b.top - b.bottom) > 2 &&
+              `centro ${((a.top + a.bottom - b.top - b.bottom) / 2).toFixed(1)}`,
+            Math.abs(radius[0] - radius[1]) > 1 && `radio ${radius.join('/')}`
+          ].filter(Boolean);
+          if (differences.length)
+            problems.push(`${name(left)} | ${name(right)}: ${differences.join(', ')}`);
+        }
+      }
+      // Ordinary content scrolls away from under the floating assistant; a pinned bar never does.
+      const assistant = document
+        .querySelector('[data-test="ai-assistant-open"]')
+        ?.getBoundingClientRect();
+      for (const control of controls) {
+        const box = control.getBoundingClientRect();
+        if (
+          assistant &&
+          pinnedBar(control) &&
+          box.right > assistant.left &&
+          box.bottom > assistant.top &&
+          box.top < assistant.bottom &&
+          box.left < assistant.right
+        )
+          problems.push(`${name(control)}: tapado por el asistente`);
+      }
+      // What is drawn: the outer edge of each screen, whatever its blocks are called.
+      const drawn: DOMRect[] = [];
+      const visit = (element: Element) => {
+        if (!shown(element) && getComputedStyle(element).display !== 'contents') {
+          if (getComputedStyle(element).clipPath !== 'none') return;
+        }
+        const text = Array.from(element.childNodes).some(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()
+        );
+        if (
+          shown(element) &&
+          getComputedStyle(element).position !== 'fixed' &&
+          (text || painted(element) || element.matches('svg, img, input'))
+        ) {
+          drawn.push(element.getBoundingClientRect());
+          return;
+        }
+        for (const child of Array.from(element.children)) visit(child);
+      };
+      for (const child of Array.from(main.children)) visit(child);
+      const bar = innerWidth < 1024 ? 56 : 0;
+      return {
+        problems: [...new Set(problems)],
+        left: Math.round(Math.min(...drawn.map((box) => box.left))),
+        right: Math.round(innerWidth - Math.max(...drawn.map((box) => box.right))),
+        top: Math.round(Math.min(...drawn.map((box) => box.top)) + scrollY - bar)
+      };
+    });
+    problems.push(...found.problems.map((problem) => `${name}: ${problem}`));
+    // The phone calendar fills the screen edge to edge on purpose.
+    if (phone && name !== 'calendar' && found.top !== 16)
+      problems.push(`${name}: empieza a ${found.top} px de la barra, no a 16`);
+    edges.push(`${name}: ${found.left}/${found.right}/${found.top}`);
+  }
+  mkdirSync(OUTPUT, { recursive: true });
+  writeFileSync(
+    join(OUTPUT, `geometry-${phone ? 'phone' : 'desktop'}.txt`),
+    [...problems, '', ...edges].join('\n')
+  );
   expect(problems).toEqual([]);
 });

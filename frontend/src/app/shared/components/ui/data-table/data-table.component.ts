@@ -4,6 +4,7 @@ import {
   ContentChildren,
   DestroyRef,
   Directive,
+  ElementRef,
   EventEmitter,
   HostListener,
   Input,
@@ -16,7 +17,8 @@ import {
   effect,
   inject,
   input,
-  signal
+  signal,
+  viewChild
 } from '@angular/core';
 import { CommonModule, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -107,21 +109,20 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
     TranslatePipe
   ],
   template: `
-    <div class="tabla">
-      <div class="tabla__buscar"><ng-content select="[data-tabla-buscar]"></ng-content></div>
-
-      <div class="tabla__barra-movil">
+    <div class="tabla" [class.tabla--cabe]="cabe()">
+      <div class="tabla__cab">
+        <div class="tabla__buscar"><ng-content select="[data-tabla-buscar]"></ng-content></div>
         <button type="button" class="movil" (click)="abrirHoja()" data-test="tabla-hoja-abrir">
-          <app-icon name="filter_list" [size]="16" [label]="null" />
-          <span>{{ 'ui.tabla_ordenar_y_filtrar' | t }}</span>
+          <app-icon name="filter_list" [size]="20" [label]="null" />
+          <span class="visually-hidden">{{ 'ui.tabla_ordenar_y_filtrar' | t }}</span>
           @if (nFiltros() > 0) {
             <span class="movil__marca">{{ nFiltros() }}</span>
           }
         </button>
       </div>
 
-      <div class="tabla__lienzo">
-        <table class="tabla__el">
+      <div class="tabla__lienzo" #lienzo>
+        <table class="tabla__el" #tablaEl>
           <thead>
             <tr>
               @if (seleccionable()) {
@@ -642,15 +643,24 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         border: 1px solid var(--border-default);
         border-radius: var(--radius-lg);
         background: var(--bg-secondary);
-        overflow: hidden;
+        /* clip, not hidden: the search bar and the pager stick to the screen while the rows scroll. */
+        overflow: clip;
+        --tabla-cab: 68px;
       }
-      .tabla__buscar:empty {
-        display: none;
+      .tabla__cab {
+        position: sticky;
+        top: var(--sticky-top);
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        height: var(--tabla-cab);
+        padding: 0 var(--space-4);
+        background: var(--bg-secondary);
       }
       .tabla__buscar {
-        /* Padding continuo: la caja de busqueda respira igual por arriba y por abajo; con el de abajo a
-           cero, el buscador se veia pegado a la tabla (## 12af). */
-        padding: var(--space-3) var(--space-4);
+        flex: 1;
+        min-width: 0;
       }
       /* El lote se proyecta al pie de la tarjeta: la barra en si es position:fixed (regla F de la ## 12ad,
        estilo del cascon que la pinta); aqui solo se reserva el hueco para que la ultima fila jamas quede tapada. */
@@ -847,18 +857,24 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       /* ── pie con paginacion ── */
       .tabla__pie {
         /* Las filas moviles son position:relative y sin esto se pintarian EN el pie, tapando el picker. */
-        position: relative;
+        position: sticky;
+        bottom: 0;
         z-index: 1;
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: var(--space-2) var(--space-4);
-        padding: var(--space-2) var(--space-1);
+        padding: var(--space-2) max(var(--space-3), var(--assistant-clearance)) var(--space-2)
+          var(--space-3);
+        padding-bottom: calc(var(--space-2) + var(--hogaria-safe-area-bottom));
+        border-top: 1px solid var(--border-default);
+        background: var(--bg-secondary);
         font-size: var(--text-xs);
         color: var(--text-secondary);
       }
       .pie__rango {
+        white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
       .pie__tam {
@@ -935,8 +951,26 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       /* En el movil estrecho el paginador se pliega: flechas + «Pagina x de y», sin la hilera de numeros (D). */
       @media (max-width: 640px) {
         .pag__numeros,
+        .pag__cta,
         .pag--canto {
           display: none;
+        }
+        .pag {
+          width: var(--button-control-height);
+          height: var(--button-control-height);
+          border-radius: var(--radius-lg);
+        }
+        .tabla__pie {
+          flex-wrap: nowrap;
+          gap: var(--space-2);
+        }
+      }
+      @media (max-width: 360px) {
+        .tabla__pie {
+          flex-wrap: wrap;
+        }
+        .pie__rango {
+          flex-basis: 100%;
         }
       }
       @media (min-width: 641px) {
@@ -1070,22 +1104,18 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       }
 
       /* ── hoja inferior del movil ── */
-      .tabla__barra-movil {
-        display: none;
-      }
       .movil {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        gap: var(--space-2);
+        position: relative;
+        display: none;
+        flex: none;
+        place-items: center;
+        width: 44px;
+        height: 44px;
         font: inherit;
-        font-size: var(--text-sm);
-        font-weight: var(--font-medium);
         color: var(--text-primary);
         background: var(--bg-secondary);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-full);
-        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius-lg);
         cursor: pointer;
       }
       .movil:hover {
@@ -1097,6 +1127,9 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       }
 
       .movil__marca {
+        position: absolute;
+        top: -4px;
+        right: -4px;
         font-size: 11px;
         color: var(--primary-dark);
         background: var(--primary-subtle);
@@ -1113,7 +1146,10 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
       .tabla__hoja {
         position: fixed;
         left: 0;
-        right: 0;
+        right: var(--assistant-clearance);
+        box-sizing: border-box;
+        max-width: 560px;
+        margin-left: auto;
         bottom: 0;
         z-index: 60;
         max-height: 78vh;
@@ -1271,11 +1307,27 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         padding: 0 0 var(--space-2);
       }
 
+      /* Wide enough for every column: without sideways scroll the headings can stay in view too. */
+      .tabla--cabe .tabla__lienzo {
+        overflow-x: clip;
+      }
+      .tabla--cabe .tabla__th {
+        top: calc(var(--sticky-top) + var(--tabla-cab));
+      }
+      .tabla:not(.tabla--cabe) .movil {
+        display: grid;
+      }
+
       /* ── el reflujo a tarjetas por debajo de 720 ── */
       @media (max-width: 719px) {
-        .tabla__barra-movil {
-          display: block;
-          padding: 0 var(--space-4) var(--space-2);
+        .tabla {
+          --tabla-cab: 60px;
+        }
+        .tabla__cab {
+          padding: 0 var(--space-3);
+        }
+        .movil {
+          display: grid;
         }
         .tabla__lienzo {
           overflow: visible;
@@ -1295,8 +1347,15 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
           align-items: center;
           gap: var(--space-1);
           min-height: 64px;
-          padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1);
+          padding: var(--space-2) var(--space-1);
           border-bottom: 1px solid var(--border-default);
+        }
+        /* A 44px control already carries its own air; bare text takes the padding of the header. */
+        .tabla__td:first-child:not(.tabla__td--check) {
+          margin-left: var(--space-2);
+        }
+        .tabla__td:last-child:not(:has(button, a)) {
+          margin-right: var(--space-2);
         }
         .tabla__fila:last-child {
           border-bottom: 0;
@@ -1324,6 +1383,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         }
         .tabla__detalle {
           display: flex;
+          margin-top: var(--space-1);
           flex-wrap: wrap;
           align-items: center;
           gap: var(--space-1) var(--space-3);
@@ -1384,6 +1444,11 @@ export class DataTableComponent implements AfterContentInit, OnInit {
     return { titulo: en('titulo'), detalle: en('detalle', 'detalle-etiqueta'), final: en('final') };
   });
 
+  private readonly lienzo = viewChild.required<ElementRef<HTMLElement>>('lienzo');
+  private readonly tablaEl = viewChild.required<ElementRef<HTMLElement>>('tablaEl');
+  /** Sideways scroll traps the headings, so a table that needs it offers their filters in a button. */
+  protected readonly cabe = signal(true);
+
   readonly orden = signal<OrdenTabla>([]);
   readonly filtros = signal<Readonly<Record<string, FiltroColumna | undefined>>>({});
   readonly pagina = signal(1);
@@ -1412,6 +1477,13 @@ export class DataTableComponent implements AfterContentInit, OnInit {
       this.consultaMovil.removeEventListener('change', alCambiarAncho)
     );
     afterNextRender(() => {
+      const lienzo = this.lienzo().nativeElement;
+      const tabla = this.tablaEl().nativeElement;
+      const medir = () => this.cabe.set(tabla.offsetWidth <= lienzo.clientWidth);
+      const observador = new ResizeObserver(medir);
+      observador.observe(lienzo);
+      observador.observe(tabla);
+      this.destroyRef.onDestroy(() => observador.disconnect());
       const reposicionar = () => {
         if (this.menu()?.sup === 'cabezal') this.ajustarAncla();
       };

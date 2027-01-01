@@ -322,7 +322,7 @@ import { RECIPE_MEASUREMENT_UNITS } from '../recipes/recipe-detail.util';
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-height: 42px;
+        min-height: var(--button-control-height);
         padding: 8px 14px;
         border: 1px solid var(--border-default);
         border-radius: 10px;
