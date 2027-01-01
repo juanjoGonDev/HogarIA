@@ -10,7 +10,7 @@ Que productos, platos y pasos de receta tengan una foto realista sin buscarla a 
 - **Solo con capacidad anunciada.** Se genera si el modelo configurado anuncia `image` en `modalities.output` de `/v1/models`. Un proveedor que no lo anuncia nunca recibe estas peticiones, así que no hay costes inesperados.
 - **Biblioteca por concepto.** Cada foto se guarda con una clave genérica (`product`, `dish` o `step` más el nombre normalizado, sin tamaños). Antes de generar se busca en la biblioteca, que comparten todos los hogares de la instalación.
 - **Pasos.** Una petición de texto traduce los pasos de una receta a conceptos cortos y reutiliza los que ya existen. La petición de imagen recibe solo el concepto, nunca la receta.
-- **Revisión.** Otra petición, y por tanto otra conversación, mira la imagen y responde si muestra lo pedido, si es realista y si tiene textos, logos o deformidades. Si la rechaza, hay un segundo intento con el motivo. Si también falla, no se guarda nada y siguen las fotos de Wikimedia.
+- **Revisión.** Otra petición, y por tanto otra conversación, mira la imagen y responde si muestra lo pedido, si es realista y si tiene textos, logos o deformidades. Si la rechaza, se crea otra con el motivo, hasta cinco versiones. Si ninguna vale, no se guarda nada, siguen las fotos de Wikimedia y se vuelve a probar al día siguiente.
 - **Sin estorbar.** Se crea una foto cada cinco minutos como mucho, solo cuando la cola de esa IA está vacía, y alternando productos y recetas, lo más nuevo primero. Cada petición es un trabajo propio de la cola, así que lo que pida una persona pasa delante. Tras un fallo del proveedor, espera media hora.
 - **Nunca pisa una elección.** Un producto recibe la foto solo si no tiene ninguna. En recetas se muestra únicamente donde no hay foto elegida.
 - **Honestidad.** Se identifica como «Imagen generada con IA», sin autor ni licencia inventados.
@@ -27,6 +27,8 @@ Que productos, platos y pasos de receta tengan una foto realista sin buscarla a 
 - [x] La generación automática espera si hay otra petición de IA en cola y se detiene un tiempo si el proveedor falla.
 - [x] Un reinicio no deja fotos en espera para siempre.
 - [x] Las búsquedas de Wikimedia que no caben en la cola se reanudan solas, sin otro reinicio.
+- [x] Una petición cortada se repite hasta cinco veces; si sigue fallando, la foto vuelve a la cola al cabo de una hora.
+- [x] Si el proveedor avisa de que llegó a su límite de imágenes, no se insiste: se espera y se reintenta más tarde.
 - [x] Textos en español e inglés, escritorio y móvil, teclado y objetivos táctiles.
 - [x] Prueba real con webApi: producto y paso generados, revisados y guardados.
 

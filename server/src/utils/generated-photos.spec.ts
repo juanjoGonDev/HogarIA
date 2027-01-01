@@ -40,6 +40,7 @@ let reviews: Review[] = [];
 let imageResult: unknown = WEBP;
 let providerStatus = 200;
 let interruptions = 0;
+let interruptionCode = '';
 let stepAnswers: Record<string, string> = {};
 let imagePrompts: string[] = [];
 let textRequests: { name: string; body: any }[] = [];
@@ -53,7 +54,11 @@ const provider = vi.fn(async (input: string | URL | Request, init?: RequestInit)
   const body = JSON.parse(String(init?.body));
   if (interruptions > 0) {
     interruptions -= 1;
-    return Response.json({ id: 'resp_failed', status: 'failed', error: { type: 'server_error' } });
+    return Response.json({
+      id: 'resp_failed',
+      status: 'failed',
+      error: { type: 'server_error', code: interruptionCode }
+    });
   }
   if (providerStatus !== 200) return Response.json({ error: {} }, { status: providerStatus });
   if (body.tools) {
@@ -161,6 +166,7 @@ beforeEach(() => {
   imageResult = WEBP;
   providerStatus = 200;
   interruptions = 0;
+  interruptionCode = '';
   stepAnswers = {};
   imagePrompts = [];
   textRequests = [];
@@ -192,6 +198,14 @@ beforeEach(() => {
   ).run(configId, userId, homeId, modelName);
 });
 
+function retryInHours(key: string): number {
+  const retryAt = db
+    .prepare('SELECT retry_at FROM generated_photos WHERE key = ?')
+    .pluck()
+    .get(key) as number;
+  return Math.round((retryAt - Date.now()) / 3_600_000);
+}
+
 describe('automatic photos', () => {
   it('creates a reviewed product photo once and reuses it for the same product', async () => {
     addProduct('milk-1', 'Leche entera 1L');
@@ -219,23 +233,24 @@ describe('automatic photos', () => {
     expect(sent).not.toContain('photo@test.local');
   });
 
-  it('tells the second attempt what was wrong and keeps nothing after two rejections', async () => {
+  it('tells the next attempt what was wrong and keeps nothing after five rejections', async () => {
     addProduct('soap', 'Jabón de manos');
     reviews = [
       { ...GOOD_REVIEW, hasTextOrLogos: true, problem: 'There is a logo.' },
-      { ...GOOD_REVIEW, quality: 5, problem: 'Blurry.' }
+      ...Array.from({ length: 4 }, () => ({ ...GOOD_REVIEW, quality: 5, problem: 'Blurry.' }))
     ];
     const illustrator = illustration.createPhotoIllustrator(db);
 
     await illustrator.tick();
 
-    expect(imagePrompts).toHaveLength(2);
+    expect(imagePrompts).toHaveLength(5);
     expect(imagePrompts[1]).toContain('There is a logo.');
+    expect(retryInHours('product:jabon manos')).toBe(24);
     expect(imageOf('soap')).toBeNull();
     expect(statusOf('product:jabon manos')).toBe('failed');
     expect(db.prepare('SELECT COUNT(*) FROM recipe_image_assets').pluck().get()).toBe(0);
     expect(await illustrator.tick()).toBe(false);
-    expect(imagePrompts).toHaveLength(2);
+    expect(imagePrompts).toHaveLength(5);
   });
 
   it('shares one step photo between recipes that do the same thing', async () => {
@@ -323,14 +338,46 @@ describe('automatic photos', () => {
     warn.mockRestore();
   });
 
-  it('asks again when the provider is interrupted before answering', async () => {
+  it('asks again up to five times when the provider is interrupted', async () => {
     addProduct('rice', 'Arroz');
-    interruptions = 1;
+    interruptions = 5;
 
     expect(await illustration.createPhotoIllustrator(db).tick()).toBe(true);
 
     expect(imageOf('rice')).toMatch(/recipe-images/);
     expect(imagePrompts).toHaveLength(1);
+  });
+
+  it('returns to the queue later when every retry fails', async () => {
+    addProduct('rice', 'Arroz');
+    interruptions = 6;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await illustration.createPhotoIllustrator(db).tick();
+
+    expect(interruptions).toBe(0);
+    expect(statusOf('product:arroz')).toBe('failed');
+    expect(retryInHours('product:arroz')).toBe(1);
+    db.prepare('UPDATE generated_photos SET retry_at = 0').run();
+    expect(await illustration.createPhotoIllustrator(db).tick()).toBe(true);
+    expect(imageOf('rice')).toMatch(/recipe-images/);
+    warn.mockRestore();
+  });
+
+  it('waits instead of insisting when the provider reached its image limit', async () => {
+    addProduct('rice', 'Arroz');
+    interruptions = 6;
+    interruptionCode = 'rate_limit_exceeded';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await illustration.createPhotoIllustrator(db).tick();
+
+    expect(interruptions).toBe(5);
+    expect(retryInHours('product:arroz')).toBe(1);
+    expect(db.prepare('SELECT provider_error_code FROM ai_jobs').pluck().get()).toBe(
+      'rate_limit_exceeded'
+    );
+    warn.mockRestore();
   });
 
   it.each([

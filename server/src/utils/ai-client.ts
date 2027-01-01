@@ -119,9 +119,13 @@ export class AiCallError extends Error {
     if (this.code === 'TIMEOUT') return true;
     if (this.code !== 'PROVIDER') return false;
     if (
-      ['BACKGROUND_UNSUPPORTED', 'FILE_MISSING', 'RECEIPT_NOT_FOUND', 'INPUT_EXPIRED'].includes(
-        this.detail ?? ''
-      )
+      [
+        'BACKGROUND_UNSUPPORTED',
+        'FILE_MISSING',
+        'RECEIPT_NOT_FOUND',
+        'INPUT_EXPIRED',
+        'IMAGE_LIMIT'
+      ].includes(this.detail ?? '')
     ) {
       return false;
     }
@@ -665,7 +669,11 @@ async function awaitBackgroundResponse(input: BackgroundRequest): Promise<Backgr
         currentStatus === 'cancelled'
           ? 'AI provider cancelled the response'
           : 'AI provider request failed',
-        currentStatus === 'cancelled' ? 'PROVIDER_CANCELLED' : 'PROVIDER_FAILED'
+        currentStatus === 'cancelled' ? 'PROVIDER_CANCELLED' : 'PROVIDER_FAILED',
+        undefined,
+        providerError.type,
+        providerError.code,
+        providerError.param
       );
     }
     return null;
@@ -842,6 +850,11 @@ export async function callAIForImage(
     timeoutMs: aiOperationTimeoutMs(active.timeout),
     requestTimeoutMs: effectiveAiTimeoutMs(active.timeout),
     onDiagnostic: requestOptions?.onDiagnostic
+  }).catch((error: unknown) => {
+    // An image limit lasts minutes or hours, so asking again at once only wastes requests.
+    throw error instanceof AiCallError && error.providerErrorCode === 'rate_limit_exceeded'
+      ? new AiCallError('PROVIDER', error.message, 'IMAGE_LIMIT', error.providerHttpStatus)
+      : error;
   });
   const image = extractResponsesImage(response.payload);
   if (!image) throw new AiCallError('BAD_JSON', 'Invalid AI response format', 'IMAGE_MISSING');

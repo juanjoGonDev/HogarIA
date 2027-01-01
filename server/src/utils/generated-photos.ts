@@ -38,10 +38,11 @@ export interface PhotoPayer {
 }
 
 const MAX_SUBJECT_LENGTH = 80;
-const MAX_ATTEMPTS = 2;
+const MAX_ATTEMPTS = 5;
+const REQUEST_RETRIES = 5;
 const MIN_QUALITY = 7;
-const REJECTED_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
-const UNAVAILABLE_RETRY_MS = 6 * 60 * 60 * 1000;
+const REJECTED_RETRY_MS = 24 * 60 * 60 * 1000;
+const UNAVAILABLE_RETRY_MS = 60 * 60 * 1000;
 
 const PHOTO_STYLE = [
   'Create exactly one image and do not ask anything back.',
@@ -152,7 +153,7 @@ function photoTask<T>(db: SqlDb, payer: PhotoPayer, request: PhotoRequest<T>): P
     db,
     userId: payer.userId,
     householdId: payer.householdId,
-    config: payer.config,
+    config: { ...payer.config, retry_attempts: REQUEST_RETRIES },
     kind: 'photo_generation',
     run: (config, signal, jobId, claimGeneration) =>
       request(config!, signal, {
