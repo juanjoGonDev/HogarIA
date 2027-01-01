@@ -40,6 +40,7 @@ export const TAG_STYLES: string[] = [
 
     @media (max-width: 760px) {
       .tag--touch-target {
+      border-radius: var(--radius-lg);
         min-height: 44px;
         padding-inline: var(--space-2);
       }

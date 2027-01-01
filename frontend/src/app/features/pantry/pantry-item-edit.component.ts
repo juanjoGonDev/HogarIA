@@ -275,7 +275,7 @@ const VACIO: FormularioArticulo = {
 
           <div class="editar__acciones" data-form-bar>
             <app-button
-              variant="ghost"
+              variant="outline"
               type="button"
               [disabled]="guardando()"
               (onClick)="cancelar()"
@@ -337,6 +337,15 @@ const VACIO: FormularioArticulo = {
         box-shadow: var(--shadow-sm);
         padding: var(--space-5) var(--space-6);
       }
+      /* The phone header has the title and the first field has the name. */
+      @media (max-width: 1023px) {
+        .editar__cabecera {
+          display: contents;
+        }
+        .editar__nombre {
+          display: none;
+        }
+      }
       .editar__titulo {
         margin: 0;
         font-family: var(--font-display);
@@ -367,7 +376,7 @@ const VACIO: FormularioArticulo = {
       .editar__campo {
         display: flex;
         flex-direction: column;
-        gap: var(--space-2);
+        gap: var(--space-1);
         min-width: 0;
       }
       .editar__etiqueta {
@@ -394,12 +403,12 @@ const VACIO: FormularioArticulo = {
       }
       .editar__anadir {
         font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-        color: var(--primary-dark);
-        background: none;
-        border: 1px dashed var(--border-strong);
-        border-radius: var(--radius-md);
-        padding: 0 var(--space-3);
+        font-weight: var(--font-medium);
+        color: var(--text-primary);
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-lg);
+        padding: 0 var(--button-control-padding-inline);
         cursor: pointer;
         transition: var(--transition-fast);
         white-space: nowrap;

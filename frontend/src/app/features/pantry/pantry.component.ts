@@ -311,7 +311,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
               [claseFila]="claseFilaInv"
               (seleccionChange)="inventarioSeleccion.set($event)"
             >
-              <div data-tabla-buscar class="pantry__buscar-tabla">
+              <div data-tabla-buscar>
                 <app-input
                   id="search"
                   name="search"
@@ -444,7 +444,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
                 </span>
               </ng-template>
             </app-data-table>
-          } @else if (suggestions().length === 0) {
+          } @else if (suggestions().length === 0 || !sugerenciasAbiertas()) {
             <div class="empty-state">
               <span class="empty-state__icon"
                 ><app-icon name="inventory_2" [size]="64" [label]="null"
@@ -556,7 +556,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
               [claseFila]="claseFilaUti"
               (seleccionChange)="utensiliosSeleccion.set($event)"
             >
-              <div data-tabla-buscar class="pantry__buscar-tabla">
+              <div data-tabla-buscar>
                 <app-input
                   id="utensilios-q"
                   name="utensiliosQ"
@@ -972,9 +972,6 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         gap: var(--space-3) var(--space-4);
         margin-bottom: var(--space-5);
       }
-      .pantry__buscar-tabla {
-        max-width: 480px;
-      }
       /* El filtro minimizado (## 12ab): un picker del sistema, no un riel con scroll. */
       .pantry__filtro-cat {
         flex: 0 1 280px;
@@ -1054,7 +1051,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
       .pantry__stock {
         display: inline-flex;
         align-items: center;
-        gap: 2px;
+        gap: var(--space-1);
       }
       /* 36px de boton para +/- en cada fila era un ladrillo: la mitad del alto de la fila se iba en el
          stepper (pedido ## 12af, «empéqueñelos»). 28 sigue siendo un blanco comodo y el icono manda. */
@@ -1245,7 +1242,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         color: var(--text-secondary);
         background: var(--bg-primary);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         min-height: 44px;
         padding: 0 var(--space-3);
         cursor: pointer;
@@ -1473,7 +1470,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
           clip-path: inset(50%);
         }
         .pantry__stats {
-          margin-bottom: var(--space-2);
+          margin-bottom: var(--space-3);
           padding: var(--space-1) var(--space-3);
         }
         .stat-card__icon {
@@ -1486,7 +1483,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         .pantry__filters {
           flex-wrap: nowrap;
           gap: var(--space-2);
-          margin-bottom: var(--space-2);
+          margin-bottom: var(--space-3);
         }
         .pantry__filtro-cat {
           flex: 1 1 0;
@@ -1509,7 +1506,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         }
         .suggestions {
           padding: var(--space-2) var(--space-3);
-          margin-bottom: var(--space-2);
+          margin-bottom: var(--space-3);
         }
         .pantry__tabs .tab {
           flex: 1 1 auto;
@@ -1521,15 +1518,15 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
       }
       /* The phone header already shows the title. */
       @media (max-width: 1023px) {
-        .pantry {
-          padding-top: var(--space-2);
+        .pantry__header:not(:has(.pantry__header-acciones)) {
+          display: contents;
         }
         .pantry__title-section {
           display: contents;
         }
         .pantry__header,
         .pantry__tabs {
-          margin-bottom: var(--space-2);
+          margin-bottom: var(--space-3);
         }
         .pantry__header-acciones {
           flex-wrap: nowrap;

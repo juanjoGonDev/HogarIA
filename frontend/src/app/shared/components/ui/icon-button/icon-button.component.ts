@@ -62,8 +62,9 @@ export type IconButtonSize = 'sm' | 'md' | 'lg';
         border-radius: var(--radius-sm);
       }
       .icon-btn--md {
-        width: 40px;
-        height: 40px;
+        width: var(--button-control-height);
+        height: var(--button-control-height);
+        border-radius: var(--radius-lg);
       }
       .icon-btn--lg {
         width: 48px;

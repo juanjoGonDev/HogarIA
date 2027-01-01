@@ -249,7 +249,7 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
 
           <section class="household-other" aria-labelledby="household-other-title">
             <h3 id="household-other-title">{{ 'household.other_homes' | t }}</h3>
-            <div class="household__header-actions">
+            <div class="household__header-actions" data-fill>
               <app-button
                 variant="outline"
                 size="sm"

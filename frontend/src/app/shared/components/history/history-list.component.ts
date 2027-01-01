@@ -221,7 +221,7 @@ export interface HistoryField {
       .history__retention {
         padding-inline: var(--space-3);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         font-size: var(--text-sm);
       }
 
@@ -257,7 +257,7 @@ export interface HistoryField {
 
       @media (min-width: 768px) {
         .history__filters {
-          grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
         }
       }
     `

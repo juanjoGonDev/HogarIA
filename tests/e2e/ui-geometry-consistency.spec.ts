@@ -179,7 +179,7 @@ test('las acciones equivalentes de la cabecera del calendario comparten geometr√
     expect(viewPicker.paddingBlockEnd).toBe('8px');
     expect(viewPicker.paddingInlineStart).toBe('12px');
     expect(viewPicker.paddingInlineEnd).toBe('12px');
-    expect(viewPicker.borderRadius).toBe('8px');
+    expect(viewPicker.borderRadius).toBe('12px');
     observations.push({ viewport, controls, viewPicker, datePicker, groupGaps, dayHeaders });
   }
 

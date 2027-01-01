@@ -700,7 +700,7 @@
 
 .tasks-assignment-mode label {
   display: flex;
-  min-height: 42px;
+  min-height: var(--button-control-height);
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2);

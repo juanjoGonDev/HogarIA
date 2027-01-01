@@ -789,7 +789,7 @@ type CookingMobilePanel = 'steps' | 'timers';
         min-height: var(--button-control-height);
         padding: 0 var(--space-2);
         border: 1px solid var(--border-strong);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         font: inherit;
@@ -900,7 +900,8 @@ type CookingMobilePanel = 'steps' | 'timers';
         z-index: 4;
         display: flex;
         gap: var(--space-2);
-        padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+        padding: var(--space-2) var(--assistant-clearance)
+          calc(var(--space-2) + env(safe-area-inset-bottom, 0px)) 0;
         border-top: 1px solid var(--border-default);
         background: var(--bg-primary);
       }

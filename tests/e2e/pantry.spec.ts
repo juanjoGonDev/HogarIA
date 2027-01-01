@@ -137,7 +137,7 @@ test.describe('Pantry — inventario en tabla', () => {
     await picker.locator('.picker__trigger').click();
     // ## 12aa: el padre (Alimentos) existe como opcion aparte; «Todos» es el valor limpio.
     const opciones = picker.locator('.picker__option');
-    await expect(opciones.filter({ hasText: 'Todos' })).toHaveCount(1);
+    await expect(opciones.filter({ hasText: 'Categorías' })).toHaveCount(1);
     await expect(opciones.filter({ hasText: 'Verduras' })).toHaveCount(1);
     await opciones.filter({ hasText: 'Alimentos' }).first().click();
 
@@ -154,7 +154,7 @@ test.describe('Pantry — inventario en tabla', () => {
     await expect(tabla(page).locator('tr.tabla__fila')).toHaveCount(0);
 
     await picker.locator('.picker__trigger').click();
-    await picker.locator('.picker__option').filter({ hasText: 'Todos' }).first().click();
+    await picker.locator('.picker__option').filter({ hasText: 'Categorías' }).first().click();
     await expect(fila(page, 'Tomate')).toHaveCount(1);
     await expect(page).not.toHaveURL(/category=/);
   });
@@ -417,12 +417,13 @@ test.describe('Pantry — inventario en tabla', () => {
   test('las sugerencias viven en un expand cerrado; al abrirlo, el chip prellena el alta', async ({
     page
   }) => {
-    await expect(page.locator('.suggestions__title')).toContainText('Sugerencias comunes');
-    await expect(page.locator('.suggestions .chip')).toHaveCount(0); // cerrado por defecto (## 12ab)
+    await expect(page.locator('.suggestions')).toHaveCount(0); // cerrado por defecto (## 12ab)
+    await expect(page.getByRole('button', { name: 'Agregar primer ingrediente' })).toBeVisible();
 
     const toggle = page.locator('[data-test="pantry-sugerencias-toggle"]');
     await expect(toggle).toContainText('sin existencias');
     await toggle.click();
+    await expect(page.locator('.suggestions__title')).toContainText('Sugerencias comunes');
 
     // El seed del hogar siembra el catalogo entero a cero: decenas de chips ahora visibles
     const chips = page.locator('.suggestions .chip');

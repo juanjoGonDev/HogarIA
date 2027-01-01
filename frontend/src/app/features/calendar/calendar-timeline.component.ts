@@ -347,6 +347,7 @@ const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
       }
 
       .tl__dayhead {
+        container-type: inline-size;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -390,6 +391,13 @@ const MIN_DAY_COLUMN_WIDTH = 'var(--tl-day-min, 48px)';
         font-variant-numeric: tabular-nums;
         color: var(--text-secondary);
         white-space: nowrap;
+      }
+
+      /* In a narrow column it would cover the day number; the day view keeps it. */
+      @container (max-width: 130px) {
+        .tl__kcal {
+          display: none;
+        }
       }
 
       .tl__num {

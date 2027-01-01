@@ -336,7 +336,8 @@ import {
         color: var(--white);
         background: var(--primary-fill);
         border: none;
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-lg);
+        min-height: var(--button-control-height);
         cursor: pointer;
         transition: var(--transition-fast);
         white-space: nowrap;
@@ -356,12 +357,22 @@ import {
         display: none;
       }
       @media (max-width: 719px) {
+        .gestor {
+          gap: var(--space-3);
+        }
+        /* The phone header already shows the title and the way back. */
         .gestor__header {
-          padding-bottom: 0;
-          border-bottom: 0;
+          display: contents;
         }
         .gestor__ayuda {
           display: none;
+        }
+        .lista__cifra {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
         }
         .gestor__toolbar {
           flex-wrap: nowrap;

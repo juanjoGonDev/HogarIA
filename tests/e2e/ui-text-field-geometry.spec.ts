@@ -160,7 +160,7 @@ function geometryDifferences(reference: Geometry, actual: Geometry, context: str
 
 function contractDifferences(actual: Geometry, context: string): string[] {
   const expectedControl: Geometry['control'] = {
-    height: 42,
+    height: 44,
     paddingBlockStart: 8,
     paddingBlockEnd: 8,
     paddingInlineStart: 12,

@@ -164,6 +164,8 @@
   --button-control-padding-inline: var(--space-4);
   --button-control-font-size: var(--text-sm);
   --calendar-action-width: 96px;
+  /* Room a bar pinned to the bottom leaves for the floating assistant button. */
+  --assistant-clearance: 0px;
 
   /* ─── Border Radius ─── */
   --radius-none: 0;
@@ -1242,6 +1244,12 @@ app-main-layout .main [data-form-bar] {
   }
 }
 
+@media (min-width: 1024px) and (max-width: 1599px) {
+  :root {
+    --assistant-clearance: 72px;
+  }
+}
+
 /*
  * En movil el titulo y el «volver» viven en la barra superior (`main-layout`). La pantalla conserva los suyos
  * para escritorio y lectores de pantalla: `app-bar-title` se oculta solo a la vista y `data-app-bar="back"` lo pulsa
@@ -1257,6 +1265,11 @@ app-main-layout .main [data-form-bar] {
     overflow: hidden !important;
     clip-path: inset(50%) !important;
     white-space: nowrap !important;
+  }
+
+  /* Once its title moves to the header, an empty wrapper must not leave a gap. */
+  :has(> .app-bar-title:only-child) {
+    display: contents !important;
   }
 
   [data-app-bar='back'] {

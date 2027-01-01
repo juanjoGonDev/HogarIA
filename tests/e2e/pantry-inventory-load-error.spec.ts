@@ -147,6 +147,7 @@ test('la despensa distingue el error de inventario y permite reintentar', async 
   await successfulRetry;
   await expect(error).toHaveCount(0);
   const suggestions = page.locator('[data-test="pantry-sugerencias"]');
+  await page.locator('[data-test="pantry-sugerencias-toggle"]').click();
   await expect(suggestions).toBeVisible();
   await expect(page.locator('app-loading')).toHaveCount(0);
   await suggestions.screenshot({

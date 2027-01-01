@@ -863,7 +863,8 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         justify-content: space-between;
         flex-wrap: wrap;
         gap: var(--space-2) var(--space-4);
-        padding: var(--space-2) var(--space-3);
+        padding: var(--space-2) max(var(--space-3), var(--assistant-clearance)) var(--space-2)
+          var(--space-3);
         padding-bottom: calc(var(--space-2) + var(--hogaria-safe-area-bottom));
         border-top: 1px solid var(--border-default);
         background: var(--bg-secondary);
@@ -871,6 +872,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         color: var(--text-secondary);
       }
       .pie__rango {
+        white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
       .pie__tam {
@@ -951,9 +953,22 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         .pag--canto {
           display: none;
         }
+        .pag {
+          width: var(--button-control-height);
+          height: var(--button-control-height);
+          border-radius: var(--radius-lg);
+        }
         .tabla__pie {
           flex-wrap: nowrap;
           gap: var(--space-2);
+        }
+      }
+      @media (max-width: 359px) {
+        .tabla__pie {
+          flex-wrap: wrap;
+        }
+        .pie__rango {
+          flex-basis: 100%;
         }
       }
       @media (min-width: 641px) {
@@ -1098,7 +1113,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         color: var(--text-primary);
         background: var(--bg-secondary);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         cursor: pointer;
       }
       .movil:hover {
@@ -1296,12 +1311,6 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
           top: calc(var(--sticky-top) + var(--tabla-cab));
         }
       }
-      /* The assistant button floats over this corner. */
-      @media (min-width: 1024px) and (max-width: 1439px) {
-        .tabla__pie {
-          padding-right: 72px;
-        }
-      }
 
       /* ── el reflujo a tarjetas por debajo de 720 ── */
       @media (max-width: 719px) {
@@ -1309,7 +1318,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
           --tabla-cab: 60px;
         }
         .tabla__cab {
-          padding: 0 var(--space-2);
+          padding: 0 var(--space-3);
         }
         .movil {
           display: grid;
@@ -1332,8 +1341,15 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
           align-items: center;
           gap: var(--space-1);
           min-height: 64px;
-          padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1);
+          padding: var(--space-2) var(--space-1);
           border-bottom: 1px solid var(--border-default);
+        }
+        /* A 44px control already carries its own air; bare text takes the padding of the header. */
+        .tabla__td:first-child:not(.tabla__td--check) {
+          margin-left: var(--space-2);
+        }
+        .tabla__td:last-child:not(:has(button, a)) {
+          margin-right: var(--space-2);
         }
         .tabla__fila:last-child {
           border-bottom: 0;
@@ -1361,6 +1377,7 @@ type RangoSeleccion = { ids: string[]; origen: number; destino: number };
         }
         .tabla__detalle {
           display: flex;
+          margin-top: var(--space-1);
           flex-wrap: wrap;
           align-items: center;
           gap: var(--space-1) var(--space-3);

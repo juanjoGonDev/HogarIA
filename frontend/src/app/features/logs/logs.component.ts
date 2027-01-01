@@ -84,6 +84,11 @@ interface FilterOption<T extends string> {
             <option *ngFor="let opt of levelOptions" [value]="opt.value">{{ opt.labelKey | t }}</option>
           </select>
 
+          <app-button class="logs-clear" variant="ghost" size="sm" (onClick)="clearLogs()">
+            <app-icon name="delete_sweep" [size]="16" [label]="null" />
+            <span class="logs-action-label">{{ 'logs.limpiar' | t }}</span>
+          </app-button>
+
           <div class="logs-toolbar__rail">
           <label class="logs-only-errors" data-test="logs-only-errors-control">
             <input
@@ -119,11 +124,6 @@ interface FilterOption<T extends string> {
             </app-button>
           }
           </div>
-
-          <app-button class="logs-clear" variant="ghost" size="sm" (onClick)="clearLogs()">
-            <app-icon name="delete_sweep" [size]="16" [label]="null" />
-            <span class="logs-action-label">{{ 'logs.limpiar' | t }}</span>
-          </app-button>
         </div>
       </div>
 
@@ -285,6 +285,7 @@ interface FilterOption<T extends string> {
       padding-inline: var(--space-2);
       border-radius: var(--radius-md);
       color: var(--text-secondary);
+      font-size: var(--text-sm);
       cursor: pointer;
       user-select: none;
     }
@@ -379,7 +380,8 @@ interface FilterOption<T extends string> {
       color: var(--text-primary);
       background: var(--bg-secondary);
       border: 1px solid var(--border-default);
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-lg);
+      height: var(--button-control-height);
       cursor: pointer;
 
       &:focus {
@@ -509,7 +511,6 @@ interface FilterOption<T extends string> {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        order: 1;
         width: 100%;
       }
       .logs-only-errors {

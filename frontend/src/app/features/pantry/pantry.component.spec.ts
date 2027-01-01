@@ -818,7 +818,7 @@ describe('PantryComponent', () => {
       })
     ]);
     expect(component.opcionesFiltroCategoria()).toEqual([
-      jasmine.objectContaining({ value: '', label: 'pantry.categoria_todos' }),
+      jasmine.objectContaining({ value: '', label: 'pantry.toda_categoria' }),
       jasmine.objectContaining({
         value: 'custom',
         label: 'Huerta · 4',

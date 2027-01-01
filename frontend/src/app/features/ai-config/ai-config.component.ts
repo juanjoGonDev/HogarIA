@@ -593,7 +593,7 @@ const FUNCTION_LABELS: Record<AiFunctionKey, TranslationKey> = {
         min-height: 44px;
         padding: 0 var(--space-3);
         border: 1px solid var(--border-default);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background: var(--bg-primary);
         color: var(--text-primary);
         font: inherit;

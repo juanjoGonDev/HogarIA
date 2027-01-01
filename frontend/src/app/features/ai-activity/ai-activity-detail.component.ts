@@ -140,6 +140,11 @@ function readable(answer: string): string {
         text-decoration: none;
       }
 
+      .ai-detail__back {
+        min-height: 0;
+        padding-block: var(--space-1);
+      }
+
       .ai-detail__link {
         color: var(--primary-dark, var(--primary));
         font-weight: var(--font-medium);

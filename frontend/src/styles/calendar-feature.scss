@@ -146,7 +146,7 @@ app-calendar {
     outline-offset: 1px;
   }
   .cal-event-when .cal-input {
-    min-height: 40px;
+    min-height: var(--button-control-height);
     padding: 0 8px;
     border: 0;
     border-radius: var(--radius-sm);
@@ -222,7 +222,7 @@ app-calendar {
     min-height: 40px;
     padding: 0 10px;
     border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     background: var(--bg-tertiary);
     color: var(--text-primary);
     font: inherit;
@@ -653,7 +653,7 @@ app-calendar {
     color: var(--text-secondary);
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-lg);
     cursor: pointer;
     transition: var(--transition-fast);
   }
@@ -681,7 +681,7 @@ app-calendar {
     color: var(--text-secondary);
     background: var(--bg-secondary);
     border: 1px solid var(--cal-line);
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-lg);
     cursor: pointer;
     transition: var(--transition-fast);
     white-space: nowrap;
@@ -703,7 +703,7 @@ app-calendar {
     height: var(--cal-control-size);
     color: var(--text-secondary);
     border: 1px solid transparent;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-lg);
     cursor: pointer;
     transition: var(--transition-fast);
   }
@@ -1254,6 +1254,7 @@ app-calendar {
   }
 
   .cal-input {
+    min-height: var(--button-control-height);
     width: 100%;
     padding: var(--space-2) var(--space-3);
     font-family: var(--font-sans);
@@ -1261,7 +1262,7 @@ app-calendar {
     color: var(--text-primary);
     background: var(--bg-secondary);
     border: 1px solid var(--cal-line);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     transition: var(--transition-fast);
   }
 
@@ -1369,7 +1370,7 @@ app-calendar {
 
     .cal-top {
       gap: var(--space-2);
-      padding: var(--space-3);
+      padding: var(--space-3) var(--space-4);
     }
 
     .cal-top__right {
@@ -1414,7 +1415,7 @@ app-calendar {
 
     .cal-strip {
       min-height: 28px;
-      padding: 2px var(--space-3);
+      padding: 2px var(--space-4);
     }
 
     .cal-strip__wide,

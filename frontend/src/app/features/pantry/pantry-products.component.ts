@@ -572,7 +572,8 @@ type FilaProducto = PantryProduct & { listLines: number };
         color: var(--white);
         background: var(--primary-fill);
         border: 1px solid transparent;
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-lg);
+        min-height: var(--button-control-height);
         cursor: pointer;
         transition: var(--transition-fast);
       }
@@ -584,9 +585,12 @@ type FilaProducto = PantryProduct & { listLines: number };
         outline-offset: 2px;
       }
       @media (max-width: 719px) {
+        .gestor {
+          gap: var(--space-3);
+        }
+        /* The phone header already shows the title and the way back. */
         .gestor__header {
-          padding-bottom: 0;
-          border-bottom: 0;
+          display: contents;
         }
         .gestor__ayuda {
           display: none;
@@ -748,7 +752,7 @@ type FilaProducto = PantryProduct & { listLines: number };
         line-height: var(--leading-none);
         font-weight: var(--font-medium);
         color: var(--text-primary);
-        background: var(--bg-tertiary);
+        background: var(--bg-secondary);
         border: 1px solid var(--border-default);
         border-radius: var(--radius-lg);
         cursor: pointer;
