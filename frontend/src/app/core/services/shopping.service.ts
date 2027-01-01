@@ -94,6 +94,7 @@ export class ShoppingService {
   /** Cambios que el server aun no tiene, y si ahora mismo se puede hablar con el. */
   readonly unsent = this.outbox.unsent;
   readonly offline = this.outbox.offline;
+  readonly syncStatus = this.outbox.status;
   readonly listsMeta = signal<ListsMeta>({ total: 0, limit: 25, offset: 0 });
   readonly stores = signal<StoreCount[]>([]);
   // ## 12al: la sugerencia estadistica y su lista abierta, si ya existe.

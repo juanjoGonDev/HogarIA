@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { PantryItemComponent } from './pantry-item.component';
+import { OutboxService } from '../../core/services/outbox.service';
 import { PantryService } from '../../core/services/pantry.service';
 import { ShoppingService } from '../../core/services/shopping.service';
 import { ConfirmService } from '../../core/services/confirm.service';
@@ -80,6 +81,7 @@ describe('PantryItemComponent', () => {
     await TestBed.configureTestingModule({
       imports: [PantryItemComponent],
       providers: [
+        { provide: OutboxService, useValue: { offline: () => false } },
         { provide: PantryService, useValue: pantry },
         { provide: ShoppingService, useValue: shopping },
         { provide: ConfirmService, useValue: confirm },

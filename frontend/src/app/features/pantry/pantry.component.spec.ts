@@ -6,6 +6,7 @@ import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { PantryService } from '../../core/services/pantry.service';
+import { OutboxService } from '../../core/services/outbox.service';
 import { ToastService } from '../../core/services/toast.service';
 import { of, throwError } from 'rxjs';
 import type {
@@ -23,6 +24,7 @@ describe('PantryComponent', () => {
   let toastService: jasmine.SpyObj<ToastService>;
   let confirmService: jasmine.SpyObj<ConfirmService>;
   let ingredients: WritableSignal<Ingredient[]>;
+  let offline: WritableSignal<boolean>;
   let utensils: WritableSignal<Utensil[]>;
   let categories: WritableSignal<PantryCategory[]>;
   let queryParamMap: ReturnType<typeof convertToParamMap>;
@@ -31,6 +33,7 @@ describe('PantryComponent', () => {
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     router.navigate.and.resolveTo(true);
     ingredients = signal<Ingredient[]>([]);
+    offline = signal(false);
     utensils = signal<Utensil[]>([]);
     categories = signal<PantryCategory[]>([]);
     pantryService = jasmine.createSpyObj<PantryService>(
@@ -38,6 +41,7 @@ describe('PantryComponent', () => {
       [
         'createIngredient',
         'updateIngredient',
+        'changeStock',
         'deleteIngredient',
         'createUtensil',
         'updateUtensil',
@@ -56,9 +60,6 @@ describe('PantryComponent', () => {
         total: signal(0)
       }
     );
-    pantryService.updateIngredient.and.returnValue(of(null));
-    pantryService.deleteIngredient.and.returnValue(of(true));
-    pantryService.createIngredient.and.returnValue(of(null));
     pantryService.createUtensil.and.returnValue(of({} as Utensil));
     pantryService.updateUtensil.and.returnValue(of({} as Utensil));
     pantryService.deleteUtensil.and.returnValue(of(true));
@@ -77,6 +78,7 @@ describe('PantryComponent', () => {
         },
         { provide: I18nService, useValue: { t: (key: string) => key, changeTick: signal(0) } },
         { provide: PantryService, useValue: pantryService },
+        { provide: OutboxService, useValue: { offline, status: signal(null) } },
         { provide: ToastService, useValue: toastService },
         { provide: ConfirmService, useValue: confirmService },
         { provide: Router, useValue: router },
@@ -275,15 +277,33 @@ describe('PantryComponent', () => {
     const ingredient = { id: 'ingredient-1', quantity: 0 } as Ingredient;
 
     component.quitarUnidad(ingredient);
-    expect(pantryService.updateIngredient).not.toHaveBeenCalled();
+    expect(pantryService.changeStock).not.toHaveBeenCalled();
 
     component.anadirUnidad(ingredient);
-    expect(pantryService.updateIngredient).toHaveBeenCalledOnceWith('ingredient-1', {
-      quantity: 1
-    });
+    expect(pantryService.changeStock).toHaveBeenCalledOnceWith(ingredient, 1);
 
-    component.anadirUnidad({ id: 'ingredient-2' } as Ingredient);
-    expect(pantryService.updateIngredient).toHaveBeenCalledWith('ingredient-2', { quantity: 1 });
+    const half = { id: 'ingredient-2', quantity: 0.5 } as Ingredient;
+    component.quitarUnidad(half);
+    expect(pantryService.changeStock).toHaveBeenCalledWith(half, -0.5);
+  });
+
+  it('asks the server again when the connection returns', () => {
+    createComponent();
+    TestBed.flushEffects();
+    offline.set(true);
+    TestBed.flushEffects();
+    expect(pantryService.cargarInventarioCompleto).not.toHaveBeenCalled();
+    offline.set(false);
+    TestBed.flushEffects();
+    expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the rows on screen while they are refreshed', () => {
+    const component = createComponent();
+    (pantryService.isLoading as unknown as WritableSignal<boolean>).set(true);
+    expect(component['cargandoInventario']()).toBeTrue();
+    ingredients.set([ingredient('Tomate', 2, 'vegetables')]);
+    expect(component['cargandoInventario']()).toBeFalse();
   });
 
   it('loads the inventory of the new home while the page stays open', () => {
@@ -306,7 +326,7 @@ describe('PantryComponent', () => {
     expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
   });
 
-  it('restores keyboard focus to the same stepper action after inventory reload', async () => {
+  it('restores keyboard focus to the same stepper action after the row is redrawn', async () => {
     const component = createComponent();
     const beforeReload = document.createElement('button');
     beforeReload.dataset['test'] = 'pantry-stock-mas-ingredient-1';
@@ -314,8 +334,7 @@ describe('PantryComponent', () => {
     afterReload.dataset['test'] = 'pantry-stock-mas-ingredient-1';
     document.body.append(beforeReload);
     beforeReload.focus();
-    pantryService.cargarInventarioCompleto.and.callFake(async () => {
-      document.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    pantryService.changeStock.and.callFake(() => {
       beforeReload.remove();
       document.body.append(afterReload);
     });
@@ -346,7 +365,7 @@ describe('PantryComponent', () => {
     addAction.append(addButton);
     document.body.append(beforeReload, addAction);
     beforeReload.focus();
-    pantryService.cargarInventarioCompleto.and.callFake(async () => {
+    pantryService.changeStock.and.callFake(() => {
       beforeReload.remove();
     });
 
@@ -380,7 +399,7 @@ describe('PantryComponent', () => {
     });
     document.body.append(beforeReload);
     beforeReload.focus();
-    pantryService.cargarInventarioCompleto.and.callFake(async () => {
+    pantryService.changeStock.and.callFake(() => {
       beforeReload.remove();
       document.body.append(offscreenStepper, nextRowStepper);
     });
@@ -400,7 +419,7 @@ describe('PantryComponent', () => {
     }
   });
 
-  it('does not reclaim focus if the user moved it while the request was pending', async () => {
+  it('does not reclaim focus if the user moved it right after the change', async () => {
     const component = createComponent();
     const stepper = document.createElement('button');
     stepper.dataset['test'] = 'pantry-stock-mas-ingredient-1';
@@ -408,100 +427,18 @@ describe('PantryComponent', () => {
     document.body.append(stepper, otherAction);
     stepper.focus();
 
-    let finishReload!: () => void;
-    pantryService.cargarInventarioCompleto.and.callFake(
-      () => new Promise<void>((resolve) => (finishReload = resolve))
-    );
-
     try {
       component.anadirUnidad(
         { id: 'ingredient-1', quantity: 1 } as Ingredient,
         { currentTarget: stepper } as unknown as Event
       );
       otherAction.focus();
-      finishReload();
       await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
 
       expect(document.activeElement).toBe(otherAction);
     } finally {
       stepper.remove();
       otherAction.remove();
-    }
-  });
-
-  it('preserves another focused row action when the inventory refresh replaces the row', async () => {
-    const component = createComponent();
-    const stepper = document.createElement('button');
-    stepper.dataset['test'] = 'pantry-stock-mas-ingredient-1';
-    const editBeforeReload = document.createElement('button');
-    editBeforeReload.dataset['test'] = 'pantry-editar-ingredient-1';
-    const editAfterReload = document.createElement('button');
-    editAfterReload.dataset['test'] = 'pantry-editar-ingredient-1';
-    document.body.append(stepper, editBeforeReload);
-    stepper.focus();
-
-    let finishReload!: () => void;
-    pantryService.cargarInventarioCompleto.and.callFake(
-      () =>
-        new Promise<void>((resolve) => {
-          finishReload = () => {
-            stepper.remove();
-            editBeforeReload.remove();
-            document.body.append(editAfterReload);
-            resolve();
-          };
-        })
-    );
-
-    try {
-      component.anadirUnidad(
-        { id: 'ingredient-1', quantity: 1 } as Ingredient,
-        { currentTarget: stepper } as unknown as Event
-      );
-      editBeforeReload.focus();
-      finishReload();
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
-
-      expect(document.activeElement).toBe(editAfterReload);
-    } finally {
-      stepper.remove();
-      editBeforeReload.remove();
-      editAfterReload.remove();
-    }
-  });
-
-  it('does not restore stale focus after the pantry component is destroyed', async () => {
-    const fixture = TestBed.createComponent(PantryComponent);
-    const component = fixture.componentInstance;
-    const removeListener = spyOn(document, 'removeEventListener').and.callThrough();
-    const beforeReload = document.createElement('button');
-    beforeReload.dataset['test'] = 'pantry-stock-mas-ingredient-1';
-    const afterNavigation = document.createElement('button');
-    afterNavigation.dataset['test'] = 'pantry-stock-mas-ingredient-1';
-    document.body.append(beforeReload);
-    beforeReload.focus();
-
-    let finishReload!: () => void;
-    pantryService.cargarInventarioCompleto.and.callFake(
-      () => new Promise<void>((resolve) => (finishReload = resolve))
-    );
-
-    component.anadirUnidad(
-      { id: 'ingredient-1', quantity: 1 } as Ingredient,
-      { currentTarget: beforeReload } as unknown as Event
-    );
-    fixture.destroy();
-    expect(removeListener).toHaveBeenCalledWith('focusin', jasmine.any(Function));
-    beforeReload.remove();
-    document.body.append(afterNavigation);
-    finishReload();
-
-    try {
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
-      expect(document.activeElement).not.toBe(afterNavigation);
-    } finally {
-      beforeReload.remove();
-      afterNavigation.remove();
     }
   });
 
@@ -641,67 +578,22 @@ describe('PantryComponent', () => {
     expect(toastService.success).not.toHaveBeenCalled();
   });
 
-  it('empties valid selected IDs despite an individual update error and refreshes once', async () => {
+  it('empties and deletes only the selected rows that have an ID', async () => {
     const component = createComponent();
-    component.inventarioSeleccion.set([
-      ingredient('Manzana', 2, 'fruit'),
-      ingredient('Pera', 1, 'fruit'),
-      { ...ingredient('Legacy without ID', 4, 'fruit'), id: '' }
-    ]);
+    const rows = [ingredient('Manzana', 2, 'fruit'), ingredient('Pera', 1, 'fruit')];
+    component.inventarioSeleccion.set([...rows, { ...rows[0], id: '' }]);
     confirmService.confirm.and.resolveTo(true);
-    pantryService.updateIngredient.and.callFake((id) =>
-      id === 'manzana' ? throwError(() => new Error('synthetic failure')) : of(null)
-    );
 
     await batchActions(component).loteVaciar();
-
-    expect(confirmService.confirm).toHaveBeenCalledOnceWith({
-      title: 'pantry.lote_titulo_vaciar',
-      message: 'pantry.lote_pregunta_vaciar',
-      confirmText: 'pantry.lote_vaciar'
-    });
-    expect(pantryService.updateIngredient.calls.allArgs()).toEqual([
-      ['manzana', { quantity: 0 }],
-      ['pera', { quantity: 0 }]
-    ]);
-    expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
-    expect(pantryService.loadStats).toHaveBeenCalledTimes(1);
+    expect(pantryService.updateIngredient.calls.allArgs()).toEqual(
+      rows.map((row) => [row, { quantity: 0 }])
+    );
     expect(toastService.success).toHaveBeenCalledOnceWith('pantry.lote_vaciados');
-  });
-
-  it('deletes valid selected rows and only counts the ones that were deleted', async () => {
-    const component = createComponent();
-    component.inventarioSeleccion.set([
-      ingredient('Tomate', 2, 'vegetables'),
-      ingredient('Apio', 2, 'vegetables'),
-      { ...ingredient('Missing ID', 1, 'vegetables'), id: '' }
-    ]);
-    confirmService.confirm.and.resolveTo(true);
-    pantryService.deleteIngredient.and.callFake((id) => of(id !== 'tomate'));
-    const translate = spyOn(TestBed.inject(I18nService), 't').and.callThrough();
 
     await batchActions(component).loteBorrar();
-
-    expect(confirmService.confirm).toHaveBeenCalledOnceWith({
-      title: 'pantry.lote_titulo_borrar',
-      message: 'pantry.lote_pregunta_borrar',
-      confirmText: 'pantry.lote_borrar'
-    });
-    expect(pantryService.deleteIngredient.calls.allArgs()).toEqual([['tomate'], ['apio']]);
-    expect(translate).toHaveBeenCalledWith('pantry.lote_borrados', { n: 1 });
-    expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
-    expect(toastService.success).toHaveBeenCalledOnceWith('pantry.lote_borrados');
-  });
-
-  it('never announces a deletion the server rejected', async () => {
-    const component = createComponent();
-    const tomato = ingredient('Tomate', 2, 'vegetables');
-    confirmService.confirm.and.resolveTo(true);
-    pantryService.deleteIngredient.and.returnValue(of(false));
-    await component.deleteIngredient(tomato);
-    component.inventarioSeleccion.set([tomato]);
-    await batchActions(component).loteBorrar();
-    expect(toastService.success).not.toHaveBeenCalled();
+    expect(pantryService.deleteIngredient.calls.allArgs()).toEqual(rows.map((row) => [row]));
+    expect(toastService.success).toHaveBeenCalledWith('pantry.lote_borrados');
+    expect(pantryService.cargarInventarioCompleto).not.toHaveBeenCalled();
   });
 
   it('does not confirm an empty delete batch or write after its confirmation is cancelled', async () => {
@@ -969,7 +861,6 @@ describe('PantryComponent', () => {
 
     component.formData.quantity = 2;
     component.saveIngredient();
-    await Promise.resolve();
     expect(pantryService.createIngredient).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ name: 'Avena', quantity: 2, expirationDate: undefined })
     );
@@ -978,17 +869,14 @@ describe('PantryComponent', () => {
       'pantry.ingrediente_agregado'
     );
     expect(component.isIngredientModalOpen()).toBeFalse();
-    expect(component.isSaving()).toBeFalse();
-    expect(pantryService.loadStats).toHaveBeenCalledTimes(1);
 
     const existing = ingredient('Harina', 1, 'grains');
     component.editIngredient(existing);
     component.formData.name = 'Harina integral';
     component.formData.quantity = 3;
     component.saveIngredient();
-    await Promise.resolve();
     expect(pantryService.updateIngredient).toHaveBeenCalledOnceWith(
-      'harina',
+      existing,
       jasmine.objectContaining({
         name: 'Harina integral',
         quantity: 3,
@@ -1002,7 +890,6 @@ describe('PantryComponent', () => {
     );
     expect(component.editingIngredient()).toBeNull();
     expect(component.formData.name).toBe('');
-    expect(component.isSaving()).toBeFalse();
   });
 
   it('keeps the unit of a receipt product and only sends it when it changes', () => {
@@ -1028,26 +915,7 @@ describe('PantryComponent', () => {
     expect(units()).toEqual(['g', 'kg', 'ml', 'l', 'unit', 'cup', 'tbsp', 'tsp']);
   });
 
-  it('keeps the ingredient modal open and reports failed create and update requests', () => {
-    const component = createComponent();
-    component.openAddModal();
-    component.formData.name = 'Avena';
-    component.formData.quantity = 1;
-    pantryService.createIngredient.and.returnValue(throwError(() => new Error('synthetic 503')));
-    component.saveIngredient();
-    expect(component.isSaving()).toBeFalse();
-    expect(component.isIngredientModalOpen()).toBeTrue();
-    expect(toastService.error).toHaveBeenCalledOnceWith('ui.error', 'pantry.no_se_pudo_guardar');
-
-    component.editIngredient(ingredient('Avena', 1, 'grains'));
-    pantryService.updateIngredient.and.returnValue(throwError(() => new Error('synthetic 503')));
-    component.saveIngredient();
-    expect(component.isSaving()).toBeFalse();
-    expect(component.isIngredientModalOpen()).toBeTrue();
-    expect(toastService.error).toHaveBeenCalledTimes(2);
-  });
-
-  it('deletes an ingredient only after confirmation and handles a failed delete', async () => {
+  it('deletes an ingredient only after confirmation', async () => {
     const component = createComponent();
     const item = ingredient('Tomate', 2, 'vegetables');
     confirmService.confirm.and.resolveTo(false);
@@ -1056,16 +924,11 @@ describe('PantryComponent', () => {
 
     confirmService.confirm.and.resolveTo(true);
     await component.deleteIngredient(item);
-    expect(pantryService.deleteIngredient).toHaveBeenCalledOnceWith('tomate');
+    expect(pantryService.deleteIngredient).toHaveBeenCalledOnceWith(item);
     expect(toastService.success).toHaveBeenCalledOnceWith(
       'pantry.eliminado',
       'pantry.nombre_eliminado'
     );
-    expect(pantryService.cargarInventarioCompleto).toHaveBeenCalledTimes(1);
-
-    pantryService.deleteIngredient.and.returnValue(throwError(() => new Error('synthetic 503')));
-    await component.deleteIngredient(item);
-    expect(toastService.error).toHaveBeenCalledOnceWith('ui.error', 'pantry.no_se_pudo_eliminar');
   });
 
   it('reports utensil availability changes and handles cancellation and delete errors', async () => {

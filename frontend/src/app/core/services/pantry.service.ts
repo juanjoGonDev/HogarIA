@@ -1,9 +1,12 @@
 import { onHouseholdContextChange } from '../utils/household-context';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpParams, HttpErrorResponse, HttpContext } from '@angular/common/http';
-import { Observable, firstValueFrom, tap, map, catchError, of, throwError } from 'rxjs';
+import { Observable, Subject, firstValueFrom, tap, map, catchError, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { SILENT_TOAST } from '../interceptors/error.interceptor';
+import { OutboxKind, OutboxOutcome, OutboxService, newUuid } from './outbox.service';
+import { applyPantryPending, pantryRow } from './pantry-pending';
 import { originalHttpError } from './shopping-http-error';
 import {
   Ingredient,
@@ -36,14 +39,21 @@ import {
 } from '../../shared/models/pantry.model';
 import { CaducidadRow } from '../../shared/models/caducidades.model';
 
+type PantryTarget = Pick<Ingredient, 'id' | 'name'>;
+
+const definedOnly = (body: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined));
+
 @Injectable({
   providedIn: 'root'
 })
 export class PantryService {
   private readonly apiUrl = `${environment.apiUrl}/pantry`;
   private http = inject(HttpClient);
+  private readonly outbox = inject(OutboxService);
 
   constructor() {
+    this.outbox.outcomes.pipe(takeUntilDestroyed()).subscribe((outcome) => this.settle(outcome));
     onHouseholdContextChange(() => {
       this.ingredientsSignal.set([]);
       this.utensilsSignal.set([]);
@@ -61,9 +71,15 @@ export class PantryService {
   private statsSignal = signal<PantryStats | null>(null);
   private isLoadingSignal = signal(false);
   private totalSignal = signal(0);
+  private inventoryLoads = 0;
 
   // Public readonly
-  readonly ingredients = this.ingredientsSignal.asReadonly();
+  /** Lo que tiene el server con los cambios que aun no le han llegado por encima. */
+  readonly ingredients = computed(() =>
+    applyPantryPending(this.ingredientsSignal(), this.pending())
+  );
+  /** Avisa cuando el server ya tiene todos los cambios del inventario. */
+  readonly synced = new Subject<void>();
   readonly utensils = this.utensilsSignal.asReadonly();
   readonly stats = this.statsSignal.asReadonly();
   readonly isLoading = this.isLoadingSignal.asReadonly();
@@ -189,6 +205,7 @@ export class PantryService {
    * no tiene mas; si algun dia las hubiera, la tabla mostraria las que hay y el pie de pagina lo dice—.
    */
   async cargarInventarioCompleto(): Promise<void> {
+    const load = ++this.inventoryLoads;
     this.isLoadingSignal.set(true);
     try {
       const todas: Ingredient[] = [];
@@ -203,17 +220,14 @@ export class PantryService {
         // promete camelCase: aqui se viste, una vez, en el unico sitio donde el visor lee las filas
         // completas (## 12ab). `loadIngredients` se queda crudo para no moverle el suelo al gestor.
         const lote = ((response?.data?.ingredients ?? []) as Record<string, unknown>[]).map(
-          (f) => ({
-            ...f,
-            quantity: Number(f['quantity'] ?? 0),
-            expirationDate: f['expirationDate'] ?? f['expiration_date'] ?? null
-          })
-        ) as unknown as Ingredient[];
+          pantryRow
+        );
         total = Number(response?.data?.total ?? lote.length);
         todas.push(...lote);
         if (lote.length === 0) break;
         pagina += 1;
       }
+      if (load !== this.inventoryLoads) return;
       this.ingredientsSignal.set(todas);
       this.totalSignal.set(Number.isFinite(total) ? total : todas.length);
     } finally {
@@ -243,35 +257,84 @@ export class PantryService {
     }
   }
 
-  createIngredient(data: CreateIngredientInput): Observable<Ingredient | null> {
-    return this.http.post<any>(`${this.apiUrl}/ingredients`, data).pipe(
-      map((response) => response?.data ?? null),
-      tap((ingredient) => {
-        if (ingredient) {
-          this.ingredientsSignal.update((list) => [
-            ingredient,
-            ...list.filter((item) => item.id !== ingredient.id)
-          ]);
-        }
-        this.loadStats();
-      }),
-      // Se propaga el error: si se silencia, la UI muestra "Agregado" aunque
-      // el backend haya rechazado el alta con un 400.
-      catchError((error) => throwError(() => error))
-    );
+  // Todo cambio del inventario entra por la cola: se ve al momento y se guarda en el aparato
+  // hasta que el server lo confirma, haya o no conexion.
+
+  createIngredient(data: CreateIngredientInput): void {
+    this.enqueue('add', { id: newUuid(), name: data.name }, { ...data });
   }
 
-  updateIngredient(id: string, data: UpdateIngredientInput): Observable<Ingredient | null> {
-    return this.http.patch<any>(`${this.apiUrl}/ingredients/${id}`, data).pipe(
-      map((response) => response?.data ?? null),
-      tap((ingredient) => {
-        if (ingredient) {
-          this.ingredientsSignal.update((list) => list.map((i) => (i.id === id ? ingredient : i)));
-        }
-        this.loadStats();
-      }),
-      catchError((error) => throwError(() => error))
-    );
+  updateIngredient(ingredient: PantryTarget, data: UpdateIngredientInput): void {
+    if (!this.reviseUnsent(ingredient.id, data)) this.enqueue('patch', ingredient, { ...data });
+  }
+
+  /** Suma o resta unidades: viaja la diferencia, para no pisar lo que sume otra persona. */
+  changeStock(ingredient: Ingredient, delta: number): void {
+    const quantity = Number(ingredient.quantity ?? 0) + delta;
+    if (this.reviseUnsent(ingredient.id, { quantity })) return;
+    this.enqueue('patch', ingredient, { quantityDelta: delta, deltaUnit: ingredient.unit });
+  }
+
+  deleteIngredient(ingredient: Ingredient): void {
+    if (this.reviseUnsent(ingredient.id, { quantity: 0 })) return;
+    // El alta puede haberse sumado a un producto que ya existia: se quita solo lo anadido.
+    if (this.unsentAdd(ingredient.id)) this.changeStock(ingredient, -ingredient.quantity);
+    else this.enqueue('remove', ingredient, {});
+  }
+
+  private pending() {
+    return this.outbox
+      .mine()
+      .filter((change) => change.url.startsWith(`${this.apiUrl}/ingredients`));
+  }
+
+  private unsentAdd(id: string) {
+    return this.pending().find((change) => change.target === id && change.kind === 'add');
+  }
+
+  /** Un alta que no ha salido del aparato se corrige ahi mismo; con cero unidades se olvida. */
+  private reviseUnsent(id: string, data: UpdateIngredientInput): boolean {
+    const add = this.unsentAdd(id);
+    if (!add || !this.outbox.cancel(id, 'add')) return false;
+    const body = { ...add.body, ...definedOnly({ ...data }) };
+    if (Number(body['quantity']) > 0) {
+      this.enqueue('add', { id, name: String(body['name']) }, body);
+    }
+    return true;
+  }
+
+  private enqueue(kind: OutboxKind, target: PantryTarget, body: Record<string, unknown>): void {
+    const url = `${this.apiUrl}/ingredients`;
+    this.outbox.enqueue({
+      target: target.id,
+      kind,
+      method: kind === 'add' ? 'POST' : kind === 'patch' ? 'PATCH' : 'DELETE',
+      url: kind === 'add' ? url : `${url}/${target.id}`,
+      body: definedOnly(body),
+      label: target.name
+    });
+  }
+
+  private settle({ change, data, failed }: OutboxOutcome): void {
+    if (!change.url.startsWith(`${this.apiUrl}/ingredients`)) return;
+    const row = data as Record<string, unknown> | null | undefined;
+    if (change.kind === 'remove' && !failed) {
+      this.ingredientsSignal.update((list) => list.filter((item) => item.id !== change.target));
+    } else if (row) {
+      const saved = pantryRow(row);
+      this.ingredientsSignal.update((list) =>
+        list.some((item) => item.id === saved.id)
+          ? list.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
+          : [saved, ...list]
+      );
+    }
+    // Una carga pedida antes de este cambio ya no dice la verdad.
+    this.inventoryLoads += 1;
+    if (this.pending().length > 0 && !failed) return;
+    // Releerlo renueva tambien la copia que se abre sin conexion.
+    void this.cargarInventarioCompleto().catch(() => undefined);
+    this.loadStats();
+    this.synced.next();
   }
 
   getProductImageSearch(id: string): Promise<ProductImageSearchView> {
@@ -316,17 +379,6 @@ export class PantryService {
         { dataUrl }
       )
     ).then((response) => response.data);
-  }
-
-  deleteIngredient(id: string): Observable<boolean> {
-    return this.http.delete<any>(`${this.apiUrl}/ingredients/${id}`).pipe(
-      tap(() => {
-        this.ingredientsSignal.update((list) => list.filter((i) => i.id !== id));
-        this.loadStats();
-      }),
-      map(() => true),
-      catchError(() => of(false))
-    );
   }
 
   // ═══════════════════════════════════════════════════════════════

@@ -154,7 +154,7 @@ export function storedUserId(): string | null {
 }
 
 const OFFLINE_PREFIX = `${STORAGE_PREFIX}offline:`;
-const MAX_OFFLINE_READS = 40;
+const MAX_OFFLINE_READS = 60;
 
 function offlineKeys(): string[] {
   return Object.keys(localStorage).filter((key) => key.startsWith(OFFLINE_PREFIX));

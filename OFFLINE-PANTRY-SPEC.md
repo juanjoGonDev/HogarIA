@@ -33,27 +33,39 @@ Utensilios (se ven, no se cambian), catálogo, gestor de productos y categorías
 
 ### Servidor
 
-- [ ] `PATCH` acepta `quantityDelta`, convierte la unidad y no baja de cero.
-- [ ] `quantity` y `quantityDelta` juntos se rechazan; una unidad que no se puede convertir, también.
-- [ ] Repetir el cambio con el mismo identificador no lo aplica dos veces.
-- [ ] Sin identificador, todo se comporta como antes.
+- [x] `PATCH` acepta `quantityDelta`, convierte la unidad y no baja de cero.
+- [x] `quantity` y `quantityDelta` juntos se rechazan; una unidad que no se puede convertir, también.
+- [x] Repetir el cambio con el mismo identificador no lo aplica dos veces.
+- [x] Sin identificador, todo se comporta como antes.
 
 ### Cliente
 
-- [ ] Sin red, el inventario ya visitado se abre, también tras recargar.
-- [ ] Añadir, editar, sumar, restar, vaciar y borrar funcionan sin red y sobreviven a cerrar la aplicación.
-- [ ] Una fila añadida sin red se puede editar y borrar antes de sincronizar.
-- [ ] Al volver la red se envía en orden y una sola vez; servidor y pantalla coinciden.
-- [ ] Recargar con cambios sin enviar no los borra de la pantalla.
-- [ ] Un rechazo avisa y la pantalla vuelve a lo que tiene el servidor.
-- [ ] «+1» ya no recarga la tabla ni pierde el foco.
+- [x] Sin red, el inventario ya visitado se abre, también tras recargar.
+- [x] Añadir, editar, sumar, restar, vaciar y borrar funcionan sin red y sobreviven a cerrar la aplicación.
+- [x] Una fila añadida sin red se puede editar y borrar antes de sincronizar.
+- [x] Al volver la red se envía en orden y una sola vez; servidor y pantalla coinciden.
+- [x] Recargar con cambios sin enviar no los borra de la pantalla.
+- [x] Un rechazo avisa y la pantalla vuelve a lo que tiene el servidor.
+- [x] «+1» ya no recarga la tabla ni pierde el foco.
 
 ### Interfaz
 
-- [ ] La cabecera dice si no hay conexión y cuántos cambios faltan, sin mover el resto.
-- [ ] Textos en español e inglés; `aria-live` en el estado.
-- [ ] Capturas de escritorio y móvil sin desbordes ni solapes.
+- [x] La cabecera dice si no hay conexión y cuántos cambios faltan, sin solapar nada.
+- [x] Textos en español e inglés; `aria-live` en el estado.
+- [x] Capturas de escritorio y móvil sin desbordes ni solapes.
 
 ## Evidencia
 
-Pendiente.
+- Servidor: `pantry-offline-sync.routes.spec.ts` (diferencia, repetición, kilos y gramos, unidad de un ticket,
+  alta repetida, otro hogar).
+- Cliente: `pantry-offline.spec.ts` (cierre de la aplicación, alta corregida antes de salir, alta que pudo
+  llegar, borrado, rechazo, carga atrasada).
+- `offline-pantry.spec.ts`, escritorio y móvil: sin red se suma, se añade, se borra y se recarga; al volver, la
+  fila que otra petición pasó a gramos recibe el kilo sumado. En desarrollo corta la API; con la versión
+  compilada corta la red entera (`playwright.full-stack.config.ts`).
+- Capturas sintéticas: `.e2e-screenshots/offline-pantry/` (ignoradas por Git).
+
+## Hallazgos corregidos
+
+- La copia guardada se quedaba atrás tras un cambio hecho con red. Ahora se renueva al sincronizar.
+- La ficha de un producto sin red decía «no encontrado». Ahora dice que necesita conexión.

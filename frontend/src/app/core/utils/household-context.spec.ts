@@ -16,7 +16,12 @@ describe('onHouseholdContextChange', () => {
     switchingHousehold.set(false);
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
-      providers: [{ provide: HouseholdService, useValue: { contextRevision, switchingHousehold } }]
+      providers: [
+        {
+          provide: HouseholdService,
+          useValue: { contextRevision, switchingHousehold, activeHouseholdId: () => null }
+        }
+      ]
     });
   });
 
