@@ -532,9 +532,9 @@ test('los margenes coinciden y los controles vecinos miden lo mismo', async ({ p
           drawn.push(element.getBoundingClientRect());
           return;
         }
-        for (const child of element.children) visit(child);
+        for (const child of Array.from(element.children)) visit(child);
       };
-      for (const child of main.children) visit(child);
+      for (const child of Array.from(main.children)) visit(child);
       const bar = innerWidth < 1024 ? 56 : 0;
       return {
         problems: [...new Set(problems)],
