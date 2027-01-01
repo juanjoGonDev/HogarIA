@@ -195,6 +195,8 @@ export class I18nService {
           es: d.dashboardEs,
           en: d.dashboardEn
         }));
+      case 'history':
+        return import('../i18n/dict/history').then((d) => ({ es: d.historyEs, en: d.historyEn }));
       case 'logs':
         return import('../i18n/dict/logs').then((d) => ({ es: d.logsEs, en: d.logsEn }));
       case 'pantry':

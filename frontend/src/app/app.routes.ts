@@ -125,6 +125,7 @@ export const routes: Routes = [
       },
       {
         path: 'receipts',
+        resolve: { translations: translationBundlesResolver('history') },
         loadChildren: () =>
           import('./features/receipts/receipts.routes').then((m) => m.RECEIPTS_ROUTES)
       },
@@ -185,6 +186,13 @@ export const routes: Routes = [
           import('./features/pending-actions/pending-actions.component').then(
             (m) => m.PendingActionsComponent
           )
+      },
+      {
+        path: 'ai-activity',
+        data: { title: 'nav.ai_activity' },
+        resolve: { translations: translationBundlesResolver('history', 'aiConfig') },
+        loadComponent: () =>
+          import('./features/ai-activity/ai-activity.component').then((m) => m.AiActivityComponent)
       },
       {
         path: 'logs',

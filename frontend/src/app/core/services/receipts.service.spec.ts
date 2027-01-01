@@ -180,29 +180,31 @@ describe('ReceiptsService', () => {
     first.flush({
       success: true,
       data: pageOf(0),
-      pagination: { offset: 0, limit: 50, hasMore: true }
+      pagination: { offset: 0, limit: 50, total: 101, hasMore: true },
+      retentionDays: null
     });
     expect(service.history().length).toBe(50);
-    expect(service.historyHasMore()).toBeTrue();
+    expect(service.historyPages.hasMore()).toBeTrue();
     expect(service.historyLoading()).toBeFalse();
 
-    service.loadMoreHistory();
+    service.historyPages.more();
     const second = http.expectOne(`${API}?scope=history&limit=50&offset=50`);
     second.flush({
       success: true,
       data: pageOf(50),
-      pagination: { offset: 50, limit: 50, hasMore: true }
+      pagination: { offset: 50, limit: 50, total: 101, hasMore: true },
+      retentionDays: null
     });
     expect(service.history().length).toBe(100);
-    expect(service.historyHasMore()).toBeTrue();
+    expect(service.historyPages.hasMore()).toBeTrue();
     expect(service.historyLoading()).toBeFalse();
 
-    service.loadMoreHistory();
+    service.historyPages.more();
     http
       .expectOne(`${API}?scope=history&limit=50&offset=100`)
       .flush({}, { status: 503, statusText: 'Service Unavailable' });
     expect(service.history().length).toBe(100);
-    expect(service.historyHasMore()).toBeTrue();
+    expect(service.historyPages.hasMore()).toBeTrue();
     expect(service.historyError()).toBeTrue();
     expect(service.historyLoading()).toBeFalse();
 
@@ -210,10 +212,11 @@ describe('ReceiptsService', () => {
     http.expectOne(`${API}?scope=history&limit=50&offset=100`).flush({
       success: true,
       data: [{ ...RECEIPT, id: 'receipt-oldest', status: 'failed' }],
-      pagination: { offset: 100, limit: 50, hasMore: false }
+      pagination: { offset: 100, limit: 50, total: 101, hasMore: false },
+      retentionDays: null
     });
     expect(service.history().length).toBe(101);
-    expect(service.historyHasMore()).toBeFalse();
+    expect(service.historyPages.hasMore()).toBeFalse();
     expect(service.historyError()).toBeFalse();
   });
 
@@ -230,7 +233,8 @@ describe('ReceiptsService', () => {
     http.expectOne(`${API}?scope=history&limit=50&offset=0`).flush({
       success: true,
       data: [RECEIPT],
-      pagination: { offset: 0, limit: 50, hasMore: false }
+      pagination: { offset: 0, limit: 50, total: 101, hasMore: false },
+      retentionDays: null
     });
     expect(service.history()).toEqual([RECEIPT]);
     expect(service.historyError()).toBeFalse();

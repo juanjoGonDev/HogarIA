@@ -22,6 +22,16 @@ import { ensureDefaultCategories as ensurePantryCategories } from '../utils/pant
 import { productKeyOf } from '../utils/product-key.js';
 import { isProductNameLinked } from '../utils/product-catalog.js';
 import { proposeAction } from '../utils/pending-actions.js';
+import {
+  historyRetentionDays,
+  historyRetentionSchema,
+  joinFilters,
+  matchesText,
+  readPage,
+  retainedSince,
+  saveHistoryRetention,
+  type SqlFilter
+} from '../utils/history.js';
 import { activeHouseholdId } from '../utils/household-context.js';
 import { queueProductImageSearch } from '../utils/product-image-search.js';
 import {
@@ -416,6 +426,35 @@ receiptsRoutes.post('/queue/stop', async (c) => {
 });
 
 // ── lista y ficha ──
+/** A receipt without a purchase date counts from the day it was uploaded. */
+const RECEIPT_DAY = "COALESCE(NULLIF(TRIM(r.purchase_date), ''), date(r.created_at))";
+
+function historyFilters(
+  query: (name: string) => string | undefined,
+  retentionDays: number | null
+): SqlFilter[] {
+  const status = query('status');
+  const from = query('from');
+  const to = query('to');
+  return [
+    { sql: "r.status IN ('review', 'confirmed', 'failed', 'stopped')", params: [] },
+    ...(status ? [{ sql: 'r.status = ?', params: [status] }] : []),
+    ...(from ? [{ sql: `${RECEIPT_DAY} >= ?`, params: [from] }] : []),
+    ...(to ? [{ sql: `${RECEIPT_DAY} <= ?`, params: [to] }] : []),
+    ...matchesText(
+      `COALESCE(r.store, '') || char(10) || COALESCE(r.file_name, '') || char(10) ||
+       COALESCE(r.notes, '') || char(10) ||
+       COALESCE((SELECT group_concat(i.name, char(10)) FROM receipt_items i
+                  WHERE i.receipt_id = r.id), '')`,
+      query('q')
+    ),
+    ...retainedSince('COALESCE(r.confirmed_at, r.created_at)', retentionDays).map(
+      // A receipt still waiting for its review is unfinished work.
+      ({ sql, params }) => ({ sql: `r.status = 'review' OR ${sql}`, params })
+    )
+  ];
+}
+
 receiptsRoutes.get('/', async (c) => {
   const userId = c.get('userId');
   const db = getDatabase();
@@ -426,38 +465,44 @@ receiptsRoutes.get('/', async (c) => {
       400
     );
   }
-  const householdId = activeHouseholdId(db, userId);
-  const scoped = scope !== 'all';
-  const parsedLimit = Number(c.req.query('limit'));
-  const limit = Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 50;
-  const parsedOffset = Number(c.req.query('offset'));
-  const offset = Number.isInteger(parsedOffset) && parsedOffset > 0 ? parsedOffset : 0;
-  const statusFilter =
-    scope === 'history'
-      ? "AND r.status IN ('review', 'confirmed', 'failed', 'stopped')"
-      : scope === 'active'
-        ? "AND r.status IN ('queued', 'analyzing')"
-        : '';
-  const order =
-    scope === 'history'
-      ? `ORDER BY CASE WHEN r.purchase_date IS NULL OR TRIM(r.purchase_date) = '' THEN 1 ELSE 0 END,
-                  r.purchase_date DESC, r.created_at DESC, r.id DESC`
-      : 'ORDER BY r.created_at DESC, r.id DESC';
-  const pageSize = scope === 'history' ? limit + 1 : 100;
-  const recibos = db
+  const isHistory = scope === 'history';
+  const query = (name: string) => c.req.query(name);
+  const { limit, offset } = readPage(query);
+  const retentionDays = historyRetentionDays(db, userId, 'receipts');
+  const where = joinFilters([
+    {
+      sql: 'r.household_id = ? OR (r.household_id IS NULL AND r.user_id = ?)',
+      params: [activeHouseholdId(db, userId), userId]
+    },
+    ...(isHistory ? historyFilters(query, retentionDays) : []),
+    ...(scope === 'active' ? [{ sql: "r.status IN ('queued', 'analyzing')", params: [] }] : [])
+  ]);
+  const rows = db
     .prepare(
       `SELECT r.*, (SELECT COUNT(*) FROM receipt_items i WHERE i.receipt_id = r.id) AS items
-       FROM receipts r WHERE (r.household_id = ? OR (r.household_id IS NULL AND r.user_id = ?)) ${statusFilter}
-       ${order} LIMIT ? OFFSET ?`
+       FROM receipts r WHERE ${where.sql}
+       ORDER BY ${isHistory ? `${RECEIPT_DAY} DESC, ` : ''}r.created_at DESC, r.rowid DESC
+       LIMIT ? OFFSET ?`
     )
-    .all(householdId, userId, pageSize, scoped ? offset : 0) as any[];
-  const hasMore = scope === 'history' && recibos.length > limit;
-  const pagina = scope === 'history' ? recibos.slice(0, limit) : recibos;
+    .all(...where.params, isHistory ? limit : 100, scope === 'all' ? 0 : offset) as any[];
+  const data = rows.map((recibo) => pintar(recibo, recibo.items));
+  if (!isHistory) return c.json({ success: true, data });
+  const total = db
+    .prepare(`SELECT COUNT(*) FROM receipts r WHERE ${where.sql}`)
+    .pluck()
+    .get(...where.params) as number;
   return c.json({
     success: true,
-    data: pagina.map((recibo) => pintar(recibo, recibo.items)),
-    ...(scope === 'history' ? { pagination: { offset, limit, hasMore } } : {})
+    data,
+    pagination: { offset, limit, total, hasMore: offset + data.length < total },
+    retentionDays
   });
+});
+
+receiptsRoutes.put('/history/retention', async (c) => {
+  const { days } = historyRetentionSchema.parse(await c.req.json());
+  saveHistoryRetention(getDatabase(), c.get('userId'), 'receipts', days);
+  return c.json({ success: true, data: { days } });
 });
 
 receiptsRoutes.get('/:id', async (c) => {

@@ -57,6 +57,7 @@ export type TranslationBundleName =
   | 'shoppingSuggested'
   | 'calendar'
   | 'dashboard'
+  | 'history'
   | 'logs'
   | 'pantry'
   | 'preferences'
@@ -85,6 +86,7 @@ export type TranslationKey =
   | keyof typeof import('./dict/shopping_suggested').shoppingSuggestedEs
   | keyof typeof import('./dict/calendar').calendarEs
   | keyof typeof import('./dict/dashboard').dashboardEs
+  | keyof typeof import('./dict/history').historyEs
   | keyof typeof import('./dict/logs').logsEs
   | keyof typeof import('./dict/pantry').pantryEs
   | keyof typeof import('./dict/preferences').preferencesEs

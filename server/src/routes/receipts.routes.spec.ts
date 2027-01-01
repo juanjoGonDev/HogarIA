@@ -1000,6 +1000,96 @@ describe('historial completo', () => {
   });
 });
 
+describe('buscar, filtrar y vaciar el historial', () => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  let owner: { id: string; token: string };
+
+  function addReceipt(id: string, values: Record<string, unknown>) {
+    const row = {
+      id,
+      user_id: owner.id,
+      status: 'confirmed',
+      store: null,
+      purchase_date: null,
+      file_url: `/api/uploads/receipts/${id}.png`,
+      file_kind: 'png',
+      file_name: `${id}.png`,
+      created_at: daysAgo(1),
+      confirmed_at: null,
+      ...values
+    };
+    db.prepare(
+      `INSERT INTO receipts (${Object.keys(row).join(', ')})
+       VALUES (${Object.keys(row)
+         .map(() => '?')
+         .join(', ')})`
+    ).run(...Object.values(row));
+  }
+
+  const ids = async (query = '') =>
+    (await call('GET', `?scope=history${query}`, undefined, owner.token)).payload.data.map(
+      (receipt: any) => receipt.id
+    );
+
+  beforeEach(async () => {
+    owner = await makeUser(`history-${Math.random().toString(36).slice(2)}@test.local`);
+    addReceipt(`${owner.id}-old`, {
+      store: 'Panadería Sol',
+      purchase_date: daysAgo(90).slice(0, 10),
+      created_at: daysAgo(90)
+    });
+    addReceipt(`${owner.id}-week`, {
+      store: 'Mercado',
+      purchase_date: daysAgo(7).slice(0, 10)
+    });
+    addReceipt(`${owner.id}-failed`, { status: 'failed', created_at: daysAgo(2) });
+    db.prepare(
+      `INSERT INTO receipt_items (id, receipt_id, name, quantity, category)
+       VALUES (?, ?, 'Café molido', 1, 'pantry')`
+    ).run(`${owner.id}-coffee`, `${owner.id}-week`);
+  });
+
+  it('pone arriba lo ultimo, aunque al ticket le falte la fecha de compra', async () => {
+    expect(await ids()).toEqual([`${owner.id}-failed`, `${owner.id}-week`, `${owner.id}-old`]);
+  });
+
+  it('busca por tienda, producto y archivo sin exigir tildes', async () => {
+    expect(await ids('&q=panaderia')).toEqual([`${owner.id}-old`]);
+    expect(await ids('&q=CAFE')).toEqual([`${owner.id}-week`]);
+    expect(await ids('&q=failed.png')).toEqual([`${owner.id}-failed`]);
+    expect(await ids('&q=%25')).toEqual([]);
+  });
+
+  it('filtra por estado y fechas y cuenta los resultados', async () => {
+    expect(await ids('&status=failed')).toEqual([`${owner.id}-failed`]);
+    expect(await ids(`&from=${daysAgo(10).slice(0, 10)}&to=${daysAgo(5).slice(0, 10)}`)).toEqual([
+      `${owner.id}-week`
+    ]);
+    const page = await call('GET', '?scope=history&limit=2', undefined, owner.token);
+    expect(page.payload.pagination).toEqual({ offset: 0, limit: 2, total: 3, hasMore: true });
+  });
+
+  it('oculta lo antiguo sin borrar nada, salvo lo que queda por revisar', async () => {
+    addReceipt(`${owner.id}-review`, { status: 'review', created_at: daysAgo(200) });
+    addReceipt(`${owner.id}-late`, { created_at: daysAgo(200), confirmed_at: daysAgo(3) });
+    const before = db.prepare('SELECT COUNT(*) AS n FROM receipts').get();
+    const save = (days: unknown) => call('PUT', '/history/retention', { days }, owner.token);
+
+    expect((await save(30)).status).toBe(200);
+    const visible = await ids();
+    expect(visible).not.toContain(`${owner.id}-old`);
+    expect(visible).toEqual(
+      expect.arrayContaining([`${owner.id}-review`, `${owner.id}-late`, `${owner.id}-week`])
+    );
+    expect(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()).toEqual(before);
+    expect((await call('GET', `/${owner.id}-old`, undefined, owner.token)).status).toBe(200);
+
+    for (const invalid of [0, -1, 1.5, '30', 9999]) expect((await save(invalid)).status).toBe(400);
+    expect((await save(null)).status).toBe(200);
+    expect(await ids()).toContain(`${owner.id}-old`);
+  });
+});
+
 describe('la revision y el confirm', () => {
   async function ticketEnRevision() {
     const subida = await subirTicket();

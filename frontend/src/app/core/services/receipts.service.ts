@@ -1,4 +1,5 @@
 import { onHouseholdContextChange } from '../utils/household-context';
+import { PagedHistory } from '../utils/paged-history';
 import { Injectable, DestroyRef, inject, signal } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable, interval, of } from 'rxjs';
@@ -12,7 +13,6 @@ import {
   ReceiptConfirmResult,
   ReceiptDetail,
   ReceiptItem,
-  ReceiptHistoryPage,
   ReceiptQueueSnapshot
 } from '../../shared/models/receipt.model';
 
@@ -40,13 +40,15 @@ export class ReceiptsService {
   /** La bandeja completa (estados incluidos). */
   readonly receipts = signal<Receipt[]>([]);
   readonly loading = signal(false);
-  readonly history = signal<Receipt[]>([]);
-  readonly historyLoading = signal(false);
-  readonly historyHasMore = signal(false);
-  readonly historyError = signal(false);
-  private historyOffset = 0;
-  private readonly historyPageSize = 50;
-  private historyRetryReset = true;
+  readonly historyPages = new PagedHistory<Receipt>(
+    this.http,
+    this.apiUrl,
+    `${this.apiUrl}/history/retention`,
+    { scope: 'history' }
+  );
+  readonly history = this.historyPages.items;
+  readonly historyLoading = this.historyPages.loading;
+  readonly historyError = this.historyPages.error;
 
   /** La ficha abierta y su trabajo. */
   readonly receipt = signal<ReceiptDetail | null>(null);
@@ -66,9 +68,7 @@ export class ReceiptsService {
   constructor() {
     onHouseholdContextChange(() => {
       this.receipts.set([]);
-      this.history.set([]);
-      this.historyHasMore.set(false);
-      this.historyLoading.set(false);
+      this.historyPages.clear();
       this.queue.set({ jobs: [], counts: { queued: 0, running: 0, failed: 0 } });
     });
     // El latido de la cola: un tick por segundo MIENTRAS alguien mira. `watching` es un
@@ -125,46 +125,12 @@ export class ReceiptsService {
       });
   }
 
-  loadHistory(reset = true): void {
-    if (this.historyLoading()) return;
-    if (!reset && !this.historyHasMore()) return;
-    const offset = reset ? 0 : this.historyOffset;
-    this.historyRetryReset = reset;
-    this.historyError.set(false);
-    this.historyLoading.set(true);
-    this.http
-      .get<ReceiptHistoryPage>(
-        `${this.apiUrl}?scope=history&limit=${this.historyPageSize}&offset=${offset}`
-      )
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (response) => {
-          const currentIds = new Set(this.history().map((receipt) => receipt.id));
-          this.history.set(
-            reset
-              ? response.data
-              : [
-                  ...this.history(),
-                  ...response.data.filter((receipt) => !currentIds.has(receipt.id))
-                ]
-          );
-          this.historyOffset = response.pagination.offset + response.data.length;
-          this.historyHasMore.set(response.pagination.hasMore);
-          this.historyLoading.set(false);
-        },
-        error: () => {
-          this.historyError.set(true);
-          this.historyLoading.set(false);
-        }
-      });
-  }
-
-  loadMoreHistory(): void {
-    this.loadHistory(false);
+  loadHistory(): void {
+    this.historyPages.load();
   }
 
   retryHistory(): void {
-    this.loadHistory(this.historyError() ? this.historyRetryReset : this.history().length === 0);
+    this.historyPages.retry();
   }
 
   /** Sube un ticket (imagen o PDF, ≤10 MB): entra en la cola y vuelve ya con su id. */

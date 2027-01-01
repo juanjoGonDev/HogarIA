@@ -61,11 +61,6 @@ export interface Receipt {
   items: number;
 }
 
-export interface ReceiptHistoryPage {
-  data: Receipt[];
-  pagination: { offset: number; limit: number; hasMore: boolean };
-}
-
 export interface ReceiptDetail extends Receipt {
   lines: ReceiptItem[];
   job: ReceiptJob | null;

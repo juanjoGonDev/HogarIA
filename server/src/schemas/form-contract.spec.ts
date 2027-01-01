@@ -32,6 +32,7 @@ import {
   updateHouseholdSchema,
   updateMemberSchema
 } from './household.schema.js';
+import { historyRetentionSchema } from '../utils/history.js';
 import { updateTasteSchema } from '../utils/taste-profile.js';
 import {
   createIngredientSchema,
@@ -256,6 +257,13 @@ const mealProposalEvent = (recipeAlias: string) => ({
 });
 
 const ROWS: Row[] = [
+  // ── historiales ──
+  {
+    name: 'historyRetentionSchema',
+    schema: historyRetentionSchema,
+    required: { days: 30 },
+    note: 'Apagarlo es un `null` explicito: un payload vacio no debe cambiar nada.'
+  },
   // ── calendario de la casa ──
   {
     name: 'createCalendarEventSchema',

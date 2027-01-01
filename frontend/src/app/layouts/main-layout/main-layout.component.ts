@@ -664,6 +664,7 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
     { path: '/shopping', labelKey: 'nav.shopping', icon: 'shopping_cart' },
     { path: '/receipts', labelKey: 'nav.receipts', icon: 'receipt_long' },
     { path: '/pending-actions', labelKey: 'nav.pending_actions', icon: 'done_all' },
+    { path: '/ai-activity', labelKey: 'nav.ai_activity', icon: 'smart_toy' },
     { path: '/household', labelKey: 'nav.household', icon: 'group' },
     { path: '/preferences', labelKey: 'nav.preferences', icon: 'person' },
     { path: '/logs', labelKey: 'nav.logs', icon: 'description' }

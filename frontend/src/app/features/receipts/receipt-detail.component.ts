@@ -171,7 +171,7 @@ const SAFE_PROVIDER_ERROR_PARAMS = new Set([
     <div class="ficha">
       @if (ticket(); as t) {
         <header class="ficha__head">
-          <a class="ficha__volver" data-app-bar="back" routerLink="/receipts">
+          <a class="ficha__volver" data-app-bar="back" [routerLink]="volver">
             <app-icon name="chevron_left" [size]="18" [label]="null" />
             <span>{{ 'receipts.volver_a_tickets' | t }}</span>
           </a>
@@ -1523,6 +1523,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
   private readonly pendingActions = inject(PendingActionsService);
   private readonly confirm = inject(ConfirmService);
   private readonly i18n = inject(I18nService);
+  readonly volver = history.state?.fromHistory ? '/receipts/history' : '/receipts';
   private readonly clipboard = inject(ClipboardService);
 
   readonly confirmando = signal(false);
@@ -2204,7 +2205,7 @@ export class ReceiptDetailComponent implements OnInit, OnDestroy {
     if (!aceptado) return;
     if ((await this.service.deleteReceipt(this.id)) === null) return;
     this.toast.info(this.i18n.t('receipts.ticket_borrado'));
-    void this.router.navigate(['/receipts']);
+    void this.router.navigate([this.volver]);
   }
 
   // ------------------------------------------------------------- confirmar

@@ -24,6 +24,12 @@ const PRIVATE_PAGE_ROOTS = [
   { path: '/calendar', selector: 'app-calendar > .calendar', name: 'calendar' },
   { path: '/shopping', selector: 'app-shopping-lists > .tray', name: 'shopping' },
   { path: '/receipts', selector: 'app-receipts > .tickets', name: 'receipts' },
+  {
+    path: '/receipts/history',
+    selector: 'app-receipts-history > .receipts-history',
+    name: 'receipt-history'
+  },
+  { path: '/ai-activity', selector: 'app-ai-activity > .ai-activity', name: 'ai-activity' },
   { path: '/logs', selector: 'app-logs > .logs-page', name: 'logs' }
 ];
 

@@ -1,17 +1,14 @@
 import { onHouseholdContextChange } from '../../core/utils/household-context';
-import { Component, effect, inject, signal, OnInit, OnDestroy } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { formatDateTime, formatShortDay } from '../../core/time';
 import { ReceiptsService } from '../../core/services/receipts.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { IconComponent } from '../../shared/components/ui/icon/icon.component';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
-import { BadgeComponent } from '../../shared/components/ui/badge/badge.component';
 import { LoadingComponent } from '../../shared/components/ui/loading/loading.component';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
-import type { TranslationKey } from '../../core/i18n';
-import type { ReceiptStatus } from '../../shared/models/receipt.model';
+import { LoadErrorComponent } from '../../shared/components/ui/load-error/load-error.component';
+import { ReceiptRowComponent } from './receipt-row.component';
 
 /**
  * La bandeja de tickets (HOGARIA-SPEC ## 12aj).
@@ -22,18 +19,6 @@ import type { ReceiptStatus } from '../../shared/models/receipt.model';
  * El resto (líneas, tienda, confirmar) vive en la ficha.
  */
 
-const ESTADO_VARIANTE: Record<
-  ReceiptStatus,
-  'primary' | 'secondary' | 'success' | 'warning' | 'error' | 'neutral'
-> = {
-  queued: 'primary',
-  analyzing: 'primary',
-  review: 'warning',
-  confirmed: 'success',
-  failed: 'error',
-  stopped: 'neutral'
-};
-
 /** El mismo techo que el server. */
 const MAX_PAGINAS = 6;
 
@@ -41,12 +26,11 @@ const MAX_PAGINAS = 6;
   selector: 'app-receipts',
   standalone: true,
   imports: [
-    CommonModule,
     RouterLink,
-    DatePipe,
     IconComponent,
     ButtonComponent,
-    BadgeComponent,
+    LoadErrorComponent,
+    ReceiptRowComponent,
     LoadingComponent,
     TranslatePipe
   ],
@@ -158,39 +142,8 @@ const MAX_PAGINAS = 6;
           </h2>
           <ul class="tickets__lista">
             @for (ticket of service.receipts(); track ticket.id) {
-              <li class="ticket" [attr.data-test]="'ticket-' + ticket.status">
-                <a class="ticket__main" [routerLink]="['/receipts', ticket.id]">
-                  <span class="ticket__icono">
-                    <app-icon
-                      [name]="ticket.fileKind === 'pdf' ? 'description' : 'receipt_long'"
-                      [size]="20"
-                      [label]="null"
-                    />
-                  </span>
-                  <span class="ticket__datos">
-                    <span class="ticket__nombre">{{
-                      ticket.store || ticket.fileName || ('receipts.abrir_ticket' | t)
-                    }}</span>
-                    <span class="ticket__meta">
-                      {{ 'receipts.subido' | t }}: {{ ticket.createdAt | date: 'short' }} ·
-                      {{
-                        ticket.items === 1
-                          ? ('receipts.una_linea' | t)
-                          : ('receipts.lineas' | t: { n: ticket.items })
-                      }}
-                    </span>
-                  </span>
-                </a>
-                <div class="ticket__lado">
-                  @if (ticket.totalMinor !== null) {
-                    <span class="ticket__total"
-                      >{{ ticket.totalMinor / 100 | number: '1.2-2' }} €</span
-                    >
-                  }
-                  <app-badge [variant]="variante(ticket.status)">{{
-                    estado(ticket.status) | t
-                  }}</app-badge>
-                </div>
+              <li [attr.data-test]="'ticket-' + ticket.status">
+                <app-receipt-row [receipt]="ticket" />
               </li>
             }
           </ul>
@@ -207,76 +160,24 @@ const MAX_PAGINAS = 6;
         </h2>
         @if (service.history().length > 0) {
           <ul class="tickets__lista">
-            @for (ticket of service.history(); track ticket.id) {
-              <li class="ticket" data-test="ticket-history-item">
-                <a class="ticket__main" [routerLink]="['/receipts', ticket.id]">
-                  <span class="ticket__icono">
-                    <app-icon
-                      [name]="ticket.fileKind === 'pdf' ? 'description' : 'receipt_long'"
-                      [size]="20"
-                      [label]="null"
-                    />
-                  </span>
-                  <span class="ticket__datos">
-                    <span class="ticket__nombre">{{
-                      ticket.store || ticket.fileName || ('receipts.abrir_ticket' | t)
-                    }}</span>
-                    <span class="ticket__meta">
-                      {{ 'receipts.fecha_compra' | t }}:
-                      {{
-                        ticket.purchaseDate
-                          ? formatPurchaseDate(ticket.purchaseDate)
-                          : ('receipts.fecha_no_detectada' | t)
-                      }}
-                      · {{ 'receipts.subido' | t }}: {{ formatUploadDate(ticket.createdAt) }} ·
-                      {{
-                        ticket.items === 1
-                          ? ('receipts.una_linea' | t)
-                          : ('receipts.lineas' | t: { n: ticket.items })
-                      }}
-                    </span>
-                  </span>
-                </a>
-                <div class="ticket__lado">
-                  @if (ticket.totalMinor !== null) {
-                    <span class="ticket__total"
-                      >{{ ticket.totalMinor / 100 | number: '1.2-2' }} €</span
-                    >
-                  }
-                  <app-badge [variant]="variante(ticket.status)">{{
-                    estado(ticket.status) | t
-                  }}</app-badge>
-                </div>
-              </li>
+            @for (ticket of ultimos(); track ticket.id) {
+              <li data-test="ticket-history-item"><app-receipt-row [receipt]="ticket" /></li>
             }
           </ul>
         } @else if (!service.historyLoading() && !service.historyError()) {
           <p class="tickets__history-empty">{{ 'receipts.historial_vacio' | t }}</p>
         }
         @if (service.historyError()) {
-          <div class="tickets__history-error" role="alert">
-            <span>{{ 'receipts.historial_error' | t }}</span>
-            <app-button
-              variant="outline"
-              size="sm"
-              type="button"
-              (onClick)="service.retryHistory()"
-            >
-              {{ 'receipts.reintentar_historial' | t }}
-            </app-button>
-          </div>
+          <app-load-error [message]="'history.error' | t" (retry)="service.retryHistory()" />
         }
-        @if (service.historyHasMore()) {
-          <app-button
-            variant="outline"
-            type="button"
-            [loading]="service.historyLoading()"
-            (onClick)="service.loadMoreHistory()"
-            data-test="load-more-history"
-          >
-            {{ 'receipts.cargar_mas_historial' | t }}
-          </app-button>
-        }
+        <a
+          class="tickets__ver-todo"
+          routerLink="/receipts/history"
+          data-test="receipt-history-link"
+        >
+          <app-icon name="search" [size]="18" [label]="null" />
+          {{ 'receipts.ver_historial' | t }}
+        </a>
       </section>
 
       @if (
@@ -459,20 +360,21 @@ const MAX_PAGINAS = 6;
         color: var(--text-secondary);
       }
 
-      .tickets__history-empty,
-      .tickets__history-error {
+      .tickets__history-empty {
         margin: 0;
         font-size: var(--text-sm, 14px);
         color: var(--text-secondary);
       }
 
-      .tickets__history-error {
-        display: flex;
+      .tickets__ver-todo {
+        display: inline-flex;
         align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: var(--space-2, 8px);
-        color: var(--danger, #d64545);
+        justify-self: start;
+        gap: var(--space-2);
+        min-height: 44px;
+        color: var(--primary-dark, var(--primary));
+        font-size: var(--text-sm);
+        font-weight: var(--font-medium);
       }
 
       .tickets__lista {
@@ -482,92 +384,13 @@ const MAX_PAGINAS = 6;
         display: grid;
         gap: var(--space-2, 8px);
       }
-
-      .ticket {
-        display: flex;
-        align-items: center;
-        gap: var(--space-3, 12px);
-        padding: var(--space-3, 12px);
-        border: 1px solid var(--border-default, #e2e5ea);
-        border-radius: var(--radius-lg, 12px);
-        background: var(--bg-primary, #fff);
-      }
-
-      .ticket__main {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        align-items: center;
-        gap: var(--space-3, 12px);
-        text-decoration: none;
-        color: inherit;
-      }
-
-      .ticket__icono {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 40px;
-        height: 40px;
-        flex: none;
-        border-radius: var(--radius-md, 10px);
-        background: var(--bg-tertiary, #eef0f3);
-        color: var(--text-secondary);
-      }
-
-      .ticket__datos {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-      }
-
-      .ticket__nombre {
-        font-size: var(--text-base, 16px);
-        font-weight: var(--font-medium, 500);
-        color: var(--text-primary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .ticket__meta {
-        font-size: var(--text-xs, 12px);
-        color: var(--text-secondary);
-      }
-
-      .ticket__lado {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2, 8px);
-        flex: none;
-      }
-
-      .ticket__total {
-        font-size: var(--text-sm, 14px);
-        font-weight: var(--font-semibold, 600);
-        color: var(--text-primary);
-      }
-
-      @media (max-width: 480px) {
-        .ticket__lado {
-          flex-direction: column;
-          align-items: flex-end;
-          gap: 4px;
-        }
-      }
     `
   ]
 })
 export class ReceiptsComponent implements OnInit, OnDestroy {
   readonly service = inject(ReceiptsService);
 
-  formatPurchaseDate(value: string | null): string {
-    return formatShortDay(value);
-  }
-
-  formatUploadDate(value: string): string {
-    return formatDateTime(value);
-  }
+  readonly ultimos = computed(() => this.service.history().slice(0, 5));
 
   /**
    * La bandeja se repinta sola cuando la cola se mueve: al fallar o terminar una lectura, el
@@ -607,28 +430,12 @@ export class ReceiptsComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.service.watch();
     this.service.loadReceipts();
-    this.service.loadHistory();
+    this.service.historyPages.filter({});
   }
 
   ngOnDestroy(): void {
     this.vaciarPaginas();
     this.service.unwatch();
-  }
-
-  variante(estado: ReceiptStatus) {
-    return ESTADO_VARIANTE[estado];
-  }
-
-  estado(estado: ReceiptStatus): TranslationKey {
-    const claves: Record<ReceiptStatus, TranslationKey> = {
-      queued: 'receipts.estado.queued',
-      analyzing: 'receipts.estado.analyzing',
-      review: 'receipts.estado.review',
-      confirmed: 'receipts.estado.confirmed',
-      failed: 'receipts.estado.failed',
-      stopped: 'receipts.estado.stopped'
-    };
-    return claves[estado];
   }
 
   alArrastrar(event: DragEvent, encima: boolean): void {
