@@ -4,7 +4,7 @@ import { Component, OnInit, computed, inject, signal, viewChild } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { PantryService } from '../../core/services/pantry.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -688,6 +688,7 @@ export class PantryCatalogComponent implements OnInit {
 
   constructor() {
     onPageDataChange(() => void this.cargar());
+    this.pantry.synced.pipe(takeUntilDestroyed()).subscribe(() => void this.cargar());
   }
 
   ngOnInit(): void {
@@ -795,28 +796,22 @@ export class PantryCatalogComponent implements OnInit {
     if (!aceptado) return;
     this.guardando = true;
     await this.pantry.cargarInventarioCompleto();
-    const porClave = new Map<string, string>();
-    for (const ing of this.pantry.ingredients()) {
-      porClave.set(claveDeProductoCasa(ing.name), ing.id);
-    }
+    const porClave = new Map(
+      this.pantry.ingredients().map((ing) => [claveDeProductoCasa(ing.name), ing] as const)
+    );
     let quitados = 0;
     const perdidos: string[] = [];
     for (const fila of objetivos) {
-      const id = porClave.get(claveDeProductoCasa(fila.name));
-      if (!id) {
+      const existencias = porClave.get(claveDeProductoCasa(fila.name));
+      if (!existencias) {
         perdidos.push(fila.name);
         continue;
       }
-      try {
-        if (await firstValueFrom(this.pantry.deleteIngredient(id))) quitados += 1;
-        else perdidos.push(fila.name);
-      } catch {
-        perdidos.push(fila.name);
-      }
+      this.pantry.deleteIngredient(existencias);
+      quitados += 1;
     }
     this.guardando = false;
     this.loteAnular();
-    await this.cargar();
     if (quitados > 0) this.toast.success(this.i18n.t('pantry.lote_borrados', { n: quitados }));
     if (perdidos.length > 0) {
       this.toast.info(

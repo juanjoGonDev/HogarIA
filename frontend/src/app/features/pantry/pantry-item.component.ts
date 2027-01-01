@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
+import { OutboxService } from '../../core/services/outbox.service';
 import { PantryService } from '../../core/services/pantry.service';
 import { ShoppingService } from '../../core/services/shopping.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -327,9 +328,13 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
         }
       } @else if (fallo()) {
         <div class="item__vacio" data-test="item-no-encontrado">
-          <app-icon name="search" [size]="28" [label]="null" />
-          <p class="item__vacio-titulo">{{ 'pantry.item_no_encontrado' | t }}</p>
-          <p class="item__vacio-texto">{{ 'pantry.item_no_encontrado_texto' | t }}</p>
+          <app-icon [name]="offline() ? 'cloud_off' : 'search'" [size]="28" [label]="null" />
+          <p class="item__vacio-titulo">
+            {{ (offline() ? 'ui.sin_conexion' : 'pantry.item_no_encontrado') | t }}
+          </p>
+          <p class="item__vacio-texto">
+            {{ (offline() ? 'ui.necesita_conexion' : 'pantry.item_no_encontrado_texto') | t }}
+          </p>
           <a routerLink="/pantry" class="item__editar">{{ 'pantry.item_volver' | t }}</a>
         </div>
       } @else {
@@ -775,6 +780,7 @@ type ItemTab = 'detalles' | 'precios' | 'imagen';
 export class PantryItemComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly pantry = inject(PantryService);
+  protected readonly offline = inject(OutboxService).offline;
   private readonly shopping = inject(ShoppingService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);

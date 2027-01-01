@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { registerWithHousehold } from './helpers/auth';
+import { cutConnection } from './helpers/connection';
 
 async function client(page: Page) {
   const token = await page.evaluate(() => window.localStorage.getItem('hogar:v1:auth_token'));
@@ -20,8 +21,7 @@ async function client(page: Page) {
 const row = (page: Page, name: string) => page.locator('[data-test="item-row"]', { hasText: name });
 
 test('the list opens, changes and survives a reload without a connection, and syncs once', async ({
-  page,
-  context
+  page
 }, testInfo) => {
   test.slow();
   await registerWithHousehold(page, '/shopping', `offline-${testInfo.project.name}`);
@@ -35,25 +35,7 @@ test('the list opens, changes and survives a reload without a connection, and sy
   await expect(row(page, 'Leche QA')).toBeVisible();
   await expect(status).toHaveText('Guardado');
 
-  const withWorker = await page.evaluate(
-    async () =>
-      'serviceWorker' in navigator &&
-      (await fetch('/ngsw.json').then((answer) =>
-        (answer.headers.get('content-type') ?? '').includes('json')
-      ))
-  );
-  if (withWorker) {
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-    await expect
-      .poll(() => page.evaluate(async () => (await caches.keys()).length), { timeout: 40_000 })
-      .toBeGreaterThan(0);
-    await page.reload();
-    await expect(row(page, 'Leche QA')).toBeVisible();
-    await context.setOffline(true);
-  } else {
-    // The development server does not install the worker: only the API goes missing.
-    await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
-  }
+  const reconnect = await cutConnection(page, row(page, 'Leche QA'));
 
   await page.locator('[data-test="add-input"]').fill('Pan QA');
   await page.locator('[data-test="add-input"]').press('Enter');
@@ -91,11 +73,7 @@ test('the list opens, changes and survives a reload without a connection, and sy
       quantityDelta: 3
     }
   );
-  if (withWorker) await context.setOffline(false);
-  else {
-    await page.unroute('**/api/**');
-    await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  }
+  await reconnect();
   await expect(status).toHaveText('Guardado', { timeout: 30_000 });
   const saved = (await api('GET', `/shopping/lists/${list.id}`)).items;
   expect(

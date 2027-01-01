@@ -67,9 +67,16 @@ export const createIngredientSchema = z.object({
 // no es un ingrediente, es una sugerencia), pero el PATCH tiene que poder escribir el 0, que es la
 // accion del stepper de la fila en el visor —«bajar a 0 lo devuelve a sugerencias sin borrarlo» (## 12aa)—.
 // `formNumber` y no un `min(0)` pelado por coherencia con el alta de `createProductSchema`, que mide igual.
-export const updateIngredientSchema = formPartial(createIngredientSchema).extend({
-  quantity: formNumber({ min: 0, max: 100000 })
-});
+export const updateIngredientSchema = formPartial(createIngredientSchema)
+  .extend({
+    quantity: formNumber({ min: 0, max: 100000 }),
+    /** Sumar o restar en la unidad que veia quien lo toco, aunque otra persona la haya cambiado. */
+    quantityDelta: formNumber({ min: -100000, max: 100000 }),
+    deltaUnit: formField(pantryUnitSchema)
+  })
+  .refine((value) => value.quantity == null || value.quantityDelta == null, {
+    message: 'QuantityTwice'
+  });
 
 /**
  * Un flag pasado por la URL. `z.boolean()` a secas no sirve: la query siempre manda texto, y

@@ -49,6 +49,7 @@ export default defineConfig({
     '**/receipt-queue-actions.spec.ts',
     '**/shopping-item-location.spec.ts',
     '**/offline-shopping.spec.ts',
+    '**/offline-pantry.spec.ts',
     '**/shopping-photo-review.spec.ts'
   ],
   // La misma semilla del run: el reporter y el backend tienen que ver lo mismo.

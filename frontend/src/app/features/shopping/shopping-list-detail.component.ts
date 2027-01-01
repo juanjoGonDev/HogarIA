@@ -3075,14 +3075,9 @@ export class ShoppingListDetailComponent implements OnDestroy {
   readonly loadFailed = computed(() => this.shopping.listFailed() && !this.list());
   readonly saving = computed(() => this.shopping.saving());
   readonly offline = computed(() => this.shopping.offline());
-  protected readonly syncStatus = computed(() => {
-    const n = this.shopping.unsent();
-    if (this.offline()) {
-      return n ? this.i18n.t('ui.sin_conexion_pendientes', { n }) : this.i18n.t('ui.sin_conexion');
-    }
-    if (this.saving()) return this.i18n.t('ui.guardando');
-    return n ? this.i18n.t('ui.pendientes', { n }) : this.i18n.t('ui.guardado');
-  });
+  protected readonly syncStatus = computed(
+    () => this.shopping.syncStatus() ?? this.i18n.t(this.saving() ? 'ui.guardando' : 'ui.guardado')
+  );
   readonly estimate = computed(() => this.shopping.estimate());
 
   readonly items = computed(() => this.shopping.items());

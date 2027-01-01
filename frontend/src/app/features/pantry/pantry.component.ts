@@ -2,7 +2,6 @@ import { onHouseholdContextChange } from '../../core/utils/household-context';
 import { UnitLabelPipe, unitLabel } from '../../shared/pipes/unit-label.pipe';
 import {
   Component,
-  DestroyRef,
   inject,
   OnInit,
   computed,
@@ -17,6 +16,7 @@ import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { daysUntil, toDayKey } from '../../core/time';
 import { PantryService } from '../../core/services/pantry.service';
+import { OutboxService } from '../../core/services/outbox.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { syncTabWithUrl } from '../../core/utils/tab-url';
@@ -105,6 +105,9 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
       <div class="pantry__header">
         <div class="pantry__title-section">
           <h1 class="pantry__title app-bar-title">{{ 'pantry.title' | t }}</h1>
+          @if (outbox.status(); as status) {
+            <span class="pantry__sync" role="status" data-test="sync-status">{{ status }}</span>
+          }
         </div>
         <div
           class="pantry__header-acciones"
@@ -222,7 +225,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
               (valueChange)="elegirMomento($event)"
             />
           </div>
-          @if (suggestions().length > 0 && !pantryService.isLoading() && !inventoryLoadError()) {
+          @if (suggestions().length > 0 && !cargandoInventario() && !inventoryLoadError()) {
             <button
               type="button"
               class="suggestions__toggle"
@@ -248,12 +251,12 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         </div>
 
         <app-loading
-          *ngIf="pantryService.isLoading()"
+          *ngIf="cargandoInventario()"
           [message]="'pantry.cargando_ingredientes' | t"
         ></app-loading>
 
         <section
-          *ngIf="!pantryService.isLoading() && inventoryLoadError()"
+          *ngIf="!cargandoInventario() && inventoryLoadError()"
           class="pantry__load-error"
           role="alert"
           data-test="pantry-inventory-error"
@@ -270,7 +273,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
           </app-button>
         </section>
 
-        <div *ngIf="!pantryService.isLoading() && !inventoryLoadError()">
+        <div *ngIf="!cargandoInventario() && !inventoryLoadError()">
           <!-- Lo que la casa conoce y no tiene: un expand cerrado por defecto (## 12ab). -->
           @if (sugerenciasAbiertas() && suggestions().length > 0) {
             <div class="suggestions" data-test="pantry-sugerencias">
@@ -753,7 +756,7 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
             <app-button variant="ghost" type="button" (onClick)="closeIngredientModal()">{{
               'common.cancel' | t
             }}</app-button>
-            <app-button variant="primary" type="submit" [loading]="isSaving()">
+            <app-button variant="primary" type="submit">
               {{ (editingIngredient() ? 'common.save' : 'pantry.agregar') | t }}
             </app-button>
           </div>
@@ -839,6 +842,10 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
         font-family: var(--font-display);
         font-size: var(--text-2xl);
         font-weight: var(--font-bold);
+      }
+      .pantry__sync {
+        color: var(--color-warning-700);
+        font-size: var(--text-sm);
       }
 
       .pantry__load-error {
@@ -1538,10 +1545,8 @@ const PANTRY_TABS = ['ingredients', 'utensils', 'statistics', 'manage'] as const
 })
 export class PantryComponent implements OnInit {
   private readonly assistantChanges = inject(AssistantChangesService);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly i18n = inject(I18nService);
   private readonly document = inject(DOCUMENT);
-  private readonly pendingStockFocusCleanups = new Set<() => void>();
   pantryService = inject(PantryService);
   private toastService = inject(ToastService);
   private confirmService = inject(ConfirmService);
@@ -1577,7 +1582,6 @@ export class PantryComponent implements OnInit {
     this.i18n.changeTick();
     return pantryUnitOptions(this.editingIngredient()?.unit, (key) => this.i18n.t(key));
   });
-  isSaving = signal(false);
   utensilsLoading = signal(true);
   utensilsFailed = signal(false);
   formErrors = { name: signal(''), quantity: signal('') };
@@ -1594,6 +1598,10 @@ export class PantryComponent implements OnInit {
 
   /** El inventario entero de la casa, sin filtros: de aqui salen tablas, cuentas y sugerencias. */
   ingredientesTodos = computed(() => this.pantryService.ingredients());
+  /** Solo la primera carga tapa la tabla: al refrescar, lo que ya se ve se queda. */
+  protected readonly cargandoInventario = computed(
+    () => this.pantryService.isLoading() && this.ingredientesTodos().length === 0
+  );
 
   ownedUtensilsCount = computed(
     () => this.pantryService.utensils().filter((u) => u.available).length
@@ -1871,30 +1879,19 @@ export class PantryComponent implements OnInit {
   }
 
   protected async loteVaciar(): Promise<void> {
-    const ids = this.inventarioSeleccion()
-      .map((f) => this.identificadorDeFila(f))
-      .filter(Boolean);
-    if (ids.length === 0) return;
+    const filas = this.inventarioSeleccion()
+      .map((f) => f as Ingredient)
+      .filter((f) => !!f?.id);
+    if (filas.length === 0) return;
     const aceptado = await this.confirmService.confirm({
       title: this.i18n.t('pantry.lote_titulo_vaciar'),
-      message: this.i18n.t('pantry.lote_pregunta_vaciar', { n: ids.length }),
+      message: this.i18n.t('pantry.lote_pregunta_vaciar', { n: filas.length }),
       confirmText: this.i18n.t('pantry.lote_vaciar')
     });
     if (!aceptado) return;
-    let emptied = 0;
-    await Promise.all(
-      ids.map(async (id) => {
-        try {
-          await firstValueFrom(this.pantryService.updateIngredient(id, { quantity: 0 }));
-          emptied += 1;
-        } catch {
-          /* la recarga pinta lo que haya vuelto; el error ya lo grita el interceptor */
-        }
-      })
-    );
+    for (const fila of filas) this.pantryService.updateIngredient(fila, { quantity: 0 });
     this.tablaInv()?.limpiarSeleccion();
-    await this.recargarInventario();
-    if (emptied) this.toastService.success(this.i18n.t('pantry.lote_vaciados', { n: emptied }));
+    this.toastService.success(this.i18n.t('pantry.lote_vaciados', { n: filas.length }));
   }
 
   protected async loteBorrar(): Promise<void> {
@@ -1908,19 +1905,9 @@ export class PantryComponent implements OnInit {
       confirmText: this.i18n.t('pantry.lote_borrar')
     });
     if (!aceptado) return;
-    let deleted = 0;
-    await Promise.all(
-      filas.map(async (f) => {
-        try {
-          if (await firstValueFrom(this.pantryService.deleteIngredient(f.id))) deleted += 1;
-        } catch {
-          /* idem: la recarga deja el mapa como esta en el server */
-        }
-      })
-    );
+    for (const fila of filas) this.pantryService.deleteIngredient(fila);
     this.tablaInv()?.limpiarSeleccion();
-    await this.recargarInventario();
-    if (deleted) this.toastService.success(this.i18n.t('pantry.lote_borrados', { n: deleted }));
+    this.toastService.success(this.i18n.t('pantry.lote_borrados', { n: filas.length }));
   }
 
   protected async loteUtensilios(disponibles: boolean): Promise<void> {
@@ -1946,6 +1933,7 @@ export class PantryComponent implements OnInit {
   }
 
   private router = inject(Router);
+  protected readonly outbox = inject(OutboxService);
   private route = inject(ActivatedRoute);
 
   /**
@@ -1959,8 +1947,11 @@ export class PantryComponent implements OnInit {
       void this.recargarInventario();
       void this.loadUtensils();
     });
-    this.destroyRef.onDestroy(() => {
-      for (const cleanup of this.pendingStockFocusCleanups) cleanup();
+    let wasOffline = this.outbox.offline();
+    effect(() => {
+      const offline = this.outbox.offline();
+      if (wasOffline && !offline) untracked(() => void this.recargarInventario());
+      wasOffline = offline;
     });
 
     syncTabWithUrl<PantryTab>({
@@ -2178,63 +2169,8 @@ export class PantryComponent implements OnInit {
     const sourceButton = (event?.currentTarget as HTMLButtonElement | null) ?? null;
     const dataTest = sourceButton?.getAttribute('data-test');
     const shouldRestoreFocus = this.document.activeElement === sourceButton;
-    let focusDataTest = dataTest;
-    let focusSourceButton = sourceButton;
-    let restoreFocus = shouldRestoreFocus;
-    let focusTrackingDisposed = false;
-    const trackPantryActionFocus = (event: FocusEvent): void => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target === this.document.body || target === this.document.documentElement) return;
-
-      const actionButton = target.closest<HTMLButtonElement>(
-        'button[data-test^="pantry-stock-"], button[data-test^="pantry-editar-"], button[data-test^="pantry-eliminar-"]'
-      );
-      const activeDataTest = actionButton?.getAttribute('data-test');
-      if (actionButton && this.esAccionDeFilaPantry(activeDataTest)) {
-        focusDataTest = activeDataTest;
-        focusSourceButton = actionButton;
-        restoreFocus = true;
-        return;
-      }
-
-      focusDataTest = undefined;
-      focusSourceButton = null;
-      restoreFocus = false;
-    };
-    const stopTrackingFocus = (): void => {
-      focusTrackingDisposed = true;
-      if (shouldRestoreFocus) {
-        this.document.removeEventListener('focusin', trackPantryActionFocus);
-        this.pendingStockFocusCleanups.delete(stopTrackingFocus);
-      }
-    };
-    if (shouldRestoreFocus) {
-      this.document.addEventListener('focusin', trackPantryActionFocus);
-      this.pendingStockFocusCleanups.add(stopTrackingFocus);
-    }
-
-    this.pantryService.updateIngredient(ingrediente.id, { quantity: siguiente }).subscribe({
-      next: () => {
-        void this.recargarInventario()
-          .then(() => {
-            if (!focusTrackingDisposed) {
-              this.restaurarFocoAccionInventario(focusDataTest, focusSourceButton, restoreFocus);
-            }
-          })
-          .finally(stopTrackingFocus);
-      },
-      error: stopTrackingFocus
-    });
-  }
-
-  private esAccionDeFilaPantry(dataTest: string | null | undefined): dataTest is string {
-    return (
-      dataTest?.startsWith('pantry-stock-mas-') === true ||
-      dataTest?.startsWith('pantry-stock-menos-') === true ||
-      dataTest?.startsWith('pantry-editar-') === true ||
-      dataTest?.startsWith('pantry-eliminar-') === true
-    );
+    this.pantryService.changeStock(ingrediente, siguiente - (ingrediente.quantity ?? 0));
+    this.restaurarFocoAccionInventario(dataTest, sourceButton, shouldRestoreFocus);
   }
 
   private restaurarFocoAccionInventario(
@@ -2366,7 +2302,6 @@ export class PantryComponent implements OnInit {
       this.formErrors.quantity.set(this.i18n.t('pantry.la_cantidad_debe_ser'));
       return;
     }
-    this.isSaving.set(true);
     const data = {
       ...this.formData,
       location: this.formData.location || undefined,
@@ -2375,35 +2310,22 @@ export class PantryComponent implements OnInit {
     const editing = this.editingIngredient();
     // Al editar, vaciar la fecha es quitarla: `undefined` diria «no la toques».
     const expirationDate = data.expirationDate ?? null;
-    const obs = editing
-      ? this.pantryService.updateIngredient(editing.id, {
-          ...data,
-          expirationDate,
-          unit: data.unit === editing.unit ? undefined : data.unit
-        })
-      : this.pantryService.createIngredient(data);
-    obs.subscribe({
-      next: () => {
-        this.toastService.success(
-          this.editingIngredient()
-            ? this.i18n.t('ai_config.actualizado')
-            : this.i18n.t('pantry.agregado'),
-          this.i18n.t(
-            this.editingIngredient()
-              ? 'pantry.ingrediente_actualizado'
-              : 'pantry.ingrediente_agregado',
-            { name: this.formData.name }
-          )
-        );
-        this.closeIngredientModal();
-        this.isSaving.set(false);
-        void this.recargarInventario();
-      },
-      error: () => {
-        this.toastService.error(this.i18n.t('ui.error'), this.i18n.t('pantry.no_se_pudo_guardar'));
-        this.isSaving.set(false);
-      }
-    });
+    if (editing) {
+      this.pantryService.updateIngredient(editing, {
+        ...data,
+        expirationDate,
+        unit: data.unit === editing.unit ? undefined : data.unit
+      });
+    } else {
+      this.pantryService.createIngredient(data);
+    }
+    this.toastService.success(
+      editing ? this.i18n.t('ai_config.actualizado') : this.i18n.t('pantry.agregado'),
+      this.i18n.t(editing ? 'pantry.ingrediente_actualizado' : 'pantry.ingrediente_agregado', {
+        name: data.name
+      })
+    );
+    this.closeIngredientModal();
   }
 
   async deleteIngredient(ingredient: Ingredient): Promise<void> {
@@ -2414,18 +2336,11 @@ export class PantryComponent implements OnInit {
     });
     if (!accepted) return;
 
-    this.pantryService.deleteIngredient(ingredient.id).subscribe({
-      next: (deleted) => {
-        if (!deleted) return; // el interceptor ya ha contado el fallo
-        this.toastService.success(
-          this.i18n.t('pantry.eliminado'),
-          this.i18n.t('pantry.nombre_eliminado', { name: ingredient.name })
-        );
-        void this.recargarInventario();
-      },
-      error: () =>
-        this.toastService.error(this.i18n.t('ui.error'), this.i18n.t('pantry.no_se_pudo_eliminar'))
-    });
+    this.pantryService.deleteIngredient(ingredient);
+    this.toastService.success(
+      this.i18n.t('pantry.eliminado'),
+      this.i18n.t('pantry.nombre_eliminado', { name: ingredient.name })
+    );
   }
 
   // Utensils

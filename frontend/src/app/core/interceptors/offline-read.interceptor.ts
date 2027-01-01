@@ -10,12 +10,15 @@ const SLOW_MS = 8_000;
 const HOUSEHOLD = /^\/api\/household(\/memberships)?$/;
 const SHOPPING = /^\/api\/shopping\/(categories|stores|lists(\/[^/]+(\/estimate)?)?)$/;
 
+const PANTRY = /^\/api\/pantry\/(ingredients(\/stats)?|categories|utensils|expiry)$/;
+
 /** Remembers the last answer of a few reads and gives it back when the server cannot be reached. */
 export const offlineReadInterceptor: HttpInterceptorFn = (request, next) => {
   const ofHousehold = HOUSEHOLD.test(request.url);
-  if (request.method !== 'GET' || !(ofHousehold || SHOPPING.test(request.url))) {
-    return next(request);
-  }
+  const remembered = [HOUSEHOLD, SHOPPING, PANTRY].some((route) => route.test(request.url));
+  // A search is typed letter by letter: saving each one would push out the useful answers.
+  const searching = request.params.has('q') || request.params.has('search');
+  if (request.method !== 'GET' || !remembered || searching) return next(request);
   const userId = storedUserId();
   if (!userId) return next(request);
 

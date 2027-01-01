@@ -76,6 +76,14 @@ export class OutboxService {
   readonly offline = signal(typeof navigator !== 'undefined' && navigator.onLine === false);
   readonly sending = signal(false);
   readonly unsent = computed(() => this.mine().length);
+  /** What to tell the person, or null when everything has reached the server. */
+  readonly status = computed(() => {
+    const n = this.unsent();
+    if (this.offline()) {
+      return n ? this.i18n.t('ui.sin_conexion_pendientes', { n }) : this.i18n.t('ui.sin_conexion');
+    }
+    return n && !this.sending() ? this.i18n.t('ui.pendientes', { n }) : null;
+  });
   readonly outcomes = new Subject<OutboxOutcome>();
 
   constructor() {
