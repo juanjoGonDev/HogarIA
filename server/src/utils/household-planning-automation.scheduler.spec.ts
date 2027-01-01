@@ -70,6 +70,13 @@ function enableAutomation(id: string) {
   );
 }
 
+const waitingPlans = (householdId: string): unknown[] =>
+  db
+    .prepare("SELECT payload FROM pending_actions WHERE household_id = ? AND status = 'pending'")
+    .pluck()
+    .all(householdId)
+    .map((payload) => JSON.parse(payload as string));
+
 describe('household planning automation scheduler', () => {
   beforeAll(async () => {
     const database = await import('../config/database.js');
@@ -130,7 +137,7 @@ describe('household planning automation scheduler', () => {
     });
   });
 
-  it('polls through the real worker once, records completion, and publishes without duplicates', async () => {
+  it('polls through the real worker once, records completion, and leaves one plan to confirm', async () => {
     makeHousehold('home-a');
     enableAutomation('home-a');
     const provider = vi.fn<HouseholdPlanningAutomationProvider>(
@@ -179,27 +186,15 @@ describe('household planning automation scheduler', () => {
         .get('home-a')
     ).toEqual({ count: 1 });
 
-    const publishedWeek = db
-      .prepare(
-        `SELECT version, tasks_json AS tasksJson FROM household_task_weeks
-          WHERE household_id = ? AND week_start = ?`
-      )
-      .get('home-a', '2026-10-19') as { version: number; tasksJson: string } | undefined;
-    expect(publishedWeek).toBeDefined();
-    expect(publishedWeek?.version).toBe(1);
-    expect(JSON.parse(publishedWeek?.tasksJson ?? '[]')).toMatchObject([
-      { title: 'Limpiar la encimera', scheduledDate: '2026-10-19' }
+    expect(waitingPlans('home-a')).toMatchObject([
+      {
+        weekStart: '2026-10-19',
+        tasks: [{ title: 'Limpiar la encimera', scheduledDate: '2026-10-19' }]
+      }
     ]);
-    expect(
-      db
-        .prepare(
-          'SELECT COUNT(*) AS count FROM household_task_weeks WHERE household_id = ? AND week_start = ?'
-        )
-        .get('home-a', '2026-10-19')
-    ).toEqual({ count: 1 });
   });
 
-  it('runs an HTTP-saved schedule through the due poller, worker, and one publication', async () => {
+  it('runs an HTTP-saved schedule through the due poller, worker, and one plan to confirm', async () => {
     makeHousehold('home-route');
     const ownerId = 'home-route-owner';
     const token = jwt.sign({ sub: ownerId, email: 'home-route@hogaria.test' }, jwtSecret, {
@@ -278,14 +273,7 @@ describe('household planning automation scheduler', () => {
         )
         .get('home-route')
     ).toMatchObject({ status: 'completed', targetWeekStart });
-    expect(
-      db
-        .prepare(
-          `SELECT COUNT(*) AS count FROM household_task_weeks
-            WHERE household_id = ? AND week_start = ?`
-        )
-        .get('home-route', targetWeekStart)
-    ).toEqual({ count: 1 });
+    expect(waitingPlans('home-route')).toMatchObject([{ weekStart: targetWeekStart }]);
   });
 
   it('does not execute before the configured wall-clock time or for paused homes', async () => {

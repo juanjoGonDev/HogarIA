@@ -2,7 +2,10 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types/hono-env.js';
 import { getDatabase } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
-import { requirePermission } from '../middleware/household-permission.middleware.js';
+import {
+  permissionDenied,
+  requirePermission
+} from '../middleware/household-permission.middleware.js';
 import { PRODUCT_SCAN_RESPONSE_FORMAT } from '../schemas/ai-generated-output.schema.js';
 import {
   pendingActionsQuerySchema,
@@ -21,6 +24,8 @@ import {
   refreshDerivedActions,
   resolveActions
 } from '../utils/pending-actions.js';
+import { dropFinishedPlans } from '../utils/plan-actions.js';
+import { hasHouseholdPermission } from '../utils/household-permissions.js';
 import { listProductNames, unclassifiedNames } from '../utils/product-catalog.js';
 import { buildProductScanPrompt } from '../utils/product-prompt.js';
 
@@ -28,13 +33,22 @@ const SCAN_BATCH = 60;
 
 export const pendingActionsRoutes = new Hono<AppEnv>();
 pendingActionsRoutes.use('*', authMiddleware);
-pendingActionsRoutes.use('*', requirePermission('pantry.view', 'pantry.edit'));
+// Each action is filtered by its own permission; this only turns away who could not see any.
+pendingActionsRoutes.use('*', async (c, next): Promise<Response | void> => {
+  const allows = (permission: 'pantry.view' | 'pantry.edit' | 'calendar.edit') =>
+    hasHouseholdPermission(getDatabase(), c.get('userId'), permission);
+  const pantry = c.req.method === 'GET' ? 'pantry.view' : 'pantry.edit';
+  if (!allows(pantry) && !allows('calendar.edit')) return permissionDenied(c);
+  await next();
+});
+pendingActionsRoutes.use('/scan-products', requirePermission('pantry.edit'));
 
 pendingActionsRoutes.get('/', (c) => {
   const { state, kind, limit, offset } = pendingActionsQuerySchema.parse(c.req.query());
   const db = getDatabase();
   const userId = c.get('userId');
   refreshDerivedActions(db, userId);
+  dropFinishedPlans(db, userId);
   return c.json({
     success: true,
     data: {
@@ -43,6 +57,13 @@ pendingActionsRoutes.get('/', (c) => {
       pending: countPendingActions(db, userId)
     }
   });
+});
+
+pendingActionsRoutes.get('/:id', (c) => {
+  const action = findAction(getDatabase(), c.get('userId'), c.req.param('id'));
+  if (!action) return c.json({ success: false, error: 'ACTION_NOT_FOUND' }, 404);
+  c.header('Cache-Control', 'no-store');
+  return c.json({ success: true, data: action });
 });
 
 pendingActionsRoutes.post('/resolve', async (c) => {

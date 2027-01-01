@@ -2,7 +2,15 @@ import { nanoid } from 'nanoid';
 import type { z } from 'zod';
 import type { getDatabase } from '../config/database.js';
 import { productLinkSchema, type ProductLink } from '../schemas/product-catalog.schema.js';
+import { hasHouseholdPermission } from './household-permissions.js';
 import { ownerScope } from './household-scope.js';
+import {
+  PLAN_KINDS,
+  planActionSummary,
+  planMealsSchema,
+  planTasksSchema,
+  type PlanProposal
+} from './plan-actions.js';
 import { linkProductName, namesWithoutSize } from './product-catalog.js';
 import { productKeyOf } from './product-key.js';
 import {
@@ -26,7 +34,17 @@ interface ActionKind<T> {
   dedupeKey: (payload: any) => string;
   /** False when the reason is gone or an answer is missing: the action stays unresolved. */
   apply: (db: Database, userId: string, payload: T) => boolean;
+  /** What the list shows when the whole proposal is too large to send with it. */
+  summary?: (payload: T) => Record<string, unknown>;
 }
+
+/** Plans are confirmed in the planning screens, which validate them again: never from the inbox. */
+const planKind = <T extends PlanProposal>(schema: z.ZodType<T>): ActionKind<any> => ({
+  schema,
+  dedupeKey: ({ proposalId }) => proposalId,
+  apply: () => false,
+  summary: planActionSummary
+});
 
 const nameAndStore = ({ name, store }: ProductLink): string =>
   `${productKeyOf(name)}|${productKeyOf(store)}`;
@@ -60,7 +78,9 @@ export const ACTION_KINDS: Record<string, ActionKind<any>> = {
     schema: itemCategorySchema,
     dedupeKey: ({ ingredientId, category }) => `${ingredientId}|${category}`,
     apply: moveItemToCategory
-  })
+  }),
+  household_meals: planKind(planMealsSchema),
+  household_tasks: planKind(planTasksSchema)
 };
 
 /** Worked out from what is stored, so they come and go with their reason. */
@@ -87,6 +107,19 @@ const toAction = (row: any): PendingAction => ({
   createdAt: row.created_at,
   resolvedAt: row.resolved_at
 });
+
+/** The actions this person may see or, with `edit`, resolve: plans follow the calendar permission. */
+function actionScope(db: Database, userId: string, access: 'view' | 'edit' = 'view') {
+  const scope = ownerScope(db, userId);
+  const pantry = hasHouseholdPermission(db, userId, `pantry.${access}`);
+  const plans = hasHouseholdPermission(db, userId, 'calendar.edit');
+  const planKinds = PLAN_KINDS.map((name) => `'${name}'`).join(', ');
+  const kinds = [
+    ...(pantry ? [] : [`kind IN (${planKinds})`]),
+    ...(plans ? [] : [`kind NOT IN (${planKinds})`])
+  ];
+  return { ...scope, clause: [scope.clause, ...kinds].join(' AND ') };
+}
 
 /** Pending or already answered: either way it is not asked again. */
 export function isActionKnown(
@@ -172,7 +205,7 @@ export function refreshDerivedActions(db: Database, userId: string): void {
 }
 
 export function countPendingByKind(db: Database, userId: string): Record<string, number> {
-  const scope = ownerScope(db, userId);
+  const scope = actionScope(db, userId);
   const rows = db
     .prepare(
       `SELECT kind, COUNT(*) AS n FROM pending_actions
@@ -183,7 +216,7 @@ export function countPendingByKind(db: Database, userId: string): Record<string,
 }
 
 export function countPendingActions(db: Database, userId: string): number {
-  const scope = ownerScope(db, userId);
+  const scope = actionScope(db, userId);
   return (
     db
       .prepare(
@@ -198,7 +231,7 @@ export function listActions(
   userId: string,
   options: { resolved: boolean; limit: number; offset: number; kind?: string }
 ): { actions: PendingAction[]; total: number } {
-  const scope = ownerScope(db, userId);
+  const scope = actionScope(db, userId);
   const where = `status ${options.resolved ? '<>' : '='} 'pending' AND ${scope.clause}
     AND (? IS NULL OR kind = ?)`;
   const params = [...scope.params, options.kind ?? null, options.kind ?? null];
@@ -211,11 +244,15 @@ export function listActions(
   const { n } = db
     .prepare(`SELECT COUNT(*) AS n FROM pending_actions WHERE ${where}`)
     .get(...params) as { n: number };
-  return { actions: rows.map(toAction), total: n };
+  const actions = rows.map(toAction).map((action) => ({
+    ...action,
+    payload: ACTION_KINDS[action.kind]?.summary?.(action.payload) ?? action.payload
+  }));
+  return { actions, total: n };
 }
 
 export function findAction(db: Database, userId: string, id: string): PendingAction | null {
-  const scope = ownerScope(db, userId);
+  const scope = actionScope(db, userId, 'edit');
   const row = db
     .prepare(`SELECT * FROM pending_actions WHERE id = ? AND ${scope.clause}`)
     .get(id, ...scope.params);

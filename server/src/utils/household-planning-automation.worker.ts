@@ -14,7 +14,7 @@ import { AiCallError, aiConfigForFunctionInScope, callAIWithConfig } from './ai-
 import {
   AutomatedHouseholdMealProposalError,
   generateAutomatedHouseholdMealProposal,
-  type AutomatedHouseholdMealProposal,
+  toReviewableMealProposal,
   type HouseholdMealProposalProvider
 } from '../routes/household-meal-proposals.routes.js';
 import {
@@ -51,13 +51,9 @@ import { readHouseholdTaskWeek, saveHouseholdTaskWeek } from './household-task.s
 import {
   persistSharedMeals,
   SharedMealPersistenceError,
-  type SharedMealEventInput,
-  type SharedMealRecipeToCreate
+  type SharedMealEventInput
 } from './shared-meal-calendar.store.js';
-import {
-  createHouseholdMealRecipeId,
-  createHouseholdMealRecipeSnapshot
-} from './household-meal-recipe-snapshot.js';
+import { proposePlan, type PlanProposal } from './plan-actions.js';
 
 const DEFAULT_LEASE_MS = 5 * 60_000;
 const ISO_DAY_MS = 86_400_000;
@@ -121,9 +117,11 @@ interface TaskWeekContext {
 
 interface PreparedPublication {
   tasks: HouseholdTaskOccurrence[] | null;
+  /** A repeated week, ready to publish. */
   meals: SharedMealEventInput[] | null;
-  recipesToCreate: SharedMealRecipeToCreate[] | null;
-  mealProposalId: string | null;
+  /** A generated week, which someone has to confirm first. */
+  mealPlan: PlanProposal | null;
+  proposalId: string;
 }
 
 class WorkerError extends Error {
@@ -355,6 +353,15 @@ async function processClaimedRun(
 
     const completion = completeHouseholdPlanningAutomationRun(db, leaseInput(), () => {
       assertTargetWeeksEmpty(db, run.householdId, run.targetWeekStart, scopes);
+      if (mode === 'generate') {
+        const { tasks, mealPlan, proposalId } = prepared;
+        if (mealPlan) proposePlan(db, run.householdId, 'household_meals', mealPlan);
+        if (tasks) {
+          const weekStart = run.targetWeekStart;
+          proposePlan(db, run.householdId, 'household_tasks', { proposalId, weekStart, tasks });
+        }
+        return;
+      }
       if (prepared.meals) assertNoManualCalendarConflicts(db, prepared.meals, run.householdId);
       if (prepared.tasks) {
         const saved = saveHouseholdTaskWeek(db, run.householdId, authorizer, {
@@ -364,11 +371,11 @@ async function processClaimedRun(
         });
         if (saved.status !== 'saved') throw new WorkerError('PUBLISH_CONFLICT');
       }
-      if (prepared.meals && prepared.mealProposalId) {
+      if (prepared.meals) {
         persistSharedMeals(db, authorizer, {
-          proposalId: prepared.mealProposalId,
+          proposalId: prepared.proposalId,
           expectedHouseholdId: run.householdId,
-          recipesToCreate: prepared.recipesToCreate ?? [],
+          recipesToCreate: [],
           events: prepared.meals
         });
       }
@@ -402,7 +409,7 @@ async function preparePublication(input: {
 }): Promise<PreparedPublication | HouseholdPlanningAutomationWorkerResult> {
   let tasks: HouseholdTaskOccurrence[] | null = null;
   let meals: SharedMealEventInput[] | null = null;
-  let recipesToCreate: SharedMealRecipeToCreate[] | null = null;
+  let mealPlan: PlanProposal | null = null;
   const proposalId = stableProposalId(input.run.householdId, input.run.occurrenceKey);
   if (input.scopes.includes('tasks')) {
     if (input.mode === 'repeat') {
@@ -472,11 +479,10 @@ async function preparePublication(input: {
         input.members,
         proposalId
       );
-      recipesToCreate = [];
     } else {
       const renewal = input.renewBeforeProvider();
       if (renewal) return renewal;
-      const proposal: AutomatedHouseholdMealProposal = await generateAutomatedHouseholdMealProposal(
+      const proposal = await generateAutomatedHouseholdMealProposal(
         {
           db: input.db,
           householdId: input.run.householdId,
@@ -488,84 +494,20 @@ async function preparePublication(input: {
         },
         input.provider as HouseholdMealProposalProvider
       );
-      const normalized = normalizeMealProposalForPublication(proposal, proposalId);
-      meals = normalized.events;
-      recipesToCreate = normalized.recipesToCreate;
+      // Meals it could not solve are shown in the review; a week without any valid one is not a plan.
+      if (!proposal.events.some((event) => event.status === 'scheduled')) {
+        throw new WorkerError('INVALID_PROPOSAL');
+      }
+      mealPlan = {
+        ...toReviewableMealProposal(proposal, input.run.targetWeekStart, proposalId),
+        authorId: input.authorizer
+      };
       const afterProposal = input.renewBeforeProvider();
       if (afterProposal) return afterProposal;
     }
   }
 
-  if (
-    (input.scopes.includes('tasks') && tasks === null) ||
-    (input.scopes.includes('meals') && meals === null)
-  ) {
-    throw new WorkerError('INVALID_PROPOSAL');
-  }
-  return { tasks, meals, recipesToCreate, mealProposalId: meals ? proposalId : null };
-}
-
-function normalizeMealProposalForPublication(
-  proposal: AutomatedHouseholdMealProposal,
-  proposalId: string
-): { events: SharedMealEventInput[]; recipesToCreate: SharedMealRecipeToCreate[] } {
-  const aliasToUserId = new Map<string, string>();
-  for (const participant of proposal.participants) {
-    if (!participant.alias || !participant.userId || aliasToUserId.has(participant.alias)) {
-      throw new WorkerError('INVALID_PROPOSAL');
-    }
-    aliasToUserId.set(participant.alias, participant.userId);
-  }
-  if (
-    proposal.events.length === 0 ||
-    proposal.events.some((event) => event.status !== 'scheduled')
-  ) {
-    throw new WorkerError('INVALID_PROPOSAL');
-  }
-
-  const recipeByAlias = new Map(proposal.recipes.map((recipe) => [recipe.alias, recipe]));
-  const recipesToCreate = proposal.recipes.flatMap((recipe) => {
-    if (recipe.source !== 'new') return [];
-    if (!recipe.alias.startsWith('N')) throw new WorkerError('INVALID_PROPOSAL');
-    return [
-      {
-        alias: recipe.alias,
-        recipeId: createHouseholdMealRecipeId(proposalId, recipe.alias),
-        recipe: recipe.recipe
-      }
-    ];
-  });
-
-  const events = proposal.events.map((event, index) => {
-    if (!event.recipeAlias) throw new WorkerError('INVALID_PROPOSAL');
-    const recipe = recipeByAlias.get(event.recipeAlias);
-    if (!recipe) throw new WorkerError('INVALID_PROPOSAL');
-    const participantIds = event.participantAliases.map((alias) => aliasToUserId.get(alias));
-    if (
-      participantIds.some((id) => !id) ||
-      new Set(participantIds).size !== participantIds.length
-    ) {
-      throw new WorkerError('INVALID_PROPOSAL');
-    }
-    const recipeId =
-      recipe.source === 'catalog'
-        ? recipe.recipeId
-        : createHouseholdMealRecipeId(proposalId, recipe.alias);
-    if (!recipeId) throw new WorkerError('INVALID_PROPOSAL');
-    const recipeSnapshot = createHouseholdMealRecipeSnapshot(recipe.recipe);
-    return {
-      eventId: stableEventId(proposalId, `${index}|${event.date}|${event.mealType}`),
-      date: event.date,
-      mealType: event.mealType,
-      time: event.time,
-      recipeId,
-      customMeal: typeof recipeSnapshot.name === 'string' ? recipeSnapshot.name : 'Receta',
-      servings: event.servings,
-      participantIds: participantIds as string[],
-      recipeSnapshot
-    };
-  });
-  return { events, recipesToCreate };
+  return { tasks, meals, mealPlan, proposalId };
 }
 
 function copyLatestTaskWeek(
