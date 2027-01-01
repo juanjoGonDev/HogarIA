@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal, untracked, effect } from '@angular/core';
+import { Router } from '@angular/router';
 import { TranslatePipe } from '../../core/pipes/translate.pipe';
 import type { TranslationKey } from '../../core/i18n';
 import { pantryCategoryLabel } from '../../core/i18n/labels';
@@ -29,8 +30,16 @@ const KIND_FILTERS = {
   expired_item: 'pending_actions.filtro_expired_item',
   item_category: 'pending_actions.filtro_item_category',
   product_size: 'pending_actions.filtro_product_size',
-  product_link: 'pending_actions.filtro_product_link'
+  product_link: 'pending_actions.filtro_product_link',
+  household_meals: 'pending_actions.filtro_household_meals',
+  household_tasks: 'pending_actions.filtro_household_tasks'
 } as const;
+
+/** Where each planned week is reviewed: the same screens that plan it by hand. */
+const PLAN_SCREENS: Record<string, string | null> = {
+  household_meals: 'meals',
+  household_tasks: null
+};
 
 /**
  * The suggested changes, waiting for a person. Each kind of action brings its own summary and
@@ -472,6 +481,7 @@ const KIND_FILTERS = {
 })
 export class PendingActionsComponent {
   readonly service = inject(PendingActionsService);
+  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
 
@@ -494,6 +504,7 @@ export class PendingActionsComponent {
   readonly acceptableIds = computed(() =>
     this.actions()
       .filter((action) => this.selected().has(action.id))
+      .filter(({ kind }) => !(kind in PLAN_SCREENS))
       .filter((action) => !this.lacksSize(action.kind, this.linkOf(action)))
       .map(({ id }) => id)
   );
@@ -601,6 +612,16 @@ export class PendingActionsComponent {
           t('pending_actions.tamano_texto', { product: product ?? '' }),
           [name, store].filter(Boolean).join(' · ')
         );
+      case 'household_meals':
+      case 'household_tasks': {
+        const meals = action.kind === 'household_meals';
+        const { weekStart, count } = action.payload as { weekStart: string; count: number };
+        return summary(
+          meals ? 'pending_actions.tipo_comidas' : 'pending_actions.tipo_tareas',
+          t(meals ? 'pending_actions.comidas_texto' : 'pending_actions.tareas_texto', { n: count }),
+          t('pending_actions.semana', { date: formatDay(weekStart) })
+        );
+      }
       default:
         return null;
     }
@@ -622,6 +643,7 @@ export class PendingActionsComponent {
   }
 
   sourceOf(action: PendingAction): string {
+    if (action.source === 'automation') return this.i18n.t('pending_actions.origen_automation');
     return this.i18n.t(
       action.source === 'receipt' ? 'pending_actions.origen_receipt' : 'pending_actions.origen_scan'
     );
@@ -652,6 +674,12 @@ export class PendingActionsComponent {
   }
 
   open(action: PendingAction): void {
+    if (action.kind in PLAN_SCREENS && action.status === 'pending') {
+      void this.router.navigate(['/household'], {
+        queryParams: { tab: 'tasks', planning: PLAN_SCREENS[action.kind], proposal: action.id }
+      });
+      return;
+    }
     this.draft.set(this.linkOf(action));
     this.current.set(action);
   }

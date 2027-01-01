@@ -249,6 +249,23 @@
       >
         {{ notice | t }}
       </p>
+      <div
+        *ngIf="planProposal?.weekStart === weekStart()"
+        class="tasks-editor__message tasks-editor__proposal"
+        role="status"
+        data-test="tasks-proposal"
+      >
+        <p>{{ 'household.plan_proposal_tasks' | t }}</p>
+        <button
+          type="button"
+          class="tasks-button tasks-button--quiet"
+          data-test="plan-proposal-discard"
+          [disabled]="!canEdit || saving()"
+          (click)="planDiscarded.emit()"
+        >
+          {{ 'household.plan_proposal_discard' | t }}
+        </button>
+      </div>
       <div class="tasks-board__context">
         <section class="tasks-zone-heading" aria-live="polite">
           <div class="tasks-zone-heading__title">

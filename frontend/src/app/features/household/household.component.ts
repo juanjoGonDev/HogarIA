@@ -9,6 +9,7 @@ import {
   Component,
   DestroyRef,
   effect,
+  computed,
   inject,
   OnDestroy,
   OnInit,
@@ -48,12 +49,15 @@ import {
   type HouseholdTab
 } from './household-tabs.util';
 import { HouseholdPlanEditorComponent } from './household-plan-editor.component';
-import { HouseholdTasksComponent } from './household-tasks.component';
+import { HouseholdTasksComponent, type HouseholdTasksProposal } from './household-tasks.component';
 import { HouseholdMealPlannerComponent } from './household-meal-planner.component';
 import { HouseholdMealSettingsComponent } from './household-meal-settings.component';
 import { HouseholdPlanningAutomationComponent } from './household-planning-automation.component';
 import { AiConfigComponent } from '../ai-config/ai-config.component';
 import { AssistantChangesService } from '../../core/services/assistant-changes.service';
+import { PendingActionsService } from '../../core/services/pending-actions.service';
+import type { HouseholdMealProposal } from '../../core/services/household-meal-proposal.service';
+import type { PendingAction } from '../../shared/models/product-catalog.model';
 
 type PermissionGroup = 'pantry' | 'recipes' | 'calendar' | 'members' | 'settings';
 type HouseholdPlanningTab = 'meals' | 'tasks' | 'settings';
@@ -578,6 +582,9 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
                 household.myPermissions?.calendar?.view ?? household.myRole === 'admin'
               "
               [members]="household.members"
+              [planProposal]="mealsPlan()"
+              (planConfirmed)="finishPlan()"
+              (planDiscarded)="discardPlan()"
             />
           </section>
 
@@ -597,6 +604,9 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
               [selectedSpaceId]="selectedTaskSpaceId()"
               [refreshToken]="tasksRefreshToken()"
               [showMealSettings]="false"
+              [planProposal]="tasksPlan()"
+              (planConfirmed)="finishPlan()"
+              (planDiscarded)="discardPlan()"
             />
           </section>
 
@@ -1334,6 +1344,11 @@ function completeMemberPermissions(value: unknown, role: MemberRole): MemberPerm
 })
 export class HouseholdComponent implements OnInit, OnDestroy {
   private readonly assistantChanges = inject(AssistantChangesService);
+  private readonly pendingActions = inject(PendingActionsService);
+  /** The automatic plan opened from the inbox, until it is confirmed or discarded. */
+  readonly plan = signal<PendingAction | null>(null);
+  readonly mealsPlan = computed(() => this.planOf<HouseholdMealProposal>('household_meals'));
+  readonly tasksPlan = computed(() => this.planOf<HouseholdTasksProposal>('household_tasks'));
   private readonly i18n = inject(I18nService);
   private readonly routeFeatureStyles = inject(RouteFeatureStylesService);
   private readonly clipboardService = inject(ClipboardService);
@@ -1472,6 +1487,7 @@ export class HouseholdComponent implements OnInit, OnDestroy {
       if (planningTab === 'meals') this.mealPlannerVisited.set(true);
       if (planningTab === 'settings') this.settingsVisited.set(true);
       this.selectedTaskSpaceId.set(params.get('space'));
+      void this.openPlan(params.get('proposal'));
       requestAnimationFrame(() => this.revealHouseholdTab(this.activeTab()));
       if (!isCanonicalHouseholdTabQuery(queryTab)) {
         void this.router.navigate([], {
@@ -1494,6 +1510,52 @@ export class HouseholdComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routeFeatureStyles.releaseStyles('household');
+  }
+
+  private wantedPlan: string | null = null;
+
+  private planOf<T>(kind: string): T | null {
+    const plan = this.plan();
+    return plan?.kind === kind ? (plan.payload as T) : null;
+  }
+
+  private async openPlan(id: string | null): Promise<void> {
+    if (id === this.wantedPlan) return;
+    this.wantedPlan = id;
+    this.plan.set(null);
+    if (!id) return;
+    const plan = await this.pendingActions.get(id);
+    if (this.wantedPlan !== id) return;
+    if (plan?.status === 'pending') {
+      this.plan.set(plan);
+    } else {
+      this.toastService.info(this.i18n.t('household.plan_proposal_gone'));
+      this.finishPlan();
+    }
+  }
+
+  async discardPlan(): Promise<void> {
+    const plan = this.plan();
+    if (!plan) return;
+    const resolved = await this.pendingActions.resolve([plan.id], 'review');
+    if (resolved === null) {
+      this.toastService.error(this.i18n.t('household.plan_proposal_discard_error'));
+      return;
+    }
+    this.toastService.success(this.i18n.t('household.plan_proposal_discarded'));
+    this.finishPlan();
+  }
+
+  finishPlan(): void {
+    this.wantedPlan = null;
+    this.plan.set(null);
+    void this.pendingActions.refreshCount();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { proposal: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
   }
 
   selectTab(tab: HouseholdTab): void {

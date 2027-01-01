@@ -1329,3 +1329,12 @@ app-root:has(app-main-layout) > app-update-notice:not(:empty) {
     margin: 0 0 0 280px;
   }
 }
+
+/* The fixed planning notice, and the assistant button above it, never cover the last row. */
+:root:has(.planning-notice) .main {
+  padding-bottom: calc(96px + var(--space-4) + env(safe-area-inset-bottom, 0px));
+
+  @media (min-width: 1024px) {
+    padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+  }
+}

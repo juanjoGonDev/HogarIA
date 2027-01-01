@@ -601,6 +601,13 @@ export const householdEs = {
     'Esta persona ya no es miembro activo. Cambia o quita la asignación antes de guardar.',
   'household.tasks_inactive_member': 'miembro inactivo',
   'household.tasks_area_removed': 'Zona retirada del plano',
+  'household.plan_proposal_tasks':
+    'Propuesta de la IA. Cambia lo que quieras y guarda la semana para aceptarla.',
+  'household.plan_proposal_discard': 'Descartar propuesta',
+  'household.plan_proposal_discarded':
+    'Propuesta descartada. La tienes en el historial de acciones.',
+  'household.plan_proposal_discard_error': 'No se pudo descartar. Inténtalo de nuevo.',
+  'household.plan_proposal_gone': 'Esta propuesta ya no está pendiente.',
   'household.tasks_saved': 'Semana guardada.',
   'household.tasks_space_unavailable':
     'La zona seleccionada ya no pertenece al plano. Elige otra zona o el hogar completo.'
@@ -1181,6 +1188,12 @@ export const householdEn: Record<keyof typeof householdEs, string> = {
     'This person is no longer an active member. Change or clear the assignment before saving.',
   'household.tasks_inactive_member': 'inactive member',
   'household.tasks_area_removed': 'Area removed from the plan',
+  'household.plan_proposal_tasks':
+    'Suggested by AI. Change what you like and save the week to accept it.',
+  'household.plan_proposal_discard': 'Discard plan',
+  'household.plan_proposal_discarded': 'Plan discarded. You can find it in the action history.',
+  'household.plan_proposal_discard_error': 'It could not be discarded. Try again.',
+  'household.plan_proposal_gone': 'This plan is no longer pending.',
   'household.tasks_saved': 'Week saved.',
   'household.tasks_space_unavailable':
     'The selected area is no longer in the plan. Choose another area or the whole household.',

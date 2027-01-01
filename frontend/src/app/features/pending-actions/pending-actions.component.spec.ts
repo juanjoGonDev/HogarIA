@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { AssistantChangesService } from '../../core/services/assistant-changes.service';
 import { HouseholdService } from '../../core/services/household.service';
 import { I18nService } from '../../core/services/i18n.service';
@@ -188,5 +188,39 @@ describe('PendingActionsComponent', () => {
     await component.load();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-load-error')).not.toBeNull();
+  });
+
+  it('reviews a planned week on its own screen and never accepts it in bulk', async () => {
+    const plan = (id: string, kind: string, extra: Partial<PendingAction> = {}) =>
+      action(id, {
+        kind,
+        source: 'automation',
+        payload: { weekStart: '2026-10-19', count: 7 },
+        ...extra
+      });
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    component.actions.set([
+      plan('m', 'household_meals'),
+      plan('t', 'household_tasks'),
+      action('a')
+    ]);
+    component.selectAll(true);
+    expect(component.acceptableIds()).toEqual(['a']);
+    fixture.detectChanges();
+    const row = fixture.nativeElement.querySelector('[data-test="action-row"]');
+    expect(row.textContent).toContain('Semana del 19 de octubre de 2026');
+    expect(row.textContent).toContain('Comidas propuestas por la IA: 7');
+
+    component.open(component.actions()[0]);
+    component.open(component.actions()[1]);
+    expect(navigate.calls.allArgs().map(([path, extras]) => [path, extras?.queryParams])).toEqual([
+      [['/household'], { tab: 'tasks', planning: 'meals', proposal: 'm' }],
+      [['/household'], { tab: 'tasks', planning: null, proposal: 't' }]
+    ]);
+    expect(component.current()).toBeNull();
+
+    component.open(plan('m', 'household_meals', { status: 'reviewed' }));
+    expect(component.current()?.id).toBe('m');
+    expect(component.sourceOf(component.current()!)).toBe('Planificación automática');
   });
 });

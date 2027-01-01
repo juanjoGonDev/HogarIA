@@ -49,6 +49,23 @@ export class HouseholdTasksService {
       tasks,
       ...(assistantAction ? { assistantAction } : {})
     };
+    return this.put(body, headers);
+  }
+
+  /** Saves the week of an automatic plan, which also answers its pending action. */
+  acceptPlan(
+    householdId: string,
+    { weekStart, proposalId }: { weekStart: string; proposalId: string },
+    baseVersion: number,
+    tasks: HouseholdTaskOccurrence[]
+  ): Observable<VersionedHouseholdTaskWeek> {
+    return this.put(
+      { weekStart, baseVersion, tasks, proposalId },
+      this.householdHeaders(householdId)
+    );
+  }
+
+  private put(body: object, headers: HttpHeaders): Observable<VersionedHouseholdTaskWeek> {
     return this.http
       .put<ApiEnvelope<VersionedHouseholdTaskWeek>>(this.apiUrl, body, {
         headers,

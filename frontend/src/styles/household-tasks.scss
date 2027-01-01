@@ -156,6 +156,18 @@
   font-size: var(--text-xs);
 }
 
+.tasks-editor__proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tasks-editor__proposal p {
+  margin: 0;
+}
+
 .tasks-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
@@ -1283,6 +1295,10 @@
   .tasks-create {
     gap: 2px;
     padding: 0 var(--space-2);
+  }
+
+  .tasks-board .tasks-editor__proposal {
+    margin-block: var(--space-3);
   }
 
   .tasks-board .tasks-create,

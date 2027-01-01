@@ -17,10 +17,10 @@ export const householdSharedEs = {
   'household.automation.mode': 'Qué debe hacer',
   'household.automation.generate': 'Generar una planificación nueva con IA',
   'household.automation.generate_help':
-    'Prepara tareas, comidas o ambas; solo publica el plan cuando todas las partes sean válidas.',
+    'Prepara la semana a su hora y la deja en Acciones pendientes. Nada se publica sin tu visto bueno.',
   'household.automation.repeat': 'Repetir la última planificación confirmada',
   'household.automation.repeat_help':
-    'Copia la última semana confirmada a nuevas fechas sin volver a llamar a la IA.',
+    'Copia la última semana confirmada y la publica directamente, sin usar la IA.',
   'household.automation.scopes': 'Qué incluir',
   'household.automation.tasks': 'Tareas del hogar',
   'household.automation.meals': 'Comidas',
@@ -119,10 +119,10 @@ export const householdSharedEn: Record<keyof typeof householdSharedEs, string> =
   'household.automation.mode': 'What to do',
   'household.automation.generate': 'Generate a new plan with AI',
   'household.automation.generate_help':
-    'Prepare tasks, meals, or both; publish only when every selected part is valid.',
+    'Prepares the week on time and leaves it in Pending actions. Nothing is published until you approve.',
   'household.automation.repeat': 'Repeat the last confirmed plan',
   'household.automation.repeat_help':
-    'Copy the last confirmed week to new dates without calling AI again.',
+    'Copies the last confirmed week and publishes it right away, without AI.',
   'household.automation.scopes': 'What to include',
   'household.automation.tasks': 'Household tasks',
   'household.automation.meals': 'Meals',

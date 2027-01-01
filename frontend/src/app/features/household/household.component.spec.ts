@@ -6,6 +6,7 @@ import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { HouseholdComponent } from './household.component';
 import { HouseholdPlanEditorComponent } from './household-plan-editor.component';
 import { HouseholdMealSettingsComponent } from './household-meal-settings.component';
+import { PendingActionsService } from '../../core/services/pending-actions.service';
 import { HouseholdService } from '../../core/services/household.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { I18nService } from '../../core/services/i18n.service';
@@ -105,6 +106,8 @@ describe('HouseholdComponent', () => {
     plural: (_count: number, singular: string, plural: string) => (_count === 1 ? singular : plural)
   };
 
+  let pendingActions: jasmine.SpyObj<PendingActionsService>;
+
   beforeEach(async () => {
     service = createHouseholdService();
     queryParams = new BehaviorSubject(convertToParamMap({}));
@@ -198,11 +201,16 @@ describe('HouseholdComponent', () => {
         removed: 0
       })
     );
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['confirm']);
     confirm.confirm.and.resolveTo(true);
     aiService = createAiService();
 
+    pendingActions = jasmine.createSpyObj<PendingActionsService>('PendingActionsService', [
+      'get',
+      'resolve',
+      'refreshCount'
+    ]);
     await TestBed.configureTestingModule({
       imports: [HouseholdComponent],
       providers: [
@@ -219,6 +227,7 @@ describe('HouseholdComponent', () => {
           )
         },
         { provide: ConfirmService, useValue: confirm },
+        { provide: PendingActionsService, useValue: pendingActions },
         { provide: AiService, useValue: aiService },
         {
           provide: AiProviderAvailabilityService,
@@ -1119,4 +1128,34 @@ describe('HouseholdComponent', () => {
       fixture.nativeElement.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? null
     );
   }
+
+  it('opens the automatic plan of the link, discards it and explains one already answered', async () => {
+    const payload = { proposalId: 'auto-1', weekStart: '2026-10-19', tasks: [] };
+    const plan = { id: 'p1', kind: 'household_tasks', status: 'pending', payload } as never;
+    const withoutProposal = jasmine.objectContaining({ queryParams: { proposal: null } });
+    pendingActions.get.and.resolveTo(plan);
+    service.household.set(HOUSEHOLD);
+    queryParams.next(convertToParamMap({ tab: 'tasks', proposal: 'p1' }));
+    await fixture.whenStable();
+    expect(component.tasksPlan() as unknown).toEqual(payload);
+    expect(component.mealsPlan()).toBeNull();
+
+    pendingActions.resolve.and.resolveTo(null);
+    await component.discardPlan();
+    expect(toast.error).toHaveBeenCalledWith('household.plan_proposal_discard_error');
+    expect(component.plan()).not.toBeNull();
+
+    pendingActions.resolve.and.resolveTo(1);
+    await component.discardPlan();
+    expect(pendingActions.resolve).toHaveBeenCalledWith(['p1'], 'review');
+    expect(component.plan()).toBeNull();
+    expect(router.navigate).toHaveBeenCalledWith([], withoutProposal);
+    expect(pendingActions.refreshCount).toHaveBeenCalled();
+
+    pendingActions.get.and.resolveTo(null);
+    queryParams.next(convertToParamMap({ tab: 'tasks', proposal: 'gone' }));
+    await fixture.whenStable();
+    expect(toast.info).toHaveBeenCalledWith('household.plan_proposal_gone');
+    expect(component.plan()).toBeNull();
+  });
 });

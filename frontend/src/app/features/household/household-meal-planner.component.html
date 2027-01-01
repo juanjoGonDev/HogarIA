@@ -585,6 +585,16 @@
           <footer class="meal-planner__review-footer">
             <p>{{ 'household.meal_proposal_confirm_hint' | t }}</p>
             <app-button
+              *ngIf="weeklyProposal.proposalId === planProposal?.proposalId"
+              variant="ghost"
+              size="md"
+              [disabled]="!canEdit || confirming()"
+              (onClick)="planDiscarded.emit()"
+              data-test="plan-proposal-discard"
+            >
+              {{ 'household.plan_proposal_discard' | t }}
+            </app-button>
+            <app-button
               variant="primary"
               size="md"
               [disabled]="!canConfirm()"
