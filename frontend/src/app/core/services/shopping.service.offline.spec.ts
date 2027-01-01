@@ -21,6 +21,7 @@ describe('ShoppingService behind the error interceptor', () => {
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
   beforeEach(() => {
+    localStorage.removeItem('hogar:v1:outbox');
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['warning', 'error']);
     TestBed.configureTestingModule({
       providers: [

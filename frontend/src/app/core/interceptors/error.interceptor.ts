@@ -258,6 +258,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           errorMessage = validationMessage;
         } else {
           switch (error.status) {
+            case 0:
+            case 504:
+              errorMessage = i18n.t('ui.necesita_conexion');
+              break;
             case 400:
               errorMessage = error.error?.message || i18n.t('ui.solicitud_incorrecta');
               break;
@@ -299,11 +303,16 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // server— en vez de invitar a machacar F5, que es lo que multiplica las peticiones.
       const now = Date.now();
       const last = recentlyShown.get(error.status) ?? 0;
-      const throttleMs = error.status === 429 || error.status === 401 ? 30_000 : 4_000;
+      const unreachable =
+        (error.status === 0 && !(error.error instanceof ErrorEvent)) || error.status === 504;
+      const throttleMs =
+        unreachable || error.status === 429 || error.status === 401 ? 30_000 : 4_000;
       // El conflicto de version lo explica la lista al recargarse; aqui solo saldria el codigo crudo.
       // Un 401 con sesion lo resuelve `authInterceptor`: renueva y, si no puede, lo dice alli.
       const silent =
         req.context?.get(SILENT_TOAST) === true ||
+        // Each screen says what it could not load; only an action needs an answer.
+        (unreachable && req.method === 'GET') ||
         error.error?.message === 'LIST_VERSION_CONFLICT' ||
         (error.status === 401 && req.headers.has('Authorization'));
       // Un 401 contra el propio login NO se cuenta aqui: esa pantalla ya dice su mensaje al lado
@@ -319,7 +328,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             ? i18n.t('ui.demasiadas_peticiones')
             : error.status === 401
               ? i18n.t('ui.sesion_caducada')
-              : i18n.t('ui.error'),
+              : unreachable
+                ? i18n.t('ui.sin_conexion')
+                : i18n.t('ui.error'),
           error.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0
             ? i18n.t('ui.el_servidor_te_esta', { s: Math.ceil(retryAfter) })
             : errorMessage

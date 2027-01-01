@@ -21,6 +21,7 @@ import {
   type HouseholdPlanningAutomationOccurrence,
   type HouseholdPlanningAutomationResponse
 } from '../../core/services/household-planning-automation.service';
+import { isNetworkError } from '../../core/services/shopping-http-error';
 import { IconButtonComponent } from './ui/icon-button/icon-button.component';
 
 const WEEKDAY_LABELS: ReadonlyArray<TranslationKey> = [
@@ -250,10 +251,10 @@ export class HouseholdPlanningAutomationNoticeComponent implements OnChanges {
           this.loading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (error: unknown) => {
           if (!this.isCurrent(requestId, householdId)) return;
           this.loading = false;
-          this.loadError = true;
+          this.loadError = !isNetworkError(error);
           this.cdr.markForCheck();
         }
       });

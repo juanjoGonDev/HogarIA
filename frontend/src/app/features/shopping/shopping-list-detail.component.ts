@@ -221,8 +221,14 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
             }
           </p>
         </div>
-        <span class="detail__status" [class.detail__status--busy]="saving()" aria-live="polite">
-          {{ (saving() ? 'ui.guardando' : 'ui.guardado') | t }}
+        <span
+          class="detail__status"
+          data-test="sync-status"
+          [class.detail__status--busy]="saving()"
+          [class.detail__status--offline]="offline()"
+          aria-live="polite"
+        >
+          {{ syncStatus() }}
         </span>
       </header>
 
@@ -2054,12 +2060,17 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
         gap: var(--space-3);
       }
       .detail__head {
-        display: grid;
-        grid-template-columns: auto 1fr auto;
-        align-items: start;
+        display: flex;
+        align-items: first baseline;
         gap: var(--space-3);
       }
+      .detail__head > div {
+        flex: 1;
+        min-width: 0;
+      }
       .detail__back {
+        flex: none;
+        align-self: flex-start;
         display: grid;
         place-items: center;
         width: 40px;
@@ -2139,6 +2150,9 @@ type LineDiscountKindUi = 'none' | 'percent' | 'amount';
       }
       .detail__status--busy {
         color: var(--primary-dark);
+      }
+      .detail__status--offline {
+        color: var(--color-warning-700);
       }
       .detail__add {
         display: flex;
@@ -3057,9 +3071,18 @@ export class ShoppingListDetailComponent implements OnDestroy {
   readonly listId = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
   readonly list = computed(() => this.shopping.list());
-  readonly loading = computed(() => this.shopping.loadingList());
+  readonly loading = computed(() => this.shopping.loadingList() && !this.list());
   readonly loadFailed = computed(() => this.shopping.listFailed() && !this.list());
   readonly saving = computed(() => this.shopping.saving());
+  readonly offline = computed(() => this.shopping.offline());
+  protected readonly syncStatus = computed(() => {
+    const n = this.shopping.unsent();
+    if (this.offline()) {
+      return n ? this.i18n.t('ui.sin_conexion_pendientes', { n }) : this.i18n.t('ui.sin_conexion');
+    }
+    if (this.saving()) return this.i18n.t('ui.guardando');
+    return n ? this.i18n.t('ui.pendientes', { n }) : this.i18n.t('ui.guardado');
+  });
   readonly estimate = computed(() => this.shopping.estimate());
 
   readonly items = computed(() => this.shopping.items());
@@ -3216,7 +3239,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
           category: seccionDeLista(sug.producto.category)
         }
       : parsed;
-    await this.shopping.addItem(this.listId, input);
+    this.shopping.addItem(this.listId, input);
   }
 
   // ── sugerencias del catalogo del super (## 12ag) ──
@@ -3428,7 +3451,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
       position: 'bottom',
       action: {
         label: this.i18n.t('ui.deshacer'),
-        run: () => ids.forEach((id) => void this.shopping.restoreItem(this.listId, id))
+        run: () => ids.forEach((id) => this.shopping.restoreItem(this.listId, id))
       }
     });
   }
@@ -3451,25 +3474,18 @@ export class ShoppingListDetailComponent implements OnDestroy {
     });
     if (!accepted) return;
     const listId = item.list_id;
-    void this.shopping.removeItem(listId, item).then(() => {
-      // La barra sale pase lo que pase con la red: la fila ya no esta en la lista,
-      // y dejar a alguien sin forma de devolverla es el peor resultado posible.
-      // Si el server nunca se entero, Deshacer restaura una fila viva (404) y el
-      // servicio lo cuenta; si se entero, Deshacer hace lo que promete.
-      this.toast.show({
-        type: 'info',
-        title: this.i18n.t('ui.item_quitada', { name: item.name }),
-        message: this.i18n.t('ui.tienes_6_segundos_para'),
-        duration: UNDO_MS,
-        countdown: true,
-        position: 'bottom',
-        action: {
-          label: this.i18n.t('ui.deshacer'),
-          run: () => {
-            void this.shopping.restoreItem(listId, item.id);
-          }
-        }
-      });
+    this.shopping.removeItem(listId, item);
+    this.toast.show({
+      type: 'info',
+      title: this.i18n.t('ui.item_quitada', { name: item.name }),
+      message: this.i18n.t('ui.tienes_6_segundos_para'),
+      duration: UNDO_MS,
+      countdown: true,
+      position: 'bottom',
+      action: {
+        label: this.i18n.t('ui.deshacer'),
+        run: () => this.shopping.restoreItem(listId, item.id)
+      }
     });
   }
 
@@ -3496,7 +3512,7 @@ export class ShoppingListDetailComponent implements OnDestroy {
       position: 'bottom',
       action: {
         label: this.i18n.t('ui.deshacer'),
-        run: () => items.forEach((item) => void this.shopping.restoreItem(this.listId, item.id))
+        run: () => items.forEach((item) => this.shopping.restoreItem(this.listId, item.id))
       }
     });
   }

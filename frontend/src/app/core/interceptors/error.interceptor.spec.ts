@@ -338,6 +338,17 @@ describe('errorInterceptor', () => {
     expect(toastService.error).toHaveBeenCalledOnceWith('Error', 'offline');
   });
 
+  it('says that an action needs a connection, and leaves failed reads to their screen', () => {
+    intercept(new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') }));
+    expect(toastService.error).not.toHaveBeenCalled();
+
+    intercept(new HttpErrorResponse({ status: 504 }), '/api/resource', new HttpContext(), 'DELETE');
+    expect(toastService.error).toHaveBeenCalledOnceWith(
+      'Sin conexión',
+      'Esto necesita conexión. Inténtalo de nuevo cuando vuelva.'
+    );
+  });
+
   it('suppresses auth-attempt 401 toasts without swallowing the error', () => {
     for (const path of ['login', 'register', 'refresh', 'me']) {
       const original = new HttpErrorResponse({ status: 401 });
@@ -451,12 +462,13 @@ describe('errorInterceptor', () => {
   function intercept(
     original: HttpErrorResponse,
     url = '/api/resource',
-    context = new HttpContext()
+    context = new HttpContext(),
+    method: 'GET' | 'DELETE' = 'GET'
   ): { status: number; message: string; validation: boolean; original: HttpErrorResponse } {
     let propagated:
       | { status: number; message: string; validation: boolean; original: HttpErrorResponse }
       | undefined;
-    const request = new HttpRequest('GET', url, null, { context });
+    const request = new HttpRequest<unknown>(method, url, null, { context });
 
     TestBed.runInInjectionContext(() =>
       errorInterceptor(request, () => throwError(() => original)).subscribe({
